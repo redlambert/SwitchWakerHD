@@ -219,7 +219,7 @@ def option_values(man, given):
 # (#121) what of a package goes into the NRO: its manifest, the image folders the HUD reads (PACKAGE_DIRS) and the
 # package's licence and notice files (the images' licences ask for their notice to travel with them)
 NOTICE_FILES = re.compile(r"(LICEN[CS]E|NOTICE|COPYING)(\.[A-Za-z]+)?", re.I)
-MAX_PACKAGE_BYTES = 4 << 20
+MAX_PACKAGE_BYTES = 16 << 20  # (Story Notebook 0.6.2 is about 5.6 MiB with its notebook art)
 
 
 def package_files(pkg):
