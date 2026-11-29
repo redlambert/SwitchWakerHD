@@ -58,6 +58,9 @@ inline constexpr uint8_t kRecordStageGroup = 25, kRecordStageMemory = 26;
 
 inline constexpr uint16_t kItemNotebook = 1;  // the story notebook
 
+// Link's appearance for the save file (link_appearance.h): key i the record's byte i (link_appearance::encode), key
+// 0x100 its length
+inline constexpr uint8_t kRecordAppearance = 28;
 // Letter states. The values follow the game's own letter registers (dLetter: 2 waiting in the
 // postbox, 3 read); 0 is "never sent".
 enum State : uint8_t { kNone = 0, kWaiting = 2, kRead = 3 };

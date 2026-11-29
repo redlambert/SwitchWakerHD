@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "guest_addr.h"
+#include "link_appearance.h"
 #include "runtime.h"
 
 namespace story_store {
@@ -134,6 +135,8 @@ uint64_t opened_for_read(const std::string& guest_path, const std::string& host_
             LOG("[story] %s: the story block is damaged (checksum); it is not used", base_name(guest_path).c_str());
         }
     }
+    if (base_name(guest_path) == "cking.sav")  // Link's look per save file (link_appearance.h)
+        link_appearance::loaded(s.found == story_block::Found::Valid ? s.payload : nullptr);
     if (base_name(guest_path) == "cking.sav" && s.found == story_block::Found::Valid) {
         std::lock_guard lock(g_mu);
         if (g_memory) memcpy(saved_copy(0), s.payload, story_block::kPayloadSize);
@@ -158,11 +161,14 @@ void written(const std::string& guest_path, const std::string& host_path) {
     std::vector<uint8_t> block;
     {
         std::lock_guard lock(g_mu);
-        if (g_memory) {
-            if (!story_block::all_zero(saved_copy(0), story_block::kPayloadSize)) block = story_block::build(saved_copy(0));
-        } else if (!g_unplaced.empty()) {
-            block = story_block::build(g_unplaced.data());
-        }
+        // the areas to save: the story memory, else the record read before it was placed, else empty areas
+        std::vector<uint8_t> areas(story_block::kPayloadSize, 0);
+        if (g_memory) memcpy(areas.data(), saved_copy(0), story_block::kPayloadSize);
+        else if (!g_unplaced.empty()) areas = g_unplaced;
+        link_appearance::written(areas.data());  // Link's look per save file (link_appearance.h)
+        if (g_memory) memcpy(saved_copy(0), areas.data(), story_block::kPayloadSize);
+        else if (!g_unplaced.empty() || !story_block::all_zero(areas.data(), areas.size())) g_unplaced = areas;
+        if (!story_block::all_zero(areas.data(), areas.size())) block = story_block::build(areas.data());
     }
     std::vector<uint8_t> file;
     if (!read_file(host_path, file)) return;
