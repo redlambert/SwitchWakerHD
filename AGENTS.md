@@ -12,7 +12,7 @@ menu (Minus, **Dev** tab: tick **Show developer options**, then **Debug server**
   not answer, ask the user to start the game (and turn the server on if it is off); do not guess.
 
 ## Update the console
-
+ 
 ```sh
 tools/switch/build.sh && tools/switch/wwhd_debug.py deploy
 ```
