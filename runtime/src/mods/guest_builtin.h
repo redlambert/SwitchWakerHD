@@ -21,6 +21,9 @@ using Install = std::function<bool(const mods::packages::GuestPackage&, uint32_t
 void load(const Install& install);
 // a module's hooks are all on functions with the mods' check (WWHD_RECOMP_MOD_HOOKS_ONLY: only the listed ones)
 bool hooks_checked(const WWHDGuestModuleV1& m, std::string& error);
+// (this fork) whether the game function at `addr` has the mods' check: always true with --mod-hooks code (every
+// function) and with code that has no mod hooks at all (the port's own hooks then never run on the Switch anyway)
+bool function_checked(uint32_t addr);
 
 // The built-in mods as the Mods tab shows them (overlay/guest_builtin_ui.cpp): each one's options from its
 // manifest (built into the NRO) with the values of mods/<id>-options.json, which load() reads at the start.

@@ -176,6 +176,11 @@ bool hooks_checked(const WWHDGuestModuleV1& m, std::string& error) {
     return true;
 }
 
+bool function_checked(uint32_t addr) {
+    if (!g_checked) return true;
+    return std::binary_search(g_checked, g_checked + g_checked_count, addr);
+}
+
 void load(const Install& install) {
     if (begin() == end()) return;
     if (!g_mod_hook_count) {

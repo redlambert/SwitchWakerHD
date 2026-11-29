@@ -473,6 +473,8 @@ def main():
             sum((["--option", o] for o in args.mod_option), []) +
             sum((["--off", m] for m in args.guest_mod_off), []))
         renv["WWHD_RECOMP_MOD_HOOKS_ONLY"] = os.path.join(mods_dir, "hooks.txt")
+        if os.path.isfile(os.path.join(mods_dir, "port-hooks.txt")):  # (this fork) the story system's hooks
+            renv["WWHD_RECOMP_MOD_HOOKS_PORT"] = os.path.join(mods_dir, "port-hooks.txt")
     else:
         run(tool + ["--clear"])
     gen = os.path.join(ROOT, "build", "gen")

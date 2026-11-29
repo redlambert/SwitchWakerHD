@@ -79,6 +79,12 @@ NONLEAF_CHECK = os.environ.get("WWHD_RECOMP_NONLEAF_CHECK", "0") == "1"
 # addresses, one per line, as hooks.txt; written by tools/switch/guest_mods.py) puts the guest mods' flag check
 # (recomp.py --mod-hooks) only into the listed functions; every other function stays as without --mod-hooks
 MOD_HOOKS_ONLY = os.environ.get("WWHD_RECOMP_MOD_HOOKS_ONLY", "")
+# (this fork) WWHD_RECOMP_MOD_HOOKS_PORT=FILE (as hooks.txt; tools/switch/port_hooks.py through guest_mods.py): the
+# game functions the port's own story system hooks (world actors, letters, quests, charts, mod items). They get the
+# same check, with WWHD_RECOMP_MOD_HOOKS_ONLY only. The list is read from the runtime's sources and may name a
+# function this build does not have as an entry: those are left out with a note. Calls into them keep the
+# return-address store (link()): some of the port's hooks read the caller from c->lr.
+MOD_HOOKS_PORT = os.environ.get("WWHD_RECOMP_MOD_HOOKS_PORT", "")
 # call counters for the cost per call (#65): WWHD_RECOMP_COUNT_CALLS=FILE (canonical addresses, one per line, as
 # hooks.txt) makes a counting build: each listed function's code (and its inline copy) adds one to its counter at
 # its entry; table.c lists them for the runtime (the debug server's "profile" writes logs/prof_<n>.counts). Not set:
@@ -125,6 +131,14 @@ class ForkPasses:
             raise SystemExit("%s: guest mods hook functions, not instructions (@ADDR)" % MOD_HOOKS_ONLY)
         self.mod_hooks = True
         self.mod_checked = {addr for _, _, addr, _ in entries}
+        self.mod_port = set()
+        if MOD_HOOKS_PORT:
+            if not os.path.exists(MOD_HOOKS_PORT):
+                raise SystemExit("WWHD_RECOMP_MOD_HOOKS_PORT: no file %s" % MOD_HOOKS_PORT)
+            port, _ = read_hooks([MOD_HOOKS_PORT], self.build)
+            self.mod_port = {addr for site, _, addr, _ in port if not site} - self.mod_checked
+            self.mod_checked |= self.mod_port
+            entries = entries + [e for e in port if not e[0]]
         self.mod_checked_canon = sorted({canon for _, canon, _, _ in entries})
 
     def fork_count_calls(self, read_hooks):
@@ -188,6 +202,12 @@ class ForkPasses:
         (runtime/src/mods/guest_static.cpp refuses a hook on any other)"""
         if self.mod_checked is None:
             return ""
+        port = getattr(self, "mod_port", set())
+        dropped = sorted(a for a in port if a not in self.ordinal)
+        if dropped:
+            sys.stderr.write("port hooks: %d listed address(es) are not function entries in this build, left out: %s\n"
+                             % (len(dropped), ", ".join("%08X" % a for a in dropped)))
+            self.mod_checked -= set(dropped)
         missing = sorted(a for a in self.mod_checked if a not in self.ordinal)
         if missing:
             raise SystemExit("%s: not function entries: %s" % (MOD_HOOKS_ONLY, ", ".join("%08X" % a for a in missing)))
@@ -204,7 +224,8 @@ class ForkPasses:
         the guest stack through the callee's mflr. Calls into hooks, the runtime and other code
         keep the store (they may read it)."""
         if (tgt in self.entries and tgt not in self.hooks and tgt != addr + 4 and addr not in self.p.import_calls
-                and addr not in self.p.undef_calls and LR_ELIDE):
+                and addr not in self.p.undef_calls and LR_ELIDE
+                and tgt not in getattr(self, "mod_port", ())):  # (port hooks may read the caller from c->lr)
             return "PPC_SET_LR(c, 0x%08Xu); " % (addr + 4)
         return "c->lr = 0x%08Xu; " % (addr + 4)
 

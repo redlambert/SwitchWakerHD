@@ -72,6 +72,8 @@ def guest_mods(mods, build, env):
     rc = subprocess.call(tool + mods + ["--build", build])
     if rc == 0:
         env["WWHD_RECOMP_MOD_HOOKS_ONLY"] = os.path.join(mods_dir, "hooks.txt")
+        if os.path.isfile(os.path.join(mods_dir, "port-hooks.txt")):  # (this fork) the story system's hooks
+            env["WWHD_RECOMP_MOD_HOOKS_PORT"] = os.path.join(mods_dir, "port-hooks.txt")
     return rc
 
 

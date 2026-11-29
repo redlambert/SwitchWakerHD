@@ -1874,6 +1874,19 @@ void init() {
         g_mod_hook_flags[ordinal]=1;
     });
     if(getenv("WWHD_GUEST_MODS"))LOG("[guestmods] WWHD_GUEST_MODS is retired; install and trust guest packages in the mod manager");
+    // (this fork) the port's own hooks (story system, world actors) only run in game functions that have the mods'
+    // check: on the Switch only the functions in build/guest-mods/hooks.txt and port-hooks.txt have it
+    // (tools/switch/guest_mods.py). Any hook here without the check would never run: name it in the log.
+    {
+        unsigned missing=0;
+        for(const auto& [addr,ch]:g_chains){
+            if(!ch.replace||guestbuiltin::function_checked(addr))continue;
+            LOG("[guestmods] %s: the game code has no mod check in %08X, so this hook never runs (add it to tools/switch/guest_mods.py's port hooks)",
+                ch.replace_mod.c_str(),addr);
+            ++missing;
+        }
+        if(missing)LOG("[guestmods] %u of the port's hooks have no mod check in this build",missing);
+    }
     // The world editor's scene previews: in the --editor launch mode the scene player (its scratch, the
     // demo memory, the camera trim, choice and demo hooks) is there even when no package declared a scene
     // at start-up, so a new, unsaved scene plays at once (Play scene / Play step) instead of after a
