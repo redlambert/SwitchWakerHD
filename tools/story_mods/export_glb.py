@@ -9,6 +9,9 @@ What it exports
   --piece ID              one piece of the port's game pieces catalogue (runtime/assets/game_pieces: a building,
                           an island part or an island ground), selected exactly as the game pieces converter does,
                           its origin where a placed piece's origin is.
+  --archive NAME          one game object's archive (a table, a stall, a crate: the "archive" of a game_objects
+                          recipe or a stage actor's): every model of every BFRES in it, in the object's own
+                          coordinates (its origin where a placed copy's position is). Skinned shapes are left out.
   --collision             adds the collision as one more object, "<name>_col", one primitive per ground type with
                           the world-object surface names (col_grass, col_sand, col_wood, col_water, col_lava ...).
   --actors                adds an empty object per placed actor of the room (its name and parameters; no model).
@@ -26,7 +29,7 @@ extras); other stages keep the stage's coordinates.
 The output is the player's own copy of the game's models and textures, made from their own files: it is for looking
 at and measuring, never for sharing or putting into a mod. Nothing of the game is in this file.
 
-usage: export_glb.py --game GAME_DIR (--stage NAME --room N | --piece ID [--recipe FILE]) --out FILE.glb [--collision] [--actors]
+usage: export_glb.py --game GAME_DIR (--stage NAME --room N | --piece ID [--recipe FILE] | --archive NAME) --out FILE.glb [--collision] [--actors]
                      [--max-texture N] [--json]
 """
 import argparse
@@ -744,6 +747,41 @@ def export_piece(game, piece_id, collision=False, max_texture=0, recipes=RECIPES
     return body, summary
 
 
+def export_archive(game, name, max_texture=0):
+    """every model of a game object's archive (any BFRES in it), in the object's own coordinates"""
+    import npc_textures as npc
+    require(re.fullmatch(r'[A-Za-z0-9_]{1,32}', name or '') is not None, 'an archive is a name such as Okmono')
+    try:
+        where, data = npc.find_archive(game, name)
+    except SystemExit as exc:
+        raise BuildError(str(exc))
+    files = npc.unpack(data)
+    bfres = sorted(n for n in files if n.lower().endswith('.bfres'))
+    require(bfres, 'the archive %s has no models (%s)' % (name, where))
+    warnings, parts, materials, textures = [], [], {}, {}
+    for member in bfres:
+        src = base.Bfres(files[member])
+        stem = os.path.basename(member).rsplit('.', 1)[0]
+        if not src.rel(0x20):
+            continue
+        for mname, _ in src.dict(src.rel(0x20)):
+            ps, mats = model_parts(src, mname, warnings)
+            for p in ps:
+                if p.material not in materials:
+                    materials[p.material] = material_info(src, mats[p.material])
+                if len(bfres) > 1:
+                    p.node = stem + '.' + p.node
+            for t, v in textures_of(src, ps, materials).items():
+                textures.setdefault(t, v)
+            parts += ps
+    require(parts, 'the archive %s has no unskinned models' % name)
+    extras = {'wwhd': {'archive': name, 'source': where, 'units_per_metre': UNITS_PER_METRE,
+                       'note': 'your own copy of the game\'s models and textures: a reference, never to be shared or put into a mod'}}
+    body, summary = write_glb(name, parts, materials, textures, None, None, extras, max_texture)
+    summary.update(kind='archive', archive=name, models=sorted({p.node.split('/')[0] for p in parts}), warnings=warnings)
+    return body, summary
+
+
 def shape_part(src, s, mname, tris):
     """a Part of the taken triangles of a game_piece_model Shape (its positions already moved into the room)"""
     attrs = src.rel(s.vertex + 0x10)
@@ -798,6 +836,7 @@ def main():
     parser.add_argument('--room', type=int)
     parser.add_argument('--piece', help='a game piece id (runtime/assets/game_pieces)')
     parser.add_argument('--recipe', help='with --piece: the recipe file of its set (default: the recipes folder)')
+    parser.add_argument('--archive', help='a game object\'s archive (for example Okmono: the small and long tables)')
     parser.add_argument('--out', required=True)
     parser.add_argument('--collision', action='store_true', help='add the collision as "<name>_col"')
     parser.add_argument('--actors', action='store_true', help='a room: add an empty per placed actor')
@@ -805,9 +844,13 @@ def main():
     parser.add_argument('--json', action='store_true', help='print the result as one JSON line')
     args = parser.parse_args()
     try:
-        require((args.piece is None) != (args.stage is None), 'give --stage and --room, or --piece')
+        require(sum(x is not None for x in (args.piece, args.stage, args.archive)) == 1,
+                'give --stage and --room, or --piece, or --archive')
         require(args.out.lower().endswith('.glb'), '--out is a .glb file')
-        if args.piece:
+        if args.archive:
+            require(not args.collision and not args.actors, '--collision and --actors are for rooms and pieces')
+            body, summary = export_archive(args.game, args.archive, args.max_texture)
+        elif args.piece:
             body, summary = export_piece(args.game, args.piece, args.collision, args.max_texture, args.recipe or RECIPES)
         else:
             require(args.room is not None, '--stage needs --room')
