@@ -755,6 +755,12 @@ def export_archive(game, name, max_texture=0):
         where, data = npc.find_archive(game, name)
     except SystemExit as exc:
         raise BuildError(str(exc))
+    return export_archive_data(name, where, data, max_texture)
+
+
+def export_archive_data(name, where, data, max_texture=0):
+    """export_archive for an archive's bytes already read (Yaz0 or not): export_all_objects.py calls this per archive"""
+    import npc_textures as npc
     files = npc.unpack(data)
     bfres = sorted(n for n in files if n.lower().endswith('.bfres'))
     require(bfres, 'the archive %s has no models (%s)' % (name, where))
