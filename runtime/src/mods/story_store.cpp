@@ -2,6 +2,7 @@
 #include "story_store.h"
 
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,6 +13,7 @@
 
 #include "guest_addr.h"
 #include "link_appearance.h"
+#include "../platform/host.h"
 #include "runtime.h"
 
 namespace story_store {
@@ -193,10 +195,15 @@ void written(const std::string& guest_path, const std::string& host_path) {
         }
     }
     std::error_code ec;
-    std::filesystem::rename(std::filesystem::u8path(temp), std::filesystem::u8path(host_path), ec);
-    if (ec) {
-        LOG("[story] %s: the story block could not be written (%s)", base_name(guest_path).c_str(), ec.message().c_str());
-        std::filesystem::remove(std::filesystem::u8path(temp), ec);
+    // (this fork) host::replace_file: the Switch's SD card file system does not rename over an existing file
+    // ("File exists"), so the story block (Link's look, story progress) was never written there
+    if (!host::replace_file(temp, host_path)) {
+        LOG("[story] %s: the story block could not be written (%s)", base_name(guest_path).c_str(), std::strerror(errno));
+        // on the Switch replace_file removes the old file first: if it is gone, the temporary file is the only copy
+        if (std::filesystem::exists(std::filesystem::u8path(host_path), ec))
+            std::filesystem::remove(std::filesystem::u8path(temp), ec);
+        else
+            LOG("[story] %s: the save is kept in %s", base_name(guest_path).c_str(), temp.c_str());
         return;
     }
     if (trace()) LOG("[story] %s written by the game: the game's part %zu bytes, story block %zu bytes", guest_path.c_str(), s.game_size,

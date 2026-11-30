@@ -82,8 +82,8 @@ void work(std::string pack) {
                 std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
                 f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
             }
-            std::filesystem::rename(tmp, cache, ec);
-            if (ec) std::filesystem::remove(tmp, ec);  // (the temporary file this function just wrote)
+            if (!host::replace_file(tmp.string(), cache.string()))  // (this fork: the Switch does not rename over a file)
+                std::filesystem::remove(tmp, ec);  // (the temporary file this function just wrote)
         }
     }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
