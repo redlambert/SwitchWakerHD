@@ -63,6 +63,7 @@ namespace interp {class NativeResumeBoundaryIssuer {public:static void after_ser
 #include "gx2/gx2.h"
 #include "gfx/renderer.h"
 #include "mods/link_appearance.h"
+#include "mods/dyer_look.h"
 #include "mods/link_masks.h"
 
 
@@ -1971,6 +1972,7 @@ extern "C" void hook_0203593C(Cpu* c) {
     interp::NativeResumeBoundaryIssuer::after_service(c); // before any resumed native/game service
     mods::cheats_service();
     link_appearance::service();  // Link's colours for the save file played, nothing when none are chosen (mods/link_appearance.h)
+    dyer_look::service();  // (this fork) the dyer's colours outdoors, the bar worker's own indoors (mods/dyer_look.h)
 #ifdef __SWITCH__
     prepare_graphics::frame(c);  // (this fork) Prepare graphics: its warps and Link's health
     audio_guard::frame();  // (this fork) the game's DSP-overload guard off (issue #13)
