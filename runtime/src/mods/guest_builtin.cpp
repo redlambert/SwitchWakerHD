@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <iterator>
 #include <map>
+#include <vector>
 
 #include "mod_json.h"
 #include "packages.h"
@@ -148,6 +149,44 @@ bool package_file(const std::string& package_path, const std::string& relative, 
             return true;
         }
     return false;
+}
+
+std::string files_path(const std::string& package_path) {
+    if (package_path.rfind("builtin:", 0) != 0) return package_path;
+    static std::map<std::string, std::string> unpacked;  // filled while the mods load (start-up), read afterwards
+    if (auto it = unpacked.find(package_path); it != unpacked.end()) return it->second;
+    const WWHDGuestBuiltin* b = find(package_path.substr(8));
+    if (!b) return package_path;
+    const std::filesystem::path root = std::filesystem::path(mod_dir(b->id)) / "package";
+    unsigned written = 0, kept = 0;
+    for (uint32_t i = 0; i < b->file_count; i++) {
+        const WWHDGuestBuiltinFile& f = b->files[i];
+        const std::filesystem::path out = root / f.path;
+        std::error_code ec;
+        std::filesystem::create_directories(out.parent_path(), ec);
+        std::vector<char> have;
+        {
+            std::ifstream in(out, std::ios::binary);
+            if (in) have.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (have.size() == f.size &&
+            std::equal(have.begin(), have.end(), reinterpret_cast<const char*>(f.data))) {
+            kept++;
+            continue;
+        }
+        std::ofstream o(out, std::ios::binary | std::ios::trunc);
+        o.write(reinterpret_cast<const char*>(f.data), std::streamsize(f.size));
+        o.close();
+        if (!o) {
+            LOG("[guestmods] %s: %s could not be unpacked to %s: its files are read from the NRO only", b->id,
+                f.path, out.string().c_str());
+            return unpacked[package_path] = package_path;
+        }
+        written++;
+    }
+    LOG("[guestmods] %s: %u package files in %s (%u written, %u unchanged)", b->id, written + kept,
+        root.string().c_str(), written, kept);
+    return unpacked[package_path] = root.string();
 }
 
 Region memory() {

@@ -51,4 +51,9 @@ bool set_enabled(Mod& mod, bool on, std::string& error);
 // (#121) a file of a built-in mod's package, built into the NRO: package_path is the mod's package path
 // ("builtin:<id>", load()) and relative a path in the package ("assets/frame.png"). false for any other package path.
 bool package_file(const std::string& package_path, const std::string& relative, std::span<const uint8_t>& out);
+// (this fork) where a package's files are on disk, for code that opens them by path (the notebook's icon, page
+// layout and model, the item icons, mod items, portraits): the package path itself for an installed mod; for a
+// built-in mod ("builtin:<id>") its files from the NRO, unpacked into mods/<id>/package at the first call (a file is
+// written only when missing or different from the NRO's copy). The package path again when unpacking fails.
+std::string files_path(const std::string& package_path);
 }  // namespace guestbuiltin

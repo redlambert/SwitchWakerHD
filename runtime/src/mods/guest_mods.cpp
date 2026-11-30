@@ -1049,7 +1049,7 @@ void svc_quest_known(Cpu* c) {
 void svc_quest_portrait(Cpu* c) {
     auto& mod=owner(c);std::string id,path;
     quest_result(c,mod_string(mod,c->r[3],story_mail::kMaxIdBytes,id)&&mod_string(mod,c->r[4],story_notebook::kMaxPortraitBytes,path)
-                       ?story_notebook::portrait(mod.id,id,path,mod.package_path):story_notebook::kResultInvalid);
+                       ?story_notebook::portrait(mod.id,id,path,guestbuiltin::files_path(mod.package_path)):story_notebook::kResultInvalid);
 }
 void svc_quest_done(Cpu* c) {
     auto& mod=owner(c);std::string id;
@@ -1339,20 +1339,22 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
         else {std::ifstream manifest_file(std::filesystem::path(pkg.path)/"manifest.json",std::ios::binary);
               manifest_text.assign(std::istreambuf_iterator<char>(manifest_file),{});}
         const auto manifest=mods::json::parse(manifest_text);
+        // (this fork) the package's files on disk: a built-in mod's are unpacked from the NRO (guest_builtin.h)
+        const std::string files=guestbuiltin::files_path(pkg.path);
         if(loaded.id==story_notebook::kNotebookPackage) {
             g_story_package=true;
             const auto& look=manifest.get("notebook");
             const std::string icon=look.get("icon").string(),model=look.get("model").string();
-            story_notebook::set_look(icon.empty()?std::string():(std::filesystem::path(pkg.path)/icon).string(),
-                                     model.empty()?std::string():notebook_model(std::filesystem::path(pkg.path)/model,pkg.data_path));
+            story_notebook::set_look(icon.empty()?std::string():(std::filesystem::path(files)/icon).string(),
+                                     model.empty()?std::string():notebook_model(std::filesystem::path(files)/model,pkg.data_path));
             // the page as a game layout (story_notebook_layout.h): its description in the package
             const std::string icon_open=look.get("icon_open").string();
-            story_notebook::set_icon_open(icon_open.empty()?std::string():(std::filesystem::path(pkg.path)/icon_open).string());
+            story_notebook::set_icon_open(icon_open.empty()?std::string():(std::filesystem::path(files)/icon_open).string());
             const std::string layout=look.get("layout").string();
-            story_notebook::set_layout_description(layout.empty()?std::string():(std::filesystem::path(pkg.path)/layout).string(),pkg.data_path);
+            story_notebook::set_layout_description(layout.empty()?std::string():(std::filesystem::path(files)/layout).string(),pkg.data_path);
             // the item icons (item_icons.h): the notebook's own frame (key 0) first; the mod items follow once
             // every package is loaded (the notebook is their dependency, so it loads before them)
-            g_notebook_icon=icon.empty()?std::string():(std::filesystem::path(pkg.path)/icon).string();
+            g_notebook_icon=icon.empty()?std::string():(std::filesystem::path(files)/icon).string();
             g_icon_cache=pkg.data_path;
             g_story_data=pkg.data_path;  // the Delivery Bag's extra pages build their layout there (story_bag.h)
         }
@@ -1364,12 +1366,12 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
         std::vector<story_notebook::ManifestItem> items;std::string why;
         if(!story_notebook::parse_items(manifest,items,why))LOG("[items] %s: the manifest's items are not used: %s",loaded.id.c_str(),why.c_str());
         for(const auto& item:items)
-            if(!story_items::define(loaded.id,pkg.path,item,why))LOG("[items] %s: %s",loaded.id.c_str(),why.c_str());
+            if(!story_items::define(loaded.id,files,item,why))LOG("[items] %s: %s",loaded.id.c_str(),why.c_str());
         if(!items.empty()){
             story_items::note_import();story_notebook::note_import();story_mail::note_import();
             LOG("[items] %s: %zu item(s) from the manifest",loaded.id.c_str(),items.size());
         }
-        load_world(loaded.id,manifest,pkg.path,pkg.data_path);
+        load_world(loaded.id,manifest,files,pkg.data_path);
     } catch(const std::exception& e) {LOG("[guestmods] %s: manifest quests not read: %s",loaded.id.c_str(),e.what());}
     g_loaded.push_back(std::move(loaded));
     guard.handle = nullptr; // module functions remain resident for the process lifetime
