@@ -478,8 +478,23 @@ const std::vector<Known>& known() {
           {Part::kBoots, 0x63696B}, {Part::kPants, 0xFFA608}, {Part::kSoles, 0xD6BA39}}},
         {"katsuraS3TC", {{Part::kHair, 0xFFEF10}}},
         {"hitomi", {{Part::kEyes, 0x1A5A4A}}, nullptr, true},
+        // (this fork) the hands: all skin
+        {"handsS3TC", {{Part::kSkin, 0xFFDD99}}},
     };
-    return k;
+    // (this fork) the mouths: the face's skin and its shading (the lips' tan edges, the chin's shadow, the pale lower
+    // lip, the corners) are skin; the dark lip line too (it darkens with the skin, as on every mouth); the inside of the mouth and the teeth are not (kNone), so a new
+    // skin colour keeps a red mouth and white teeth
+    static const std::vector<Known> all = [] {
+        std::vector<Known> v = k;
+        const std::vector<PaletteEntry> mouth = {
+            {Part::kSkin, 0xFFDD99}, {Part::kSkin, 0xDDBB77}, {Part::kSkin, 0xEECC88}, {Part::kSkin, 0xFFEEBB}, {Part::kSkin, 0xEEAA66},
+            {Part::kNone, 0xFF4466}, {Part::kNone, 0xBB3344}, {Part::kNone, 0xFF7788}, {Part::kNone, 0xEEEEEE}, {Part::kNone, 0xFFFFFF},
+            {Part::kNone, 0xCCCCDD}, {Part::kSkin, 0x552211}, {Part::kSkin, 0x664433}, {Part::kSkin, 0x775533}};
+        for (const char* n : kSkinTextures)
+            if (std::string(n).rfind("mouthS3TC.", 0) == 0) v.push_back({n, mouth});
+        return v;
+    }();
+    return all;
 }
 
 float f16(uint16_t v) {

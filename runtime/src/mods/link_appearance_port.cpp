@@ -35,6 +35,8 @@
 #include "console_language.h"
 #include "game_look.h"
 #include "game_settings_text.h"
+#include "guest_builtin.h"
+#include "mod_json.h"
 #include "guest_addr.h"
 #include "guest_hud.h"
 #include "link_appearance.h"
@@ -191,6 +193,11 @@ void wear(Tex& t, uint32_t ftex, const Look& look) {
         if (look.has(Slot(i)))
             for (uint8_t p : parts_of(Slot(i)))
                 link_masks::tint(m, link_masks::Part(p), look.colour(Slot(i)), mem::ptr(t.img[k]), m.mip_size ? mem::ptr(t.mip[k]) : nullptr);
+    // (this fork) the renderer keeps a texture it drew by its address: a reused copy of the ring holds new colours
+    // the GPU's copy doesn't have (on the Switch the hair went back to an older colour after 3 changes), so the
+    // copy's bytes are invalidated as the game does with GX2Invalidate (texture flag 2) after writing a texture
+    render::invalidate(2, t.img[k], m.image_size);
+    if (m.mip_size) render::invalidate(2, t.mip[k], m.mip_size);
     st32(ftex + 4 + 0x24, t.img[k]);
     if (m.mip_size) st32(ftex + 4 + 0x2C, t.mip[k]);
     t.worn_img = t.img[k], t.worn_mip = t.mip[k], t.made = look;
@@ -218,6 +225,10 @@ void apply(const Look& look) {
         for (const char* n : kNames) all &= link_masks::get(n) != nullptr;  // (starts the masks' worker)
         if (!all) return;  // (not ready yet)
         for (const char* n : kNames) g_tex.push_back(Tex{link_masks::get(n)});
+        // (this fork) the skin's other textures, where the masks have them (the same worker made them): the hands and
+        // the mouths of the face's expressions (mouthS3TC.1-9; the tenth is in a format the masks don't read)
+        for (const char* n : link_masks::kSkinTextures)
+            if (const link_masks::Mask* m = link_masks::get(n)) g_tex.push_back(Tex{m});
     }
     // Link.bfres in memory
     int s = g_scan.load(std::memory_order_acquire);
@@ -314,8 +325,51 @@ std::mutex g_page_mu;  // g_page between the controller reads and the logic pass
 
 std::string tr(const std::string& english) { return game_settings_text::tr(english, console_language()); }
 
+// (this fork) the Outfit row's outfits: the Link's look mod's assets/outfits.json (built into the NRO, or its edit
+// folder's copy; guest_builtin.h), read each time the page opens so an edited file applies at the next talk:
+//   {"outfits": [{"name": "Teal Hero", "colours": {"hair": "FFB45A", "skin": "FCC49C", "tunic": "4A8C6E", ...}}, ...]}
+// Colours are RRGGBB for the areas' ids (hair, skin, eyes, tunic, undershirt, pants, boots, buckle); an area left
+// out keeps the game's own colour. Up to 16 outfits, names up to 24 characters; a bad entry is left out with a line.
+std::vector<page::Outfit> read_outfits() {
+    std::vector<page::Outfit> out;
+    std::span<const uint8_t> bytes;
+    if (!guestbuiltin::package_file("builtin:link-appearance", "assets/outfits.json", bytes)) return out;
+    mods::json::Value v;
+    try {
+        v = mods::json::parse(std::string(bytes.begin(), bytes.end()));
+    } catch (const std::exception& e) {
+        LOG("[appearance] outfits.json is not read: %s", e.what());
+        return out;
+    }
+    for (const auto& o : v.get("outfits").array) {
+        page::Outfit outfit;
+        outfit.name = o.get("name").string();
+        bool ok = !outfit.name.empty() && outfit.name.size() <= 24;
+        for (const auto& [id, colour] : o.get("colours").object) {
+            Slot s;
+            const std::string hex = colour.string();
+            if (!slot_of(id, s) || hex.size() != 6 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+                ok = false;
+                break;
+            }
+            outfit.look.put(s, uint32_t(strtoul(hex.c_str(), nullptr, 16)));
+        }
+        if (!ok || outfit.look.empty()) {
+            LOG("[appearance] outfits.json: outfit \"%s\" is left out (a name of 1 to 24 characters and RRGGBB colours of the areas)",
+                outfit.name.c_str());
+            continue;
+        }
+        if (out.size() == 16) break;
+        out.push_back(std::move(outfit));
+    }
+    LOG("[appearance] %zu outfit(s) from outfits.json", out.size());
+    return out;
+}
+
 void texts() {
     auto& t = g_page.texts;
+    t.outfit = tr("Outfit"), t.no_outfit = tr("None");
+    g_page.outfits = read_outfits();
     t.title = tr("Link's look"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Original look"), t.done = tr("Done");
     t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Right stick or L / R: turn");
     g_page.area_names.clear(), g_page.colour_names.clear();

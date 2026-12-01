@@ -206,6 +206,11 @@ static void page() {
     p.open(start);
     CHECK(p.is_open() && p.input(in).sound == Sound::None && p.look() == start);
     in.buttons = 0, p.input(in);
+    // (this fork) the outfit row first, with no outfits: Right is refused; Down to hair
+    CHECK(p.selected() == pg::kOutfitRow);
+    CHECK(press(gsp::kPadRight).sound == Sound::Blocked && p.look() == start);
+    press(gsp::kPadDown);
+    CHECK(p.selected() == pg::kFirstArea + int(Slot::kHair));
     // Right on hair: the first preset; Left twice: Original, then the last preset
     pg::Action a = press(gsp::kPadRight);
     CHECK(a.changed && p.look().colour(Slot::kHair) == la::presets(Slot::kHair)[1].rgb);
@@ -215,7 +220,7 @@ static void page() {
     CHECK(p.look().colour(Slot::kHair) == la::presets(Slot::kHair).back().rgb);
     // down to the tunic (row 3): A steps it from Red to the next preset
     press(gsp::kPadDown), press(gsp::kPadDown), press(gsp::kPadDown);
-    CHECK(p.selected() == int(Slot::kTunic));
+    CHECK(p.selected() == pg::kFirstArea + int(Slot::kTunic));
     press(gsp::kPadA);
     CHECK(la::preset_index(p.look(), Slot::kTunic) == 2);
     // B: back to the look the page was opened with
@@ -244,7 +249,7 @@ static void page() {
     CHECK(p.input(in).turn == 1.0f);
     in.buttons = 0;
     // touch: a tap on hair's colour, right half, steps it
-    in.touch = true, in.x = pg::kValueX + pg::kValueW - 10, in.y = pg::Page::row_y(0) + 10;
+    in.touch = true, in.x = pg::kValueX + pg::kValueW - 10, in.y = pg::Page::row_y(pg::kFirstArea) + 10;
     p.input(in);
     in.touch = false;
     a = p.input(in);
@@ -259,6 +264,30 @@ static void page() {
         CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);  // all on the right side
     }
     CHECK(window && texts >= unsigned(pg::kRows) + 3);
+    // (this fork) outfits: Right sets every area of the first, again the second, Left from the first wraps to the last;
+    // a changed area makes the look no outfit's (Custom), and Right then starts from the first again
+    pg::Outfit teal{"Teal", {}}, shadow{"Shadow", {}};
+    for (int i = 0; i < la::kSlots; i++) teal.look.put(Slot(i), 0x4A8C6E), shadow.look.put(Slot(i), 0x3A3A3A);
+    p.outfits = {teal, shadow};
+    p.open(Look{});
+    in.buttons = 0, p.input(in);
+    a = press(gsp::kPadRight);
+    CHECK(a.changed && p.look() == teal.look && p.outfit_index() == 0);
+    press(gsp::kPadRight);
+    CHECK(p.look() == shadow.look && p.outfit_index() == 1);
+    press(gsp::kPadRight);
+    CHECK(p.look() == teal.look);
+    press(gsp::kPadLeft);
+    CHECK(p.look() == shadow.look);
+    press(gsp::kPadDown), press(gsp::kPadRight);  // hair stepped: Custom
+    CHECK(p.outfit_index() == -1 && p.look().colour(Slot::kTunic) == 0x3A3A3A);
+    press(gsp::kPadUp), press(gsp::kPadA);
+    CHECK(p.look() == teal.look);
+    bool named = false;
+    for (const auto& c : p.draw()) named |= c.kind == gsp::Command::Text && c.text.find("Teal") != std::string::npos;
+    CHECK(named);
+    a = press(gsp::kPadB);
+    CHECK(a.closed && p.look().empty());
 }
 
 static void irises() {

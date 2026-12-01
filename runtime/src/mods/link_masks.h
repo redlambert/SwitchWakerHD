@@ -15,6 +15,8 @@
 //   linktexbci4  BC3 640x384, the island clothes (the game swaps it in for linktexS3TC; same UV layout)
 //   katsuraS3TC  BC1 32x32,   the hair piece worn with the island clothes (all hair)
 //   hitomi       BC3 384x384, the eyes' irises and pupils on white (both eyes; the irises a dark teal)
+//   handsS3TC    BC1 32x32,   (this fork) the hands' skin
+//   mouthS3TC.N  BC1 768x384, (this fork) the mouths of the expressions, on the face's skin colour
 //
 // How a mask is made (classify(), from the texture alone):
 //  1. level 0 decoded to sRGB colours, each texel in CIELAB;
@@ -48,7 +50,11 @@ using Bytes = std::vector<uint8_t>;
 enum class Part : uint8_t { kNone, kHair, kSkin, kTunic, kUndershirt, kPants, kBoots, kEmblem, kSoles, kBuckle, kEyes, kCount };
 const char* part_name(Part p);
 inline constexpr int kParts = int(Part::kCount);
-inline constexpr uint32_t kAlgorithm = 2;  // 2: the irises (hitomi), each texture's place in Link.bfres  // bump when the classification changes (old caches are recomputed)
+inline constexpr uint32_t kAlgorithm = 3;  // 2: the irises (hitomi), each texture's place in Link.bfres; 3: (this fork) the hands and mouths  // bump when the classification changes (old caches are recomputed)
+// (this fork) the skin's own textures besides the clothes': the hands, and the mouths the face's expressions swap in
+// (painted on the face's skin colour); only their skin is a part (lips, teeth, tongue and the lines stay as they are)
+inline constexpr const char* kSkinTextures[] = {"handsS3TC", "mouthS3TC.1", "mouthS3TC.2", "mouthS3TC.3", "mouthS3TC.4", "mouthS3TC.5",
+                                               "mouthS3TC.6", "mouthS3TC.7", "mouthS3TC.8", "mouthS3TC.9", "mouthS3TC.10"};
 
 struct Mask {
     std::string texture;                  // e.g. "linktexS3TC"
