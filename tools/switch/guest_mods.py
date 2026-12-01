@@ -13,9 +13,11 @@ what the build and the SD card need (docs/guest-mods-switch-plan.md):
                                 mod's files derived from your games must not land in a Git repository; DATA is
                                 --data, by default a per-user folder (user_data_root)
   OUT/guest-mods.json           what was built (each mod's data folder too)
+  DATA/.kit-models/             (this fork, with --game) the mods' kit models, built from your game files
+                                (kit_models.py): sdmc:/switch/wwhd/mods/.kit-models, where the console finds them
 
 usage: guest_mods.py PACKAGE [PACKAGE ...] [--out build/guest-mods] [--data DIR] [--build USA|EU]
-                     [--gc-game PATH] [--option ID.KEY=VALUE ...] [--off ID ...]
+                     [--gc-game PATH] [--game GAME_DIR] [--option ID.KEY=VALUE ...] [--off ID ...]
        guest_mods.py --clear [--out build/guest-mods]          (no mods: the NRO as without this script)
        guest_mods.py --check PACKAGE [...] [--gc-game PATH]    only what would stop the build (make_sd.py runs it
                                                                first): the packages, the GameCube disc, its Python
@@ -368,6 +370,9 @@ def build(args):
         print("  the mods' setup runs with %s (the .rvz needs Python 3.14 or newer)" % " ".join(python), flush=True)
     base = guestmod.REGION_START
     mods, hooks = [], {}
+    # (this fork) the mods' kit models, built here for the console (kit_models.py); a new build replaces the folder
+    kit_cache = os.path.join(os.path.abspath(args.data), ".kit-models")
+    shutil.rmtree(kit_cache, ignore_errors=True)
     story = []  # (this fork) the mods that use the port's story system (port_hooks.py)
     for src in args.package:
         pkg = unpack(src, work)
@@ -396,6 +401,20 @@ def build(args):
         shutil.rmtree(data, ignore_errors=True)
         os.makedirs(data)
         run_setup(man, pkg, data, args.gc_game, python)
+        # (this fork) the mod's kit models: the console can't build them (no Python), so they are built here from the
+        # game files (--game) into the cache make_sd.py copies to the SD card; a model split into parts rewrites the
+        # package's manifest.json, read again below
+        if args.game and any(isinstance(m, dict) and m.get("kind") == "kit" for m in man.get("models", [])):
+            sys.path.insert(0, os.path.join(ROOT, "tools", "switch"))
+            import kit_models  # noqa: E402
+            try:
+                kit_models.prepare(pkg, man, mid, os.path.abspath(args.game), kit_cache)
+            except kit_models.Fail as e:
+                raise Fail("%s: %s" % (mid, e))
+            with open(os.path.join(pkg, "manifest.json"), encoding="utf-8") as f:
+                man = json.load(f)
+        elif any(isinstance(m, dict) and m.get("kind") == "kit" for m in man.get("models", [])):
+            print("  %s: its kit models are not built (no --game): they stay out of the game on the console" % mid, flush=True)
         # (#121) the package's files the console reads (the manifest, its images and their notices) go into the NRO
         # (package_files); the player's switch and options are one file on the SD card, written by the game from these
         # defaults the first time (mods/<id>-options.json, guest_builtin.cpp)
@@ -454,7 +473,8 @@ def build(args):
                 m["c_name"], len(m["files"]), m["c_name"]))
         f.write("};\nconst unsigned g_guest_builtin_count = %d;\n" % len(mods))
     with open(os.path.join(out, "guest-mods.json"), "w") as f:
-        json.dump({"build": game_build.name, "mods": mods}, f, indent=1)
+        json.dump({"build": game_build.name, "mods": mods,
+                   "kit_models": kit_cache if os.path.isdir(kit_cache) and os.listdir(kit_cache) else None}, f, indent=1)
     return mods
 
 
@@ -497,6 +517,7 @@ def main():
     ap.add_argument("--data", default=user_data_root(), help="the mods' setup output, outside the checkout")
     ap.add_argument("--build", default="USA", help="the game's build (USA or EU)")
     ap.add_argument("--gc-game", help="your GameCube Wind Waker, for mods whose setup reads it")
+    ap.add_argument("--game", help="(this fork) the extracted game (build/sd-game), to build the mods' kit models")
     ap.add_argument("--option", action="append", default=[], help="a mod option: ID.KEY=VALUE")
     ap.add_argument("--off", action="append", default=[], metavar="ID",
                     help="built in switched off (the defaults in the NRO): the game's menu turns it on")

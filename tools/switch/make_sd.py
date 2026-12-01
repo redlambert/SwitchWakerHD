@@ -468,7 +468,7 @@ def main():
     import players_gen
     renv = players_gen.players_env()
     if args.guest_mod:
-        run(tool + mods + ["--build", build.name] +
+        run(tool + mods + ["--build", build.name, "--game", game] +
             (["--gc-game", os.path.abspath(args.gc_game)] if args.gc_game else []) +
             sum((["--option", o] for o in args.mod_option), []) +
             sum((["--off", m] for m in args.guest_mod_off), []))
@@ -543,6 +543,13 @@ def main():
                     dst = os.path.join(wwhd, "mods", m["id"], "data")
                     shutil.rmtree(dst, ignore_errors=True)
                     shutil.copytree(m["data"], dst)
+            # (this fork) the mods' kit models, built from the game files (kit_models.py): the console reads them there
+            kit_src = json.load(open(os.path.join(mods_dir, "guest-mods.json"))).get("kit_models")
+            kit_dst = os.path.join(wwhd, "mods", ".kit-models")
+            shutil.rmtree(kit_dst, ignore_errors=True)
+            if kit_src and os.path.isdir(kit_src):
+                shutil.copytree(kit_src, kit_dst)
+                print("  kit models: %d file(s) in switch/wwhd/mods/.kit-models" % len(os.listdir(kit_dst)))
     ptbr_dst = os.path.join(wwhd, "translation", "pt-BR")  # read by runtime/src/fan_translation.cpp
     if ptbr_pack:
         shutil.rmtree(ptbr_dst, ignore_errors=True)

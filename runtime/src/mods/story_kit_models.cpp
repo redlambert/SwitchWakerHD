@@ -28,7 +28,7 @@ std::shared_ptr<const story_game_pieces::BuiltSet> build(const std::string& mod,
                                                          const std::string& game_dir, bool distant_only) {
     auto fail = [](const std::string& why) { throw std::runtime_error(why); };
     if (model.kind != "kit" || model.kit_stage.empty() || model.kit_room < 0) fail("not a kit model");
-    if (cache_dir.empty() || python.empty() || tool.empty() || game_dir.empty() || package_dir.empty()) fail("the kit model converter is unavailable");
+    if (cache_dir.empty() || package_dir.empty()) fail("the kit model converter is unavailable");
     fs::path glb = fs::path(package_dir);
     for (const auto& part : fs::path(model.source)) {
         glb /= part;
@@ -36,17 +36,42 @@ std::shared_ptr<const story_game_pieces::BuiltSet> build(const std::string& mod,
     }
     std::error_code ec;
     if (!fs::is_regular_file(glb, ec) || fs::file_size(glb, ec) > 16u * 1024 * 1024) fail("the model " + model.source + " is missing or larger than 16 MiB");
-    const std::string text = recipe(model, fs::absolute(glb).string(), distant_only);
     // the identity: the recipe without the file's place (a moved package keeps its built models) and the file's content
     // (a changed model is a new archive, so the editor can take it while the game runs)
     const std::string archive = identity(mod, model.id, recipe(model, model.source, distant_only) + mods::hash::sha256_file(glb.string()));
     const fs::path dir(cache_dir);
     if (fs::is_symlink(dir, ec)) fail("the model cache cannot be a symbolic link");
     std::lock_guard building(g_build_mutex);
-    fs::create_directories(dir);
     const fs::path out = dir / (archive + ".szs"), recipe_path = dir / (archive + ".recipe.json");
     for (const fs::path& p : {out, recipe_path, fs::path(out.string() + ".json")})
         if (fs::is_symlink(p, ec)) fail("the model cache cannot use symbolic links");
+    // (this fork) a model already built for this identity: the converter's metadata next to it (<archive>.szs.json,
+    // kit_model.py writes it). The Switch has no Python, so tools/switch/kit_models.py builds the mods' kit models on
+    // the PC into the SD card's cache (sdmc:/switch/wwhd/mods/.kit-models) and the console only reads them here
+    {
+        const fs::path meta_path = fs::path(out.string() + ".json");
+        if (fs::is_regular_file(out, ec) && fs::is_regular_file(meta_path, ec) && fs::file_size(meta_path, ec) <= 1024 * 1024 &&
+            fs::file_size(out, ec) <= 16u * 1024 * 1024) {
+            std::ifstream f(meta_path, std::ios::binary);
+            const std::string text{std::istreambuf_iterator<char>(f), {}};
+            auto cached = std::make_shared<story_game_pieces::BuiltSet>();
+            std::string why;
+            try {
+                if (parse_built(mods::json::parse(text), archive, model.id, out.string(), *cached, why)) {
+                    LOG("[kit_models] %s:%s ready from the model cache: %s, %zu parts, %u triangles", mod.c_str(), model.id.c_str(), archive.c_str(),
+                        cached->models.size(), cached->pieces[0].triangles);
+                    return cached;
+                }
+            } catch (...) {
+                why = "invalid metadata";
+            }
+            LOG("[kit_models] %s:%s: the cached build is not used (%s); building again", mod.c_str(), model.id.c_str(), why.c_str());
+        }
+    }
+    if (python.empty() || tool.empty() || game_dir.empty())
+        fail("the kit model converter is unavailable and no prepared build of this model is in the model cache (" + archive + ")");
+    const std::string text = recipe(model, fs::absolute(glb).string(), distant_only);
+    fs::create_directories(dir);
     {
         std::ofstream f(recipe_path, std::ios::binary | std::ios::trunc);
         f << text;

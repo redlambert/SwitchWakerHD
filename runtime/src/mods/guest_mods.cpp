@@ -567,11 +567,17 @@ void load_world(const std::string& mod,const mods::json::Value& manifest,const s
         if(model.kind=="kit") {
             if(item_uses||shoreline_uses)exception_report::raise("A kit model is placed as a world object or a distant model; it can't be held or a shoreline");
             try {
-                const auto bridge=BuildBridge::installed(std::string());
-                const auto tool=std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"kit_model.py";
+                // (this fork) without the build tools (the Switch) only a build prepared on the PC is used: story_kit_models::build
+                // reads the model cache first (tools/switch/kit_models.py fills the SD card's)
+                std::vector<std::string> python;std::string tool;
+                try {
+                    const auto bridge=BuildBridge::installed(std::string(),false);
+                    tool=(std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"kit_model.py").string();
+                    python=bridge.tool_python();
+                } catch(const std::exception&) {python.clear();tool.clear();}
                 // only a distant model: its game textures at the size of the game's own distant views
                 const bool distant_only=distant_uses&&!actor_uses&&!collision_uses;
-                const auto set=story_kit_models::build(mod,model,package_dir,story_kit_models::cache_directory(data_dir),bridge.tool_python(),tool.string(),config::game_dir,distant_only);
+                const auto set=story_kit_models::build(mod,model,package_dir,story_kit_models::cache_directory(data_dir),python,tool,config::game_dir,distant_only);
                 if(distant_uses&&set->pieces[0].triangles>1024)throw std::runtime_error("a distant model may have 1 to 1024 triangles");
                 if(!story_kit_models::register_for_mod(mod,model.id,*set,false,why))throw std::runtime_error(why);
             } catch(const std::exception& e) {
