@@ -5,8 +5,8 @@
 A kit model (docs/world-objects.md "Kit models") is built when the game starts, by tools/story_mods/kit_model.py
 from the player's own game files. The Switch has no Python, so guest_mods.py calls prepare() for each --guest-mod
 while the NRO is made: every kit model of the mod's manifest is built here, with the same recipe and identity the
-game computes (story_kit_models_meta.cpp: recipe, identity), into one model cache folder that make_sd.py copies to
-sdmc:/switch/wwhd/mods/.kit-models. On the console, story_kit_models::build finds each model there by its identity
+game computes (story_kit_models_meta.cpp: recipe, identity), into the mod's model cache folder that make_sd.py copies
+to sdmc:/switch/wwhd/mods/<id>/.kit-models (next to the mod's data folder: story_kit_models::cache_directory). On the console, story_kit_models::build finds each model there by its identity
 and reads its metadata (<identity>.szs.json) instead of running the converter.
 
 Two things the game's converter can't do on its own, done here before it runs:
@@ -421,7 +421,7 @@ def main():
             raise Fail("the manifest has no valid id")
         wwhd = os.path.join(os.path.abspath(args.out), "switch", "wwhd", "mods")
         before = snapshot(pkg)
-        built = prepare(pkg, manifest, mod_id, os.path.abspath(args.game), os.path.join(wwhd, ".kit-models"))
+        built = prepare(pkg, manifest, mod_id, os.path.abspath(args.game), os.path.join(wwhd, mod_id, ".kit-models"))
         # a model split into parts changed the package: those files go into the edit folder on the card too
         after = snapshot(pkg)
         changed = sorted(n for n, h in after.items() if before.get(n) != h)
@@ -429,7 +429,7 @@ def main():
             target = os.path.join(wwhd, mod_id, "edit", *n.split("/"))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copyfile(os.path.join(pkg, *n.split("/")), target)
-    print("%d kit model(s) in %s" % (len(built), os.path.join(wwhd, ".kit-models")))
+    print("%d kit model(s) in %s" % (len(built), os.path.join(wwhd, mod_id, ".kit-models")))
     if changed:
         print("the split changed %d package file(s): copy %s too" % (len(changed), os.path.join(wwhd, mod_id, "edit")))
 

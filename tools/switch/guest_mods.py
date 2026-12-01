@@ -13,8 +13,9 @@ what the build and the SD card need (docs/guest-mods-switch-plan.md):
                                 mod's files derived from your games must not land in a Git repository; DATA is
                                 --data, by default a per-user folder (user_data_root)
   OUT/guest-mods.json           what was built (each mod's data folder too)
-  DATA/.kit-models/             (this fork, with --game) the mods' kit models, built from your game files
-                                (kit_models.py): sdmc:/switch/wwhd/mods/.kit-models, where the console finds them
+  DATA/.kit-models/<id>/        (this fork, with --game) a mod's kit models, built from your game files
+                                (kit_models.py): sdmc:/switch/wwhd/mods/<id>/.kit-models, where the console finds them
+                                (story_kit_models::cache_directory: next to the mod's data folder)
 
 usage: guest_mods.py PACKAGE [PACKAGE ...] [--out build/guest-mods] [--data DIR] [--build USA|EU]
                      [--gc-game PATH] [--game GAME_DIR] [--option ID.KEY=VALUE ...] [--off ID ...]
@@ -408,7 +409,7 @@ def build(args):
             sys.path.insert(0, os.path.join(ROOT, "tools", "switch"))
             import kit_models  # noqa: E402
             try:
-                kit_models.prepare(pkg, man, mid, os.path.abspath(args.game), kit_cache)
+                kit_models.prepare(pkg, man, mid, os.path.abspath(args.game), os.path.join(kit_cache, mid))
             except kit_models.Fail as e:
                 raise Fail("%s: %s" % (mid, e))
             with open(os.path.join(pkg, "manifest.json"), encoding="utf-8") as f:
