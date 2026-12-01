@@ -357,3 +357,85 @@ def prepare(pkg, manifest, mod_id, game, cache_dir, log=print):
             json.dump(manifest, f, indent=2)
             f.write("\n")
     return built
+
+
+# ---- the command: a mod's kit models for the SD card, without building the NRO ----------------------------------
+
+def merged_package(mod, edit, work):
+    """the mod's package (its .zip or folder) with the edit folder's files over it, in `work`"""
+    import shutil
+    import zipfile
+    if os.path.isdir(mod):
+        shutil.copytree(mod, work, dirs_exist_ok=True)
+    else:
+        with zipfile.ZipFile(mod) as z:
+            for info in z.infolist():
+                name = info.filename.replace("\\", "/")
+                if info.is_dir() or name.startswith("/") or ".." in name.split("/"):
+                    continue
+                target = os.path.join(work, *name.split("/"))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with z.open(info) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        tops = [n for n in os.listdir(work) if not n.startswith(".")]
+        if not os.path.isfile(os.path.join(work, "manifest.json")) and len(tops) == 1 and \
+                os.path.isfile(os.path.join(work, tops[0], "manifest.json")):
+            inner = os.path.join(work, tops[0])
+            for n in os.listdir(inner):
+                shutil.move(os.path.join(inner, n), os.path.join(work, n))
+            os.rmdir(inner)
+    if edit:
+        shutil.copytree(edit, work, dirs_exist_ok=True)
+    if not os.path.isfile(os.path.join(work, "manifest.json")):
+        raise Fail("%s has no manifest.json" % mod)
+
+
+def snapshot(folder):
+    out = {}
+    for root, _, names in os.walk(folder):
+        for n in names:
+            path = os.path.join(root, n)
+            out[os.path.relpath(path, folder).replace(os.sep, "/")] = file_sha256(path)
+    return out
+
+
+def main():
+    import argparse
+    import shutil
+    ap = argparse.ArgumentParser(description="Builds a mod's kit models for the SD card (no NRO build): "
+                                             "the mod's package with its edit folder over it, as the console reads it")
+    ap.add_argument("--mod", required=True, help="the mod's .zip or folder (as built into the NRO)")
+    ap.add_argument("--edit", help="the mod's edit folder (what you copy to sdmc:/switch/wwhd/mods/<id>/edit)")
+    ap.add_argument("--game", default=os.path.join(ROOT, "build", "sd-game"), help="the extracted game")
+    ap.add_argument("--out", default=os.path.join(ROOT, "build", "sd-edit"),
+                    help="where the SD card's files go: OUT/switch/wwhd/mods/...")
+    args = ap.parse_args()
+    with tempfile.TemporaryDirectory() as work:
+        pkg = os.path.join(work, "package")
+        os.makedirs(pkg)
+        merged_package(os.path.abspath(args.mod), os.path.abspath(args.edit) if args.edit else None, pkg)
+        with open(os.path.join(pkg, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        mod_id = manifest.get("id", "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", mod_id):
+            raise Fail("the manifest has no valid id")
+        wwhd = os.path.join(os.path.abspath(args.out), "switch", "wwhd", "mods")
+        before = snapshot(pkg)
+        built = prepare(pkg, manifest, mod_id, os.path.abspath(args.game), os.path.join(wwhd, ".kit-models"))
+        # a model split into parts changed the package: those files go into the edit folder on the card too
+        after = snapshot(pkg)
+        changed = sorted(n for n, h in after.items() if before.get(n) != h)
+        for n in changed:
+            target = os.path.join(wwhd, mod_id, "edit", *n.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(os.path.join(pkg, *n.split("/")), target)
+    print("%d kit model(s) in %s" % (len(built), os.path.join(wwhd, ".kit-models")))
+    if changed:
+        print("the split changed %d package file(s): copy %s too" % (len(changed), os.path.join(wwhd, mod_id, "edit")))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Fail as e:
+        sys.exit("kit_models: %s" % e)

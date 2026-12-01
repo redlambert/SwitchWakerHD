@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 #include "mod_json.h"
@@ -138,17 +140,79 @@ static Settings read_settings(const WWHDGuestBuiltin& b) {
              s.enabled ? "on" : "off");
     return s;
 }
-// the package's files built into the NRO, under the package path "builtin:<id>" (load()); false for another path
+// (this fork) a built-in mod's edit folder (sdmc:/switch/wwhd/mods/<id>/edit): a file there is used instead of the
+// NRO's copy of the same package path (the manifest, a model, an image), and a file only there is part of the package
+// too, so the mod's data changes without building the NRO again. Only package paths: relative, no "..", no symlinks.
+static std::filesystem::path edit_dir(const char* id) { return std::filesystem::path(mod_dir(id)) / "edit"; }
+static bool edit_path(const char* id, const std::string& relative, std::filesystem::path& out) {
+    if (relative.empty() || relative.front() == '/' || relative.find('\\') != std::string::npos || relative.find(':') != std::string::npos)
+        return false;
+    std::filesystem::path p = edit_dir(id);
+    std::error_code ec;
+    for (const auto& part : std::filesystem::path(relative)) {
+        if (part == ".." || part == "." || part.empty()) return false;
+        p /= part;
+        if (std::filesystem::is_symlink(p, ec)) return false;
+    }
+    if (!std::filesystem::is_regular_file(p, ec) || std::filesystem::file_size(p, ec) > 32u * 1024 * 1024) return false;
+    out = p;
+    return true;
+}
+static std::mutex g_edit_mutex;
+static std::map<std::string, std::shared_ptr<const std::vector<uint8_t>>> g_edit_files;  // read once per session
+
+// the package's files built into the NRO, under the package path "builtin:<id>" (load()); false for another path.
+// (this fork) a file in the mod's edit folder comes first
 bool package_file(const std::string& package_path, const std::string& relative, std::span<const uint8_t>& out) {
     if (package_path.rfind("builtin:", 0) != 0) return false;
     const WWHDGuestBuiltin* b = find(package_path.substr(8));
     if (!b) return false;
+    {
+        std::lock_guard guard(g_edit_mutex);
+        const std::string key = std::string(b->id) + "/" + relative;
+        auto it = g_edit_files.find(key);
+        if (it == g_edit_files.end()) {
+            std::shared_ptr<const std::vector<uint8_t>> bytes;
+            std::filesystem::path p;
+            if (edit_path(b->id, relative, p)) {
+                std::ifstream in(p, std::ios::binary);
+                auto v = std::make_shared<std::vector<uint8_t>>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                if (in || in.eof()) {
+                    LOG("[guestmods] %s: %s from the edit folder (%zu bytes) instead of the NRO's", b->id, relative.c_str(), v->size());
+                    bytes = v;
+                }
+            }
+            it = g_edit_files.emplace(key, bytes).first;
+        }
+        if (it->second) {
+            out = std::span<const uint8_t>(it->second->data(), it->second->size());
+            return true;
+        }
+    }
     for (uint32_t i = 0; i < b->file_count; i++)
         if (relative == b->files[i].path) {
             out = std::span<const uint8_t>(b->files[i].data, b->files[i].size);
             return true;
         }
     return false;
+}
+
+// writes `size` bytes to `out` unless it already holds them; false when it can't be written
+static bool unpack_one(const std::filesystem::path& out, const char* data, size_t size, bool& written) {
+    std::error_code ec;
+    std::filesystem::create_directories(out.parent_path(), ec);
+    std::vector<char> have;
+    {
+        std::ifstream in(out, std::ios::binary);
+        if (in) have.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    written = false;
+    if (have.size() == size && std::equal(have.begin(), have.end(), data)) return true;
+    std::ofstream o(out, std::ios::binary | std::ios::trunc);
+    o.write(data, std::streamsize(size));
+    o.close();
+    written = true;
+    return bool(o);
 }
 
 std::string files_path(const std::string& package_path) {
@@ -158,34 +222,46 @@ std::string files_path(const std::string& package_path) {
     const WWHDGuestBuiltin* b = find(package_path.substr(8));
     if (!b) return package_path;
     const std::filesystem::path root = std::filesystem::path(mod_dir(b->id)) / "package";
-    unsigned written = 0, kept = 0;
+    unsigned written = 0, kept = 0, edited = 0;
+    // the NRO's files, then (this fork) the edit folder's over them: a file of the edit folder replaces the NRO's copy
+    // in package/, and one the NRO doesn't have is added; a file taken out of the edit folder is the NRO's again
     for (uint32_t i = 0; i < b->file_count; i++) {
         const WWHDGuestBuiltinFile& f = b->files[i];
-        const std::filesystem::path out = root / f.path;
-        std::error_code ec;
-        std::filesystem::create_directories(out.parent_path(), ec);
-        std::vector<char> have;
-        {
-            std::ifstream in(out, std::ios::binary);
-            if (in) have.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        }
-        if (have.size() == f.size &&
-            std::equal(have.begin(), have.end(), reinterpret_cast<const char*>(f.data))) {
-            kept++;
-            continue;
-        }
-        std::ofstream o(out, std::ios::binary | std::ios::trunc);
-        o.write(reinterpret_cast<const char*>(f.data), std::streamsize(f.size));
-        o.close();
-        if (!o) {
+        std::filesystem::path edited_copy;
+        if (edit_path(b->id, f.path, edited_copy)) continue;
+        bool w = false;
+        if (!unpack_one(root / f.path, reinterpret_cast<const char*>(f.data), f.size, w)) {
             LOG("[guestmods] %s: %s could not be unpacked to %s: its files are read from the NRO only", b->id,
-                f.path, out.string().c_str());
+                f.path, (root / f.path).string().c_str());
             return unpacked[package_path] = package_path;
         }
-        written++;
+        (w ? written : kept)++;
     }
-    LOG("[guestmods] %s: %u package files in %s (%u written, %u unchanged)", b->id, written + kept,
-        root.string().c_str(), written, kept);
+    std::error_code ec;
+    const std::filesystem::path edit = edit_dir(b->id);
+    if (std::filesystem::is_directory(edit, ec) && !std::filesystem::is_symlink(edit, ec)) {
+        for (auto it = std::filesystem::recursive_directory_iterator(edit, ec); !ec && it != std::filesystem::recursive_directory_iterator();
+             it.increment(ec)) {
+            if (it->is_symlink(ec)) {
+                if (it->is_directory(ec)) it.disable_recursion_pending();
+                continue;
+            }
+            if (!it->is_regular_file(ec)) continue;
+            const std::string relative = std::filesystem::relative(it->path(), edit, ec).generic_string();
+            std::filesystem::path src;
+            if (ec || !edit_path(b->id, relative, src)) continue;
+            const std::string bytes = read_file(src.string());
+            bool w = false;
+            if (!unpack_one(root / relative, bytes.data(), bytes.size(), w)) {
+                LOG("[guestmods] %s: the edit folder's %s could not be copied to %s", b->id, relative.c_str(), (root / relative).string().c_str());
+                continue;
+            }
+            edited++;
+            if (w) written++;
+        }
+    }
+    LOG("[guestmods] %s: %u package files in %s (%u written, %u unchanged, %u from the edit folder)", b->id,
+        written + kept + (edited - std::min(edited, written)), root.string().c_str(), written, kept, edited);
     return unpacked[package_path] = root.string();
 }
 
