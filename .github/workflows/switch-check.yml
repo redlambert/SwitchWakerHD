@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Python packages the tools use
-        run: python -m pip install pillow zstandard
+        run: python -m pip install pillow zstandard numpy
       - name: Every test in tools/story_mods and tools/switch
         run: |
           failed=0
@@ -66,7 +66,19 @@ jobs:
             build/toolchain-cache
           key: devkitpro-${{ runner.os }}-${{ hashFiles('tools/toolchain/lock.json') }}
       - name: Placeholder game code
-        run: python -I tools/recomp/stubgen.py build/gen
+        run: |
+          python -I tools/recomp/stubgen.py build/gen
+          # this fork's Switch runtime also reads the recompiler's call counters and variant name (made by
+          # tools/recomp/fork_passes.py, which stubgen.py doesn't run): empty placeholders, so the link completes
+          cat >> build/gen/table.c <<'EOF'
+
+          #include <stdint.h>
+          const char g_recomp_variant[] = "placeholder (switch-check)";
+          const unsigned g_recomp_count_n = 0;
+          const uint32_t g_recomp_count_addrs[1] = {0};
+          const uint8_t g_recomp_count_inline[1] = {0};
+          unsigned long long g_recomp_counts[1];
+          EOF
       - name: Build wwhd.nro
         env:
           WWHD_PGO: "OFF"
