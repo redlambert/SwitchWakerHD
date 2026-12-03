@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <set>
 #include "mod_actor.h"
 #include "story_world_collision_proof.h"
 #include "story_world_collision_native.h"
@@ -891,6 +892,20 @@ bool world_object_query(const std::string&mod,const story_notebook::ManifestActo
     // A body of water (the editor's water tool: a pond, a river, a waterfall) lies on the island's ground: its floor
     // and banks meet the ground and the walls, so they don't count either; everything else does.
     if(spec.game_piece()||spec.water_body())conflicts.erase(std::remove_if(conflicts.begin(),conflicts.end(),[](const Conflict&x){return x.kind=="collision";}),conflicts.end());
+    // "ignore_villagers": the island's villagers and their walking routes don't count (story_world_manifest.h); logged
+    // once per finding so the log shows what was let through
+    if(spec.ignore_villagers){static std::set<std::string> told;
+        conflicts.erase(std::remove_if(conflicts.begin(),conflicts.end(),[&](const Conflict&x){
+            if(x.kind!="villager"&&x.kind!="villager route")return false;
+            if(told.insert(mod+":"+spec.id+":"+x.id).second)LOG("[world_collision] %s:%s ignore_villagers: placed over %s %s (%s)",mod.c_str(),spec.id.c_str(),x.kind.c_str(),x.id.c_str(),x.message.c_str());
+            return true;}),conflicts.end());}
+    // "ignore_walls": the room's own collision (walls and ground) doesn't count (story_world_manifest.h); logged once
+    // per finding so the log shows what was let through
+    if(spec.ignore_walls){static std::set<std::string> told;
+        conflicts.erase(std::remove_if(conflicts.begin(),conflicts.end(),[&](const Conflict&x){
+            if(x.kind!="collision")return false;
+            if(told.insert(mod+":"+spec.id+":"+x.id).second)LOG("[world_collision] %s:%s ignore_walls: placed through %s (%s)",mod.c_str(),spec.id.c_str(),x.id.c_str(),x.message.c_str());
+            return true;}),conflicts.end());}
     const uint64_t own_allocation=story_world_collision::mesh::allocation_bytes(*geometry)+spec.grapple_points.size()*(story_world_grapple::kProxyBytes+64);
     uint64_t allocation=own_allocation;size_t grapple_count=spec.grapple_points.size();
     for(const auto&d:declarations){
@@ -950,7 +965,10 @@ bool set_talk_provider(const std::string&mod,const std::string&id,TalkProvider p
 uint32_t declare(const std::string&mod,const story_notebook::ManifestActor&spec,const std::string&archive,int index,std::function<void()> talked,story_notebook::WorldPoint minimum,story_notebook::WorldPoint maximum,bool skinned,std::vector<std::string> clips,ModelRig rig){
     std::lock_guard guard(world_mutex);int head=-1,upper=-1;
     if(spec.world_object()&&installed&&(!world_profile_ready||(!spec.grapple_points.empty()&&!grapple_installed)))return 0;
-    if(spec.world_object()){mods::json::Value status;std::string why;if(!world_object_query(mod,spec,false,status,why)||!status.get("clear").boolean){if(why.empty()&&!status.get("conflicts").array.empty())why=status.get("conflicts").array.front().get("message").string();LOG("[world_collision] placement rejected %s:%s (%s)",mod.c_str(),spec.id.c_str(),why.c_str());return 0;}}
+    if(spec.world_object()){mods::json::Value status;std::string why;if(!world_object_query(mod,spec,false,status,why)||!status.get("clear").boolean){const auto&found=status.get("conflicts").array;if(why.empty()&&!found.empty())why=found.front().get("message").string();LOG("[world_collision] placement rejected %s:%s (%s)",mod.c_str(),spec.id.c_str(),why.c_str());
+        // every finding, not only the first: one test run shows all that is in the way
+        for(size_t k=0;k<found.size();++k)LOG("[world_collision]   %s:%s finding %zu/%zu: %s %s: %s",mod.c_str(),spec.id.c_str(),k+1,found.size(),found[k].get("kind").string().c_str(),found[k].get("id").string().c_str(),found[k].get("message").string().c_str());
+        return 0;}}
     if(!checked(spec,archive,index,minimum,maximum,skinned,clips,rig,head,upper)||declarations.size()>=128)return 0;
     declarations.push_back({mod,archive,spec,index,std::move(talked),minimum,maximum,skinned,std::move(clips),std::move(rig),head,upper,spec.combat_enabled,{}});if(!collision_geometry(mod,spec,declarations.back().collision)){declarations.pop_back();return 0;}set_fingerprints(declarations.back());if(installed)inherit_measurements(declarations.size()-1);return uint32_t(declarations.size());
 }

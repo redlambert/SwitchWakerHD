@@ -1,0 +1,212 @@
+{
+  "format_version": 1,
+  "id": "link-appearance",
+  "name": "Link's look",
+  "version": "0.1.0",
+  "game_id": "wwhd",
+  "minimum_manager_version": "1.11.0",
+  "kind": "guest",
+  "requires": {
+    "game_objects": 6
+  },
+  "guest": {
+    "api_version": 1,
+    "elf": "mod.elf"
+  },
+  "author": "ZeldaWWHDRecomp contributors",
+  "description": "A dyer in Windfall's town square changes the colours of Link's hair, skin, eyes, tunic and its details, shown on Link as you choose.",
+  "experimental": true,
+  "setup": [
+    {
+      "id": "build",
+      "type": "build_guest_mod",
+      "title": "Build Link's look for this installation"
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "story-notebook",
+      "minimum_version": "0.6.0"
+    }
+  ],
+  "actors": [
+    {
+      "id": "dyer",
+      "actor": "resident",
+      "parameters": {
+        "resident": "uw1"
+      },
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3256.4,
+        "y": 446.7,
+        "z": -201320.6
+      },
+      "rotation": {
+        "x": 0,
+        "y": 13.8,
+        "z": 0
+      },
+      "talks": [
+        {
+          "when": {
+            "time": "day"
+          },
+          "lines": [
+            "Ooh, a customer! Lovely, lovely!",
+            "Yes, a daylight dye and you'll be shining new.",
+            "So... what's today's look?"
+          ],
+          "then": [
+            {
+              "action": "appearance"
+            }
+          ]
+        },
+        {
+          "when": {
+            "time": "night"
+          },
+          "lines": [
+            "Lovely, lovely! Still up, are we?",
+            "Rumor goes that dyes set best by starlight...",
+            "Shall we find out?"
+          ],
+          "then": [
+            {
+              "action": "appearance"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dyer-shop-pfigure0",
+      "kind": "mod",
+      "model": "pfigure0",
+      "behaviour": "static",
+      "group": "dyer-shop",
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3252.1,
+        "y": 447.2,
+        "z": -201336.4
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "collision": {
+        "mesh": "pfigure0"
+      }
+    },
+    {
+      "id": "dyer-shop-obshop1",
+      "kind": "mod",
+      "model": "obshop1",
+      "behaviour": "static",
+      "group": "dyer-shop",
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3252.1,
+        "y": 447.2,
+        "z": -201336.4
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "collision": {
+        "mesh": "obshop1"
+      }
+    },
+    {
+      "id": "dyer-shop-vfuku",
+      "kind": "mod",
+      "model": "vfuku",
+      "behaviour": "static",
+      "group": "dyer-shop",
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3252.1,
+        "y": 447.2,
+        "z": -201336.4
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "collision": {
+        "mesh": "vfuku"
+      }
+    },
+    {
+      "id": "dyer-shop-outset",
+      "kind": "mod",
+      "model": "outset",
+      "behaviour": "static",
+      "group": "dyer-shop",
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3252.1,
+        "y": 447.2,
+        "z": -201336.4
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "collision": {
+        "mesh": "outset"
+      },
+      "ignore_villagers": true
+    }
+  ],
+  "models": [
+    {
+      "id": "pfigure0",
+      "kind": "kit",
+      "source": "assets/props/pfigure0.glb",
+      "kit": {
+        "stage": "Pfigure",
+        "room": 0
+      }
+    },
+    {
+      "id": "obshop1",
+      "kind": "kit",
+      "source": "assets/props/obshop1.glb",
+      "kit": {
+        "stage": "Obshop",
+        "room": 1
+      }
+    },
+    {
+      "id": "vfuku",
+      "kind": "kit",
+      "source": "assets/props/vfuku.glb",
+      "kit": {
+        "stage": "sea",
+        "room": 11
+      }
+    },
+    {
+      "id": "outset",
+      "kind": "kit",
+      "source": "assets/props/outset.glb",
+      "kit": {
+        "stage": "sea",
+        "room": 44
+      }
+    }
+  ]
+}

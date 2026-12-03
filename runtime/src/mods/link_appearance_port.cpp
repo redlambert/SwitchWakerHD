@@ -288,9 +288,9 @@ void apply(const Look& look) {
 
 // ---------------------------------------------------------------- the colour page
 const uint32_t kPlayFn = GC(0x025200D4), kCameraFn = GC(0x024F8044), kStopCamera = GC(0x02514F2C), kStartCamera = GC(0x02514F38),
-               kSetCamera = GC(0x02514F50), kResetCamera = GC(0x02515048), kOrder = GC(0x0253EC0C), kCheckStart = GC(0x0253FD1C),
-               kEnd = GC(0x0253EFA8), kHideHud = GC(0x025916C4), kShowHud = GC(0x0259169C);
-constexpr uint32_t kControl = 0x51D0, kMode = 0x5292, kOrderCount = 0x5290, kPlayer = 0x5B34, kHudShown = 0x5C22;
+               kSetCamera = GC(0x02514F50), kResetCamera = GC(0x02515048),
+               kHideHud = GC(0x025916C4), kShowHud = GC(0x0259169C);
+constexpr uint32_t kMode = 0x5292, kOrderCount = 0x5290, kPlayer = 0x5B34, kHudShown = 0x5C22;
 constexpr uint32_t kCenter = 0x10, kEye = 0x1C, kActive = 0x4;  // dCamera_c
 constexpr uint32_t kPos = 0x314, kAngleY = 0x32A;                // fopAc_ac_c
 const uint32_t kIngameUi = GD(0x101F8344);
@@ -427,10 +427,11 @@ void publish(Cpu* c, std::vector<Command> cmds) {
 }
 
 // the close camera: in front of Link, a little to his side at first (the character he just talked to stands right in
-// front of him), looking at his chest from a little above; the look point moved to the camera's right so Link stands
+// front of him; (this fork) mirrored, so it shows his left side), looking at his chest from a little above; the look point
+// moved to the camera's right so Link stands
 // left of the window. The right stick or L / R turn it around him (front and back); near his front it comes closer, so
 // it passes between him and that character rather than behind her.
-constexpr float kStartOrbit = 0.9f;  // radians from his heading
+constexpr float kStartOrbit = -0.9f;  // radians from his heading ((this fork) his left side: mirrored)
 constexpr double kPi = 3.14159265358979;
 void place_camera(Cpu* c) {
     const double a = double(g_stage.heading) * kPi / 32768.0 + g_stage.orbit;
@@ -452,15 +453,9 @@ bool stage_start(Cpu* c, std::string& why) {
     const uint32_t link = play ? ld32(play + kPlayer) : 0;
     if (!play || !camera || !link) return why = "Link is not in the scene", false;
     if (ld8(play + kMode) || ld8(play + kOrderCount)) return why = "an event is running", false;
-    // a compulsory event without an event script (as the editor's fly camera and mod scenes start it): Link
-    // stands still, no stage or save flags are involved
-    uint8_t previous[0xF4];
-    memcpy(previous, mem::ptr(play + kControl), sizeof previous);
-    if (!call(c, kOrder, {play + kControl, 3, 1, 0, 0, 0, 0, 0xFFFFFFFFu, 0xFF})) return why = "the game refused the event", false;
-    if (!call(c, kCheckStart, {play + kControl}) || ld8(play + kMode) != 3) {
-        memcpy(mem::ptr(play + kControl), previous, sizeof previous);
-        return why = "the game refused the event", false;
-    }
+    // (this fork) no event: the game gets an idle controller while the page is open (pad), so Link stays where he is
+    // and plays his own standing animations (breathing, looking about) instead of freezing as he did in the
+    // compulsory event the page used to start. If the game starts an event meanwhile, the page closes (logic_service).
     if (!g_stage.scratch) g_stage.scratch = mem::host_alloc(32, 16);
     g_stage.on = true, g_stage.play = play, g_stage.camera = camera;
     memcpy(g_stage.saved, mem::ptr(camera + kCenter), 24);
@@ -482,7 +477,6 @@ void stage_stop(Cpu* c, bool ours) {
         call(c, kResetCamera, {g_stage.camera});
         if (g_stage.camera_was_active) call(c, kStartCamera, {g_stage.camera});
         call(c, g_stage.hud ? kShowHud : kHideHud);
-        call(c, kEnd, {g_stage.play + kControl});
     }
     g_stage.on = false;
 }
@@ -664,7 +658,7 @@ void logic_service(Cpu* c, bool logic_pass) {
     if (!logic_pass) return;
     if (const int closed = g_close.exchange(0)) {
         const uint32_t play = g_stage.on ? call(c, kPlayFn) : 0;
-        close_page(c, closed == 2, g_stage.on && play == g_stage.play && ld8(play + kMode) == 3);
+        close_page(c, closed == 2, g_stage.on && play == g_stage.play && call(c, kCameraFn) == g_stage.camera);
         return;
     }
     if (!g_page.is_open() && !g_stage.on) {
@@ -686,12 +680,23 @@ void logic_service(Cpu* c, bool logic_pass) {
         g_reads_without_pad = 0;
         g_has_pad = true;
         sound(c, Sound::Open);
-        LOG("[appearance] colour page open");
+        LOG("[appearance] colour page open (camera on Link's left, Link held by an idle controller, no event)");
         return;
     }
     if (!g_stage.on) return;
     const uint32_t play = call(c, kPlayFn);
-    const bool ours = play == g_stage.play && call(c, kCameraFn) == g_stage.camera && ld8(play + kMode) == 3;
+    const bool ours = play == g_stage.play && call(c, kCameraFn) == g_stage.camera;
+    // (this fork) the game started an event of its own (no event holds Link now): the page closes, the look put back,
+    // and the camera and HUD are given back to the game
+    if (ours && (ld8(play + kMode) || ld8(play + kOrderCount))) {
+        LOG("[appearance] colour page closed: the game started an event (mode %u)", unsigned(ld8(play + kMode)));
+        {
+            std::lock_guard<std::mutex> pk(g_page_mu);
+            g_page = page::Page{};
+        }
+        close_page(c, false, true);
+        return;
+    }
     if (!ours) {  // a stage change, a state load: the page goes
         {
             std::lock_guard<std::mutex> pk(g_page_mu);

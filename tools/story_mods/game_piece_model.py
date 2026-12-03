@@ -434,8 +434,12 @@ def copy_material(w, material, index, name, shader_archive, textures):
     dst = w.block(material, 0x4C)
     out.set_rel(dst + 4, append_string(out, name))
     out.put('H', dst + 0xC, index)
+    # (this fork) a material may have no render info, no textures, no samplers or no parameters: its pointer is 0
+    # then (as some of a room's water materials have it), and it stays 0 in the copy; read as a dictionary it pointed
+    # at the file's start and the tool failed on a garbage name ("can't decode byte 0xc6")
     infos = []
-    for info_name, value in src.dict(src.rel(material + 0x1C)):
+    info_dict = src.rel(material + 0x1C)
+    for info_name, value in (src.dict(info_dict) if info_dict else []):
         n, kind = src.u16(value), data[value + 2]
         require(kind in (0, 1), 'unsupported BG render info')
         at = w.block(value, 8 + 4 * n)
@@ -453,26 +457,35 @@ def copy_material(w, material, index, name, shader_archive, textures):
     out.set_rel(dst + 0x24, dst_shader)
     ntex, nsamp = data[material + 0x10], data[material + 0x11]
     refs = src.rel(material + 0x28)
-    dst_refs = w.block(refs, 8 * ntex)
-    for i in range(ntex):
-        t = src.cstr(src.rel(refs + 8 * i))
-        out.set_rel(dst_refs + 8 * i, append_string(out, t))
-        out.set_rel(dst_refs + 8 * i + 4, textures[t])
-    out.set_rel(dst + 0x28, dst_refs)
+    if ntex and refs:
+        dst_refs = w.block(refs, 8 * ntex)
+        for i in range(ntex):
+            t = src.cstr(src.rel(refs + 8 * i))
+            out.set_rel(dst_refs + 8 * i, append_string(out, t))
+            out.set_rel(dst_refs + 8 * i + 4, textures[t])
+        out.set_rel(dst + 0x28, dst_refs)
+    else:
+        out.put('i', dst + 0x28, 0)
     samplers = src.rel(material + 0x2C)
-    dst_samplers = w.block(samplers, 24 * nsamp)
-    entries = []
-    for sname, value in src.dict(src.rel(material + 0x30)):
-        at = dst_samplers + value - samplers
-        out.set_rel(at + 0xC, append_string(out, sname))
-        entries.append((sname, at))
-    out.set_rel(dst + 0x2C, dst_samplers)
-    out.set_rel(dst + 0x30, append_dictionary(out, entries))
+    sampler_dict = src.rel(material + 0x30)
+    if nsamp and samplers:
+        dst_samplers = w.block(samplers, 24 * nsamp)
+        entries = []
+        for sname, value in (src.dict(sampler_dict) if sampler_dict else []):
+            at = dst_samplers + value - samplers
+            out.set_rel(at + 0xC, append_string(out, sname))
+            entries.append((sname, at))
+        out.set_rel(dst + 0x2C, dst_samplers)
+        out.set_rel(dst + 0x30, append_dictionary(out, entries))
+    else:
+        out.put('i', dst + 0x2C, 0)
+        out.put('i', dst + 0x30, 0)
     params = src.rel(material + 0x34)
     count = src.u16(material + 0x12)
     dst_params = w.block(params, count * 20) if count else 0
     entries = []
-    for pname, value in src.dict(src.rel(material + 0x38)):
+    param_dict = src.rel(material + 0x38)
+    for pname, value in (src.dict(param_dict) if param_dict and count else []):
         at = dst_params + value - params
         out.set_rel(at + 16, append_string(out, pname))
         entries.append((pname, at))
@@ -480,7 +493,10 @@ def copy_material(w, material, index, name, shader_archive, textures):
         out.set_rel(dst + 0x34, dst_params)
     else:
         out.put('i', dst + 0x34, 0)
-    out.set_rel(dst + 0x38, append_dictionary(out, entries))
+    if param_dict or entries:
+        out.set_rel(dst + 0x38, append_dictionary(out, entries))
+    else:
+        out.put('i', dst + 0x38, 0)
     source = src.rel(material + 0x3C)
     out.set_rel(dst + 0x3C, w.block(source, src.u16(material + 0x16))) if source and src.u16(material + 0x16) else out.put('i', dst + 0x3C, 0)
     volatile = src.rel(material + 0x44)
@@ -518,7 +534,13 @@ def write_model(w, model_at, name, shapes, taken, materials, textures, center):
         if shapes[si].material not in used_materials:
             used_materials.append(shapes[si].material)
     material_at = dict(materials)
-    dst_materials = [(m, copy_material(w, material_at[m], i, m, name, textures)) for i, m in enumerate(used_materials)]
+    dst_materials = []
+    for i, m in enumerate(used_materials):
+        try:
+            dst_materials.append((m, copy_material(w, material_at[m], i, m, name, textures)))
+        except (UnicodeDecodeError, IndexError, ValueError, struct.error) as exc:
+            # (this fork) which material the room's data could not be copied from
+            raise BuildError('the material %s could not be copied (%s)' % (m, exc)) from exc
     out.set_rel(dst_model + 0x18, append_dictionary(out, dst_materials))
     dst_vertex_array = out.append(bytes(0x20 * len(order)), 4)
     out_shapes, vertices, triangles = [], 0, 0

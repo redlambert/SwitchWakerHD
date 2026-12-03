@@ -252,6 +252,19 @@ class KitModelTest(unittest.TestCase):
         with self.assertRaisesRegex(km.BuildError, 'multiples of 64'):
             km.own_parts(sb.read_glb(bad), kinds)
 
+    def test_own_material_per_shape(self):
+        """two pieces with one own material (okmono's stool and table) become two shapes with a material each,
+        both drawing the same texture: two shapes on one material hung the game (Dec 1 2026)"""
+        import stage_builder as sb
+        ground, tris = quad(-2, -2, 2, 2)
+        data = with_texture(glb([('stool', [('a', ground, tris)]), ('table', [('a', ground, tris)])]), 'a', size=(64, 8))
+        path = self.write('shared.glb', data)
+        kinds = km.classify(sb.read_glb(path), km.glb_materials(path), Names(['Txe_hai_v']), {}, {})
+        parts, total = km.own_parts(sb.read_glb(path), kinds)
+        self.assertEqual([p.material for p in parts.parts], [0, 1])
+        self.assertEqual([m.image for m in parts.materials], [0, 0])
+        self.assertEqual(total, 64 * 8 * 4)
+
     def test_example_package_has_no_game_data(self):
         """the game-materials example package: no game archive or model in any file, no texture on a game material,
         only the roof's own picture, and the release guard passes on it"""

@@ -12,6 +12,7 @@
 #include "lyt_build.h"
 #include "runtime.h"
 #include "story_notebook_art.h"
+#include "../platform/host.h"  // replace_file: the Switch's SD card does not rename over a file
 
 namespace item_icons {
 namespace {
@@ -518,8 +519,7 @@ std::string pack_for(const std::string& guest, const std::string& host_path) {
                 f.write(reinterpret_cast<const char*>(built.data()), std::streamsize(built.size()));
                 if (!f) fail("can't write the cache");
             }
-            std::filesystem::rename(tmp, out, ec);
-            if (ec) fail("can't write the cache (" + ec.message() + ")");
+            if (!host::replace_file(tmp.string(), out.string())) fail("can't write the cache (it couldn't be put in place)");
             LOG("[items] item icons: %zu mod icons and %u spare frames added to %s (%.1f MB)", g_items.size(), g_spares,
                 std::filesystem::path(guest).filename().string().c_str(), built.size() / 1048576.0);
         }

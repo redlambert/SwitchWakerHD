@@ -15,6 +15,7 @@
 
 #include "guest_png.h"
 #include "runtime.h"
+#include "../platform/host.h"  // replace_file: the Switch's SD card does not rename over a file
 
 namespace lyt_build {
 namespace {
@@ -1337,7 +1338,10 @@ std::string build_cached(const std::filesystem::path& description, const std::fi
                 return "";
             }
         }
-        fs::rename(tmp, out);
+        if (!host::replace_file(tmp.string(), out.string())) {
+            LOG("[lyt] %s: can't be put in place", out.string().c_str());
+            return "";
+        }
         LOG("[lyt] built %s (%zu bytes) from %s", out.string().c_str(), szs.size(), description.string().c_str());
         return out.string();
     } catch (const std::exception& e) {

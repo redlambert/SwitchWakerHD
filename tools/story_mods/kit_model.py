@@ -215,6 +215,12 @@ def own_parts(prims, kinds):
         if p['collision'] or p['material'] not in order:
             continue
         mat = order.index(p['material'])
+        if any(q.material == mat for q in parts):
+            # one material per shape: two shapes sharing one material hung the game in J3DModel::calc (okmono,
+            # Dec 1 2026). A later primitive of the same material draws with its own copy of it.
+            m = materials[mat]
+            materials.append(am.Material(m.name, m.image, m.kind, m.cutoff, m.double_sided))
+            mat = len(materials) - 1
         sides = 2 if materials[mat].double_sided else 1
         vertices += sides * len(p['positions'])
         triangles += sides * len(p['triangles'])

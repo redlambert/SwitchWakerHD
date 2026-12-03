@@ -3,25 +3,38 @@
 //
 // dyer_look.bin (tools/story_mods/dyer_look.py): "DYE1", version, count; per texture its name (32 bytes), width,
 // height, GX2 format, image size, mip size (little-endian u32), the FNV-1a 64 hash of the game's own image bytes,
-// then the recoloured image and mip bytes. A texture is found once, by a scan of MEM2 on a worker thread: an FTEX
-// object of that size and format whose image bytes have that hash. Its pointers are then swapped on the game
-// thread: the copy outdoors, the game's own bytes elsewhere. A pointer that is neither (a save state of another
-// session) is taken as the game's own when its bytes have the hash, else the texture is looked for again.
-#include <atomic>
+// then the recoloured image and mip bytes.
+//
+// A texture is found through the game's own records, never by searching memory (a search of all of MEM2 crashed on
+// the Switch: a page of it could not be read). The resource control (*101F4F28) keeps the loaded object archives
+// in a pool of 128 nodes (+0x28, 0x20 each, the dRes_info_c at node+0x18; as dsweep.cpp and
+// story_native_people_model_graph.cpp read it): its name at +0x1C, the archive at +0x5C, whose +0x14 is the
+// archive's BFRES in memory (Wii U BFRES version 3, big-endian). The BFRES's texture index group (relative offset at
+// +0x24, count at +0x52; entries of 16 bytes after the group's 8-byte head and its root entry, name and data as
+// relative offsets at +8 and +0xC) gives each texture's FTEX by name. Every address is checked to lie in MEM2
+// before it is read.
+//
+// Every 10 frames the texture is looked up again (a few dozen reads): the archive can be released and loaded again
+// elsewhere, and nothing is written to an archive that is gone. The FTEX's pointers are swapped on the game thread:
+// the copy outdoors, the game's own bytes elsewhere. A pointer that is neither (a save state of another session) is
+// taken as the game's own when its bytes have the hash, else the FTEX's own data offsets (+0xB0, +0xB4) are tried.
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "../platform/host.h"
 #include "../runtime.h"
 #include "dyer_look.h"
+#include "guest_addr.h"
 #include "mods.h"
 
 namespace dyer_look {
 namespace {
+
+constexpr const char* kArchive = "Uw";  // the bar worker's archive (the dyer is a copy of her)
 
 struct Tex {
     std::string name;
@@ -30,31 +43,46 @@ struct Tex {
     std::vector<uint8_t> image, mip;  // the dyer's bytes
     uint32_t ftex = 0;                // the texture in memory (0: not found)
     uint32_t game_img = 0, game_mip = 0;
-    uint32_t copy_img = 0, copy_mip = 0;
+    uint32_t copy_img = 0, copy_mip = 0;  // host memory, made once and kept (host_alloc is never freed)
     bool worn = false;
+    int said = -1;  // the last state logged (0 not in the archive, 1 found, 2 bytes not the game's), to log changes once
 };
 
 std::vector<Tex> g_tex;
-std::atomic<int> g_scan{0};  // 0 to do, 1 running, 2 done
-int g_tries = 0;
-unsigned g_frames = 0, g_wait = 0;
-constexpr int kMaxTries = 6;
-constexpr unsigned kRetryFrames = 600;  // 10 seconds between scans while a texture is missing
+unsigned g_frames = 0;
 
+bool in_mem2(uint32_t a, uint32_t n) { return a >= mem::kMem2Start && a < mem::kMem2End && n <= mem::kMem2End - a; }
 uint32_t be32(uint32_t ea) {
     const uint8_t* p = mem::ptr(ea);
     return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
 }
+uint16_t be16(uint32_t ea) {
+    const uint8_t* p = mem::ptr(ea);
+    return uint16_t(p[0] << 8 | p[1]);
+}
 void st_be32(uint32_t ea, uint32_t v) {
     uint8_t* p = mem::ptr(ea);
     p[0] = uint8_t(v >> 24), p[1] = uint8_t(v >> 16), p[2] = uint8_t(v >> 8), p[3] = uint8_t(v);
+}
+// a pointer word (0 when the word itself is outside MEM2)
+uint32_t word(uint32_t ea) { return in_mem2(ea, 4) ? be32(ea) : 0; }
+// a self-relative offset field: the address it points at (0: none or outside MEM2)
+uint32_t rel(uint32_t at) {
+    if (!in_mem2(at, 4)) return 0;
+    const uint32_t v = be32(at);
+    if (!v) return 0;
+    const uint32_t to = at + v;
+    return in_mem2(to, 4) ? to : 0;
+}
+bool text_is(uint32_t ea, const std::string& s) {
+    if (!in_mem2(ea, uint32_t(s.size()) + 1)) return false;
+    return !memcmp(mem::ptr(ea), s.data(), s.size()) && mem::ptr(ea)[s.size()] == 0;
 }
 uint64_t fnv1a64(const uint8_t* p, size_t n) {
     uint64_t h = 0xCBF29CE484222325ull;
     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
     return h;
 }
-bool in_mem2(uint32_t a, uint32_t n) { return a >= mem::kMem2Start && n <= mem::kMem2End - a; }
 
 uint32_t rd32(const std::vector<uint8_t>& b, size_t at) {
     return uint32_t(b[at]) | uint32_t(b[at + 1]) << 8 | uint32_t(b[at + 2]) << 16 | uint32_t(b[at + 3]) << 24;
@@ -94,14 +122,42 @@ bool load() {
         at += t.mip_size;
         g_tex.push_back(std::move(t));
     }
-    LOG("[dyer] %s: %zu texture(s) to recolour outdoors", path.c_str(), g_tex.size());
+    LOG("[dyer] %s: %zu texture(s) to recolour outdoors, found through the %s archive when it is loaded", path.c_str(),
+        g_tex.size(), kArchive);
     return !g_tex.empty();
 }
 
-// the FTEX object at `ftex` is this texture's kind ("FTEX", then the GX2Surface: +4 width, +8 height, +0x14
-// format, +0x20 image size, +0x24 image, +0x28 mip size, +0x2C mips, +0x38 alignment; big-endian)
+// ---------------------------------------------------------------- the game's records
+// the BFRES of the loaded object archive `name` (0: not loaded)
+uint32_t archive_bfres(const char* name) {
+    const uint32_t control = word(GD(0x101F4F28));
+    if (!in_mem2(control, 0x28 + 128 * 0x20)) return 0;
+    for (unsigned i = 0; i < 128; ++i) {
+        const uint32_t info = word(control + 0x28 + i * 0x20 + 0x18);
+        if (!in_mem2(info, 0x8C) || !text_is(info + 0x1C, name)) continue;
+        const uint32_t archive = word(info + 0x5C);
+        const uint32_t fres = in_mem2(archive, 0x18) ? word(archive + 0x14) : 0;
+        if (in_mem2(fres, 0x60) && !memcmp(mem::ptr(fres), "FRES", 4)) return fres;
+    }
+    return 0;
+}
+// the FTEX named `name` in a BFRES (0: none)
+uint32_t bfres_texture(uint32_t fres, const std::string& name) {
+    const uint32_t group = rel(fres + 0x24);
+    const uint32_t count = be16(fres + 0x52);
+    if (!group || !in_mem2(group, 8 + (count + 1) * 16) || count > 1024) return 0;
+    for (uint32_t j = 1; j <= count; ++j) {
+        const uint32_t entry = group + 8 + j * 16;
+        if (!text_is(rel(entry + 8), name)) continue;
+        const uint32_t ftex = rel(entry + 0xC);
+        return in_mem2(ftex, 0xC0) && !memcmp(mem::ptr(ftex), "FTEX", 4) ? ftex : 0;
+    }
+    return 0;
+}
+
+// the FTEX is this texture's kind (its GX2Surface at +4: +4 width, +8 height, +0x14 format, +0x20 image size,
+// +0x24 image, +0x28 mip size, +0x2C mips, +0x38 alignment)
 bool shape_ok(const Tex& t, uint32_t ftex) {
-    if (!in_mem2(ftex, 0xC0) || memcmp(mem::ptr(ftex), "FTEX", 4)) return false;
     const uint32_t gx = ftex + 4;
     return be32(gx + 4) == t.width && be32(gx + 8) == t.height && be32(gx + 0x14) == t.format &&
            be32(gx + 0x20) == t.image_size && be32(gx + 0x28) == t.mip_size;
@@ -109,22 +165,41 @@ bool shape_ok(const Tex& t, uint32_t ftex) {
 bool game_bytes(const Tex& t, uint32_t img) {
     return in_mem2(img, t.image_size) && fnv1a64(mem::ptr(img), t.image_size) == t.hash;
 }
+bool mip_ok(const Tex& t, uint32_t mip) { return !t.mip_size || in_mem2(mip, t.mip_size); }
 
-void scan() {  // worker thread: reads guest memory only; writes each Tex's find, published by g_scan
-    const uint8_t* base = mem::ptr(mem::kMem2Start);
-    const uint8_t* const end = base + (mem::kMem2End - mem::kMem2Start) - 0xC0;
-    for (const uint8_t* p = base; p < end; p += 4) {  // (FTEX objects are 4-byte aligned)
-        if (p[0] != 'F' || p[1] != 'T' || p[2] != 'E' || p[3] != 'X') continue;
-        const uint32_t ftex = mem::guest(p);
-        for (Tex& t : g_tex) {
-            if (t.ftex || !shape_ok(t, ftex)) continue;
-            const uint32_t img = be32(ftex + 4 + 0x24), mip = be32(ftex + 4 + 0x2C);
-            if (!game_bytes(t, img) || (t.mip_size && !in_mem2(mip, t.mip_size))) continue;
-            t.game_img = img, t.game_mip = mip, t.ftex = ftex;
-            break;
+// the texture's FTEX and the game's own bytes now, or 0 (its archive not loaded, or not the texture of this file)
+uint32_t locate(Tex& t, uint32_t fres) {
+    const uint32_t ftex = fres ? bfres_texture(fres, t.name) : 0;
+    if (!ftex || !shape_ok(t, ftex)) {
+        if (fres && t.said != 0) LOG("[dyer] %s: not in the %s archive with this size and format", t.name.c_str(), kArchive);
+        if (fres) t.said = 0;
+        return 0;
+    }
+    const uint32_t img = be32(ftex + 4 + 0x24), mip = be32(ftex + 4 + 0x2C);
+    if (ftex == t.ftex) {  // the same texture: ours or the game's, unless a save state changed it
+        if (img == t.game_img) return t.worn = false, ftex;
+        if (t.copy_img && img == t.copy_img) return t.worn = true, ftex;
+    }
+    // first seen here, or its pointers are neither ours nor the game's of before
+    uint32_t gi = img, gm = mip;
+    if (!game_bytes(t, gi) || !mip_ok(t, gm)) {
+        gi = rel(ftex + 0xB0), gm = t.mip_size ? rel(ftex + 0xB4) : 0;  // the file's own data
+        if (!game_bytes(t, gi) || !mip_ok(t, gm)) {
+            if (t.said != 2)
+                LOG("[dyer] %s: found at %08X, but its bytes are not the ones dyer_look.bin was made from: left alone",
+                    t.name.c_str(), ftex);
+            t.said = 2;
+            return 0;
+        }
+        if (img != gi) {  // (a copy of another session's: the game's own put back)
+            st_be32(ftex + 4 + 0x24, gi);
+            if (t.mip_size) st_be32(ftex + 4 + 0x2C, gm);
         }
     }
-    g_scan.store(2, std::memory_order_release);
+    t.game_img = gi, t.game_mip = gm, t.worn = false;
+    if (t.said != 1) LOG("[dyer] %s: found in the %s archive (FTEX %08X)", t.name.c_str(), kArchive, ftex);
+    t.said = 1;
+    return ftex;
 }
 
 void wear(Tex& t) {
@@ -147,38 +222,24 @@ void put_back(Tex& t) {
     t.worn = false;
 }
 
-// still the texture found, pointing at the game's bytes or our copy (a save state may have changed either)
-bool still_there(Tex& t) {
-    if (!shape_ok(t, t.ftex)) return false;
-    const uint32_t img = be32(t.ftex + 4 + 0x24);
-    if (img == t.game_img) return t.worn = false, true;
-    if (t.copy_img && img == t.copy_img) return t.worn = true, true;
-    if (game_bytes(t, img)) {  // (a save state of another session: the game's bytes elsewhere)
-        t.game_img = img, t.game_mip = be32(t.ftex + 4 + 0x2C), t.worn = false;
-        return true;
-    }
-    return false;
-}
-
 }  // namespace
 
 void service() {
     static int state = -1;  // -1 to load, 0 off, 1 on
-    static bool gave_up = false;  // a texture never found: the ones found still switch
+    static bool had_archive = false;
     if (state < 0) state = load() ? 1 : 0;
     if (state == 0 || ++g_frames % 10) return;
-    if (g_scan.load(std::memory_order_acquire) == 1) return;  // (the worker is writing the finds)
+    const uint32_t fres = archive_bfres(kArchive);
+    if (bool(fres) != had_archive) {
+        if (fres) LOG("[dyer] the %s archive is loaded (BFRES %08X)", kArchive, fres);
+        else LOG("[dyer] the %s archive is not loaded", kArchive);
+        had_archive = bool(fres);
+    }
     const bool outdoors = mods::current_stage() == "sea";
-    // the textures found are switched; a moved one is looked for again
-    bool missing = false;
     for (Tex& t : g_tex) {
-        if (t.ftex && !still_there(t)) {
-            LOG("[dyer] %s moved or changed: looked for again", t.name.c_str());
-            t.ftex = 0, t.worn = false;
-            gave_up = false, g_tries = 0;
-        }
+        t.ftex = locate(t, fres);
         if (!t.ftex) {
-            missing = true;
+            t.worn = false;  // (nothing to put back: the archive is gone, or the texture left alone)
             continue;
         }
         if (outdoors && !t.worn) {
@@ -189,18 +250,6 @@ void service() {
             LOG("[dyer] %s: the game's own colours (stage %s)", t.name.c_str(), mods::current_stage().c_str());
         }
     }
-    // a missing texture is looked for once Link is outdoors (the game data is up), every 10 seconds, 6 times
-    if (!missing || gave_up || !outdoors || g_wait > g_frames) return;
-    if (g_tries >= kMaxTries) {
-        for (const Tex& t : g_tex)
-            if (!t.ftex) LOG("[dyer] %s not found after %d looks: it keeps the game's colours", t.name.c_str(), g_tries);
-        gave_up = true;
-        return;
-    }
-    g_tries++;
-    g_wait = g_frames + kRetryFrames;
-    g_scan.store(1, std::memory_order_relaxed);
-    std::thread(scan).detach();
 }
 
 }  // namespace dyer_look

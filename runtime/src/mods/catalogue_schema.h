@@ -56,7 +56,11 @@ inline Version port_version_from_build(std::string text) {
     const size_t cut=text.find_first_of("+-");
     const std::string suffix=cut==std::string::npos?std::string():text.substr(cut);
     Version v;
-    try { v=Version::parse(text.substr(0,cut)); } catch (...) { return {}; }
+    // (this fork) a build without a release tag says "dev": not a version, quietly 0.0.0 (parsing it raised a
+    // "[runtime error] Expected three-part version" each time the overlay opened)
+    const std::string number=text.substr(0,cut);
+    if(std::count(number.begin(),number.end(),'.')!=2||number.find_first_not_of("0123456789.")!=std::string::npos)return {};
+    try { v=Version::parse(number); } catch (...) { return {}; }
     bool ahead=suffix.starts_with("-devel");
     if(suffix.starts_with("+")) {
         const std::string n=suffix.substr(1);

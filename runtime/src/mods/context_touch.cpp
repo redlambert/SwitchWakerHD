@@ -17,6 +17,7 @@
 // Idea from the GreenNaugahyde Android fork (GreenNaugahyde/ZeldaWWHDRecompAndroid, MPL-2.0),
 // ControlsView's context buttons and ui_icons.cpp's text export; reimplemented.
 #include "context_touch.h"
+#include "../platform/host.h"  // replace_file: the Switch's SD card does not rename over a file
 
 #include <algorithm>
 #include <atomic>
@@ -166,9 +167,7 @@ bool write_file(const std::filesystem::path& p, const void* data, size_t n) {
         f.write(static_cast<const char*>(data), std::streamsize(n));
         if (!f) return false;
     }
-    std::error_code ec;
-    std::filesystem::rename(tmp, p, ec);
-    return !ec;
+    return host::replace_file(tmp.string(), p.string());
 }
 
 // the game's word per action code, "" where it has none

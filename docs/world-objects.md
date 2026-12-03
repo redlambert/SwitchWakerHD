@@ -513,6 +513,13 @@ where the ground slopes under it, as the islands' own buildings do; only a real 
 geometry is in the way (a cliff, a pillar, a wall, the ground higher up the object). Floating and drifting
 objects keep their whole motion range clear.
 
+**Letting villagers through.** `"ignore_villagers": true` on a static world object leaves the island's villagers
+(where they stand) and their walking routes out of its placement check: a stall's post at the edge of a path, or a
+lantern hanging over it lower than a villager's 300 units. Everything else still counts: boat routes, doors, chests,
+start points, cutscene areas, the room's walls and ground and other world objects. The villagers keep walking their
+routes and pass through or bump into what stands there. Each finding it lets through is logged once
+(`ignore_villagers: placed over villager route RPAT:1 ...`).
+
 **Parts of one composition.** Static world objects of one mod that name the same `"group"` were made together:
 an island's ground and the ruins standing on it, say, each with materials of its own [kit room](#game-materials).
 Their collisions are not compared with each other, so the ruins' foundations may reach into the ground as the
@@ -1071,3 +1078,10 @@ full model, 26-triangle distant model and 8-triangle animated foam strip model. 
 source generator also reproduces the embedded textures and authored footstep
 materials. Enable this example separately from the earlier island and tower
 examples because their demonstration placements share the same sea area.
+
+### Letting a model sit into a wall
+
+`"ignore_walls": true` on a static world object leaves the room's own collision (its walls and ground) out of the
+placement check, for a model made to sit slightly into a wall. Villagers, routes, doors, chests, start points,
+cutscene areas and other world objects still count. Each crossing it lets through is logged once as
+`[world_collision] <mod>:<id> ignore_walls: placed through ...`.

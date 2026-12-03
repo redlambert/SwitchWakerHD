@@ -1,0 +1,503 @@
+import bpy
+import json
+import math
+import os
+import struct
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+# v12, Dec 3 2026 (Dye Shop.blend): adds the Lamp (one lamp, its flame scaled to it) and ignore_walls for outset. Run in Blender's Scripting tab with the scene open.
+# It exports the prop groups, writes the texture sidecars, checks the scene against Windfall's villager routes
+# and the island's things near the stall, measures the tiles against the grass, and updates manifest.json:
+# the dyer's spot (from the Cylinder stand-in), the two lamp flames, and "ignore_villagers" on the groups that
+# come into a villager route. Everything it finds goes to the report.
+#
+# ANCHOR is the point every prop group is exported relative to and placed at in manifest.json:
+# game (3252.1, 447.2, -201336.4) in sea room 11. It stays put even when the dyer moves.
+ANCHOR = Vector((32.5214, 13.3636, 4.4718))
+BASE = r"D:\SwitchWaking\WWHD-mods"
+EDIT = BASE + r"\link-appearance-edit"
+OUT = EDIT + r"\assets\props"
+MANIFEST = EDIT + r"\manifest.json"
+REPORT = BASE + r"\dyer-props-report.txt"
+COLLECTIONS = ("Collection", "Dye Stand")
+ROOM_ROOT = "sea_room11"        # Windfall's own export: never exported, used as the ground for the checks
+ROOM_GROUND = "sea_room11_col"   # Windfall's collision (the largest object whose name starts so): what the game checks against
+
+# "names": exact object names; "prefixes": every mesh whose name starts with one of them.
+# "archive": the group's textures come from that game object (sidecar <group>.glb.textures.json).
+GROUPS = {
+    "pfigure0": {"prefixes": ("hude", "palette", "pentate", "bin", "toryou", "nuno1")},
+    "obshop1": {"prefixes": ("rope1", "sentakumono", "buhin")},
+    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku"},          # the folded clothes on the table
+    # (Dec 2 night layout) the house wood, rock and water cut from Outset's export (A_ materials): Outset's room.
+    # ie.1597 lies 175 m away, outside Windfall's square (a stray piece): left out, it would take the group with it
+    "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
+               "exclude": ("ie.1597",), "kit": ("sea", 44)},
+    # the Lamp Empty's pieces under lamp_00 (lamp, lamp.004 ... lamp.010), drawn with the Lamp object's own textures
+    "lamp": {"prefixes": ("lamp",), "archive": "Lamp"},
+}
+# groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
+IGNORE_WALLS = {"outset"}
+# the Lamp's moth: everything under the Empty l_ga is left out
+MOTH_PARENT = "l_ga"
+# meshes that are never exported: the lamps' moths (Polygon0, Polygon0.002) and the dyer stand-in
+LEFT_OUT = {"Polygon0", "Polygon0.002", "Cylinder", "ie.1597"}
+# which lamp each flame belongs to; an Empty named LampFlame1 / LampFlame2 sets the flame's spot exactly,
+# otherwise the flame goes to the middle of the lamp's box
+# (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
+FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
+FLAME_SCALE_RANGE = (0.25, 1.0)   # what volcanic.recipe.json v12 allows
+DYER_STAND_IN = "Cylinder"
+# she faces the rug's front: the side of the rug opposite the one Blender's Front view looks at. Set on Dec 2 at
+# night from the game: with the rug at 103.8 degrees she faced 13.8 and was to turn a quarter to her right (a right
+# turn takes the game's angle down), so 283.8 (it was -90 before, from the screenshot with the rug at 41)
+RUG = "nuno1.001"
+RUG_FRONT_OFFSET = -180
+OWN_TEXTURE_LIMIT = (4096, 8192)   # vertices, triangles of a group drawn with an object's own textures
+
+# Windfall's villager routes that come within 8 m of the stall (from windfall-routes.glb: the middle of each
+# ribbon), Blender metres. RPAT:1 may be a loop: its last point is 3.1 m from its first, so that closing stretch
+# is checked as well, under its own name.
+ROUTES = {
+    "RPAT:1": [(29.8764, 11.8919, 4.7344), (26.5937, 8.9472, 4.7343), (23.6175, 5.0923, 4.4920), (21.3545, 1.3186, 4.3925), (16.7986, -2.0230, 4.2998), (11.6869, -6.5917, 1.1727), (5.1415, -10.2186, 1.1723), (1.3819, -9.3444, 1.1721), (-2.7100, -5.6195, 1.2755), (-5.6971, -2.6486, 4.3108), (-11.2926, 2.8478, 6.2428), (-19.2598, 15.2719, 7.4613), (-18.3305, 16.6347, 7.6890), (-15.8732, 16.0073, 7.9681), (-12.6046, 9.8116, 11.1032), (-10.6070, 10.6337, 10.9352), (-7.9273, 13.9600, 10.7124), (-6.4276, 16.4747, 10.6898), (-3.3049, 16.4450, 10.6703), (3.7829, 10.1378, 10.6813), (8.8854, 8.3745, 10.6814), (13.0282, 11.8075, 9.7180), (17.0274, 19.0989, 7.8712), (18.6452, 22.8505, 6.9794), (19.0901, 30.1434, 6.9803), (20.9777, 32.5492, 6.9797), (22.6704, 34.6733, 6.9793), (21.5983, 36.4094, 6.9789), (18.3867, 39.4628, 6.9785), (16.2075, 41.9064, 6.9786), (14.7740, 43.1389, 6.9787), (13.1972, 44.5355, 6.9789), (8.7705, 48.0194, 6.9790), (13.1965, 44.5689, 6.9795), (14.7365, 43.1641, 6.9775), (16.2043, 41.8367, 6.9771), (18.4341, 39.4781, 6.9766), (21.5595, 36.4030, 6.9694), (22.6532, 34.7081, 6.9644), (20.9842, 32.5734, 6.9598), (20.3692, 28.4067, 6.9594), (23.7179, 22.2672, 6.9583), (23.7063, 19.2845, 5.7322), (25.4431, 15.5627, 4.7336), (26.9642, 13.0866, 4.7342)],
+    "RPAT:1 closing stretch (only if it is a loop)": [(26.9642, 13.0866, 4.7342), (29.8764, 11.8919, 4.7344)],
+    "RPAT:8": [(18.7408, -2.5373, 2.0211), (24.2031, 5.5102, 4.3980), (26.4176, 9.6906, 4.5042), (25.4267, 14.7319, 4.5040), (23.5063, 23.3489, 6.7308), (20.1455, 28.8703, 6.7310), (10.6622, 36.3223, 6.7491), (1.3371, 34.3211, 7.4977), (-1.7857, 29.7048, 8.4579), (-3.0507, 17.9038, 10.4489), (-10.5530, 10.4253, 10.4655), (-12.6991, 9.6900, 10.6876), (-16.4311, 15.7200, 7.5602), (-18.4089, 19.0208, 8.1022), (-20.2097, 18.1342, 7.9679), (-18.4993, 14.2717, 7.4605), (-11.0184, 2.6731, 5.2501), (-5.9147, -3.7603, 3.2969), (-1.1446, -8.6253, 1.4788), (5.5810, -10.1475, 0.9422)],
+    "RPAT:9": [(-8.9578, -15.4194, 1.4044), (-13.9002, -18.9483, 3.3703), (-15.6722, -22.9723, 3.6118), (-19.8545, -25.0439, 3.8895), (-21.4420, -22.4897, 4.2226), (-23.9735, -22.4594, 4.7525), (-25.1618, -19.2933, 5.0655), (-17.7272, -13.4042, 4.1820), (-11.5570, -9.2389, 3.2518), (-2.8630, -7.5456, 2.9306), (1.4031, -9.3150, 1.5573), (6.6851, -9.2123, 1.1422), (13.5147, -6.9284, 1.1429), (18.5860, -2.4108, 2.2456), (23.2335, 4.0589, 4.0505), (26.1495, 10.6872, 4.7047), (23.3883, 23.8888, 6.9305), (20.2391, 29.5573, 6.9302), (10.8368, 37.1753, 6.9491), (0.9164, 35.0091, 6.9479), (-2.3706, 29.8402, 10.1538), (-3.5310, 17.9664, 10.6433), (-7.6086, 14.4631, 10.6559), (-10.7024, 10.6097, 10.6682), (-12.7068, 9.8284, 10.7689), (-16.4560, 15.5916, 7.7536), (-18.4292, 18.9228, 8.2280), (-20.1764, 18.0164, 8.0696), (-18.6488, 14.0258, 7.6336), (-15.0710, 7.1066, 6.4330), (-10.6252, 2.2355, 5.0731), (-5.9364, -4.0856, 3.4447), (-0.1930, -11.7183, 1.2326), (-2.3341, -15.5955, 1.1419)],
+    "RPAT:35": [(-7.5424, 19.1500, 10.8725), (-5.2521, 20.5028, 10.8660), (-3.5610, 24.1730, 10.8579), (-3.4684, 30.1327, 8.8694), (0.3968, 36.4780, 7.1527), (7.5187, 38.8913, 7.1538), (12.4191, 37.3947, 7.1551), (21.1623, 29.5206, 7.1466), (24.1995, 23.2484, 5.8351), (27.0487, 10.4648, 4.9089), (23.2808, 2.9283, 4.9094), (18.0514, -3.9236, 4.2095), (11.9172, -7.5347, 1.3475), (8.2385, -10.4184, 1.3470), (7.4857, -12.5603, 1.3471), (7.6631, -13.4317, 1.3473), (8.0838, -13.8730, 1.3477)],
+    "RPAT:36": [(-12.7462, 9.8883, 10.4894), (-16.1839, 15.6713, 7.4196), (-17.9663, 15.8058, 7.7930), (-18.8290, 14.3191, 7.5128), (-13.8066, 6.5752, 6.4454), (-6.4826, -1.2880, 4.2831), (4.3414, -8.7308, 1.3767), (8.3900, -7.9367, 1.3771), (16.1985, -3.5275, 1.6268), (20.4633, 2.8956, 3.8153), (24.3303, 10.7769, 4.9386), (22.8400, 22.0041, 7.1838), (21.6547, 23.9561, 7.1728), (20.2703, 24.3741, 7.1778), (19.1009, 23.6869, 7.1849), (12.9675, 11.4716, 10.2516), (10.6531, 9.8977, 10.8019), (8.1784, 10.6373, 10.8118), (6.5835, 12.8006, 10.8280), (3.6545, 13.6956, 10.8521), (0.6926, 14.0931, 10.8865), (-4.4548, 13.8363, 10.8876), (-8.4780, 12.8039, 10.8911), (-10.6243, 10.5089, 10.9000)],
+}
+# the game's rule (story_world_placement.cpp): a route keeps 60 units to each side clear plus 50 clearance (1.10 m),
+# from 30 above the route (ground flush with it is fine) up to a villager's 300 plus 50 (3.50 m)
+ROUTE_REACH, ROUTE_LOW, ROUTE_HIGH = 1.10, 0.30, 3.50
+NEAR_MISS = 0.25   # a group this close to a route's reach still gets ignore_villagers
+# the island's things near the stall that props must keep clear of: (reach, height above its floor), metres
+KEEP_CLEAR = {
+    "Fdai FFFFFF08": (1.10, 3.00),            # a small prop of the island (60 + 50 clearance, 250 + 50 high)
+    "KNOB00D 007FF0FF.001": (3.00, 5.00),     # a door (250 + 50, 450 + 50 high)
+    "KNOB00D 002FF0FF.004": (3.00, 5.00),
+}
+FLUSH = 0.30   # ground at most 30 units above the island's ground counts as flush
+# groups that always get ignore_villagers: the lamps hang 3.2 m over the villager Kk1, who stands in one of the
+# island's story layers and so isn't in the scene (Dec 2 log: "a villager of the island ... ACT5:Kk1:1")
+ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't in the scene"}
+
+
+def game(v):
+    return (round(v.x * 100, 1), round(v.z * 100, 1), round(-200000 - v.y * 100, 1))
+
+
+def under(o, name):
+    p = o.parent
+    while p:
+        if p.name == name:
+            return True
+        p = p.parent
+    return False
+
+
+def in_room(o):
+    p = o.parent
+    while p:
+        if p.name.startswith(ROOM_ROOT):
+            return True
+        p = p.parent
+    return False
+
+
+def candidates():
+    return [o for o in bpy.data.objects if o.type == "MESH" and not in_room(o)
+            and any(c.name in COLLECTIONS for c in o.users_collection)]
+
+
+def world_triangles(o, depsgraph):
+    ev = o.evaluated_get(depsgraph)
+    me = ev.to_mesh()
+    me.calc_loop_triangles()
+    m = o.matrix_world
+    verts = [m @ v.co for v in me.vertices]
+    tris = [tuple(t.vertices) for t in me.loop_triangles]
+    ev.to_mesh_clear()
+    return verts, tris
+
+
+def glb_counts(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    length = struct.unpack_from("<I", data, 12)[0]
+    j = json.loads(data[20:20 + length])
+    verts = tris = prims = 0
+    doubled = set()
+    materials = j.get("materials", [])
+    for mesh in j.get("meshes", []):
+        for p in mesh["primitives"]:
+            prims += 1
+            n = j["accessors"][p["attributes"]["POSITION"]]["count"]
+            t = j["accessors"][p["indices"]]["count"] // 3 if "indices" in p else n // 3
+            two = "material" in p and materials[p["material"]].get("doubleSided", False)
+            if two:
+                doubled.add(materials[p["material"]].get("name", "?"))
+            verts += n * (2 if two else 1)
+            tris += t * (2 if two else 1)
+    return verts, tris, sorted(doubled), prims
+
+
+def seg_xy(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l2))
+    return math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy), a[2] + (b[2] - a[2]) * t
+
+
+report = []
+say = report.append
+
+
+def main():
+    if bpy.context.object and bpy.context.object.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    os.makedirs(OUT, exist_ok=True)
+    moths = {o.name for o in bpy.data.objects if under(o, MOTH_PARENT)}
+    LEFT_OUT.update(moths)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    # ---- the island's ground, for the tile and flush checks
+    named = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(ROOM_GROUND) and in_room(o)]
+    ground = max(named, key=lambda o: len(o.data.polygons)) if named else None
+    tree = None
+    if ground:
+        gv, gt = world_triangles(ground, depsgraph)
+        tree = BVHTree.FromPolygons(gv, gt)
+        probe = tree.ray_cast(Vector((ANCHOR.x, ANCHOR.y, ANCHOR.z + 0.5)), Vector((0, 0, -1)), 50)
+        say("Ground: %s, %d triangles; under the anchor at %s" % (
+            ground.name, len(gt), "%.3f m" % probe[0].z if probe[0] is not None else "NOTHING FOUND"))
+    else:
+        say("WARNING: %s (Windfall's ground) is not in the scene: tile and flush checks are skipped" % ROOM_GROUND)
+
+
+    def ground_below(p):
+        if tree is None:
+            return None
+        hit = tree.ray_cast(Vector((p.x, p.y, p.z + 0.5)), Vector((0, 0, -1)), 50)
+        return hit[0].z if hit[0] is not None else None
+
+
+    # ---- which mesh goes in which group
+    taken = {}
+    for o in candidates():
+        if o.name in LEFT_OUT:
+            continue
+        for group, spec in GROUPS.items():
+            if o.name in spec.get("exclude", ()):
+                continue
+            if o.name in spec.get("names", ()) or o.name.startswith(spec.get("prefixes", ("\0",))):
+                if o.name in taken:
+                    say("WARNING: %s matches both %s and %s; it goes in %s" % (o.name, taken[o.name], group, taken[o.name]))
+                    continue
+                taken[o.name] = group
+    unassigned = sorted(o.name for o in candidates() if o.name not in taken and o.name not in LEFT_OUT)
+    say("Groups: %d of 8 models (%s)" % (len(GROUPS), ", ".join(GROUPS)))
+    if unassigned:
+        say("NOT EXPORTED (in no group): " + ", ".join(unassigned))
+    say("Left out on purpose: " + ", ".join(sorted(LEFT_OUT)))
+    say("")
+
+    # ---- the island's things near the stall, as they are in the scene
+    keep = []
+    for name, (reach, high) in KEEP_CLEAR.items():
+        e = bpy.data.objects.get(name)
+        if e:
+            keep.append((name, reach, high, e.matrix_world.translation.copy()))
+        else:
+            say("WARNING: %s is not in the scene, not checked" % name)
+
+    # ---- export
+    hits = {g: [] for g in GROUPS}
+    for group, spec in GROUPS.items():
+        objs = [bpy.data.objects[n] for n, g in taken.items() if g == group]
+        if not objs:
+            say("%s: NOTHING FOUND, not exported" % group)
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        copies = []
+        for o in objs:
+            c = o.copy()
+            c.data = o.data.copy()
+            bpy.context.scene.collection.objects.link(c)
+            c.parent = None
+            c.matrix_world = o.matrix_world.copy()
+            c.matrix_world.translation -= ANCHOR
+            c.select_set(True)
+            copies.append(c)
+        bpy.context.view_layer.objects.active = copies[0]
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        facing = {}
+        for o, c in zip(objs, copies):
+            n = [p.normal.z for p in c.data.polygons]
+            facing[o.name] = (sum(1 for z in n if z > 0.5), sum(1 for z in n if z < -0.5), sum(1 for z in n if -0.5 <= z <= 0.5))
+        if "archive" in spec and len(copies) > 1:
+            # a group drawn with an object's own textures may have at most 32 primitives, and Blender writes one per
+            # object and material: joined, it is one per material
+            bpy.ops.object.join()
+            copies = [bpy.context.view_layer.objects.active]
+        path = os.path.join(OUT, group + ".glb")
+        # the game's own shading (vertex colours) goes with the pieces: Blender writes them only when asked, and
+        # without them the kit materials draw at full brightness (white), brighter than the island around them
+        options = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
+        colours = {}
+        if "export_vertex_color" in options:  # Blender 4.2 and later
+            colours["export_vertex_color"] = "ACTIVE"
+            if "export_active_vertex_color_when_no_material" in options:
+                colours["export_active_vertex_color_when_no_material"] = True
+        elif "export_colors" in options:
+            colours["export_colors"] = True
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
+                                  export_image_format="NONE", export_materials="EXPORT", **colours)
+        for c in copies:
+            bpy.data.objects.remove(c, do_unlink=True)
+        side = path + ".textures.json"
+        if "archive" in spec:
+            with open(side, "w") as f:
+                json.dump({"archive": spec["archive"]}, f)
+        elif os.path.exists(side):
+            os.remove(side)
+        v, t, doubled, prims = glb_counts(path)
+        line = "%s: %d objects, %d primitives, %d vertices, %d triangles as drawn%s" % (
+            group, len(objs), prims, v, t, " (double-sided, counted twice: %s)" % ", ".join(doubled) if doubled else "")
+        if "archive" in spec:
+            line += "; textures from %s" % spec["archive"]
+            if prims > 32:
+                line += "  OVER THE LIMIT of 32 primitives"
+            if v > OWN_TEXTURE_LIMIT[0] or t > OWN_TEXTURE_LIMIT[1]:
+                line += "  OVER THE LIMIT of %d vertices / %d triangles" % OWN_TEXTURE_LIMIT
+        say(line)
+        say("    " + ", ".join(sorted(o.name for o in objs)))
+        shaded = [o.name for o in objs if getattr(o.data, "color_attributes", None) and len(o.data.color_attributes)]
+        say("    game shading (vertex colours): %d of %d pieces%s" % (len(shaded), len(objs),
+            "" if len(shaded) == len(objs) else "; without: " + ", ".join(sorted(set(o.name for o in objs) - set(shaded)))))
+        if group == "tiles":
+            for name, (u, d, side) in sorted(facing.items()):
+                say("    %s: %d faces up, %d faces DOWN, %d sideways" % (name, u, d, side))
+
+        # ---- what each object comes near (its real triangles, world space)
+        base = min(v.z for o in objs for v in world_triangles(o, depsgraph)[0])  # the group's lowest point
+        for o in objs:
+            verts, tris = world_triangles(o, depsgraph)
+            found = {}
+            for tri in tris:
+                a, b, c = (verts[i] for i in tri)
+                for p in (a, b, c, (a + b + c) / 3, (a + b) / 2, (b + c) / 2, (c + a) / 2):
+                    g = ground_below(p)
+                    if g is not None and p.z - g <= FLUSH:
+                        continue   # flush with the island's ground: in nobody's way
+                    for name, pts in ROUTES.items():
+                        for k in range(len(pts) - 1):
+                            d, h = seg_xy(p, pts[k], pts[k + 1])
+                            rise = p.z - h
+                            if d <= ROUTE_REACH + NEAR_MISS and ROUTE_LOW <= rise <= ROUTE_HIGH:
+                                key = ("route", name)
+                                best = found.get(key, (9e9, -9e9))
+                                found[key] = (min(best[0], d), max(best[1], rise))
+                    for name, reach, high, q in keep:
+                        d = math.hypot(p.x - q.x, p.y - q.y)
+                        if d <= reach and q.z + FLUSH < p.z <= q.z + high:
+                            key = ("keep", name)
+                            best = found.get(key, (9e9, -9e9))
+                            found[key] = (min(best[0], d), max(best[1], p.z - q.z))
+            # into Windfall's own ground or walls (what refused okmono on Dec 2): a point with the island's ground just
+            # above it, or touching one of its walls
+            if tree is not None:
+                under = wall = high = 0
+                deepest = 0.0
+                for p in verts:
+                    hit = tree.ray_cast(p, Vector((0, 0, 1)), 1.0)
+                    if hit[0] is not None and hit[1].z > 0.5 and hit[0].z - p.z > 0.0025:
+                        under += 1
+                        deepest = max(deepest, hit[0].z - p.z)
+                        # the game lets a part sink into the ground near the group's feet, not 1.5 m above them
+                        if p.z - base > 1.5:
+                            high += 1
+                    near = tree.find_nearest(p, 0.01)
+                    if near[0] is not None and abs(near[1].z) < 0.5:
+                        wall += 1
+                # every edge of the object's triangles traced against the island: a thin pole can pass through a wall
+                # or a ledge with no corner near it
+                crossings = []
+                for tri in tris:
+                    for i, j in ((0, 1), (1, 2), (2, 0)):
+                        a, b = verts[tri[i]], verts[tri[j]]
+                        d = b - a
+                        n = (d.x * d.x + d.y * d.y + d.z * d.z) ** 0.5
+                        if n < 1e-6:
+                            continue
+                        hit = tree.ray_cast(a, d / n, n)
+                        if hit[0] is None:
+                            continue
+                        steep = abs(hit[1].z) < 0.5
+                        if steep or hit[0].z - base > 1.5:
+                            crossings.append((hit[0], "a wall" if steep else "ground 1.5 m above the group's feet"))
+                if crossings:
+                    where, what = crossings[0]
+                    say("    %s: crosses %s of the island (%d edge(s); one at %.2f, %.2f, %.2f in Blender): a hint, the game allows some of these" % (
+                        o.name, what.upper(), len(crossings), where.x, where.y, where.z))
+                if high:
+                    say("    %s: INTO THE ISLAND'S GROUND MORE THAN 1.5 m ABOVE THE GROUP'S FEET: %d point(s), up to %.1f cm deep: "
+                        "the game refuses this, move it out" % (o.name, high, deepest * 100))
+                elif under:
+                    say("    %s: sinks into the ground near the group's feet (%d point(s), up to %.1f cm): fine" % (o.name, under, deepest * 100))
+                if wall:
+                    say("    %s: TOUCHES A WALL of the island: %d point(s) within 1 cm of it: move it" % (o.name, wall))
+            for (kind, name), (d, rise) in sorted(found.items()):
+                if kind == "route":
+                    inside = d <= ROUTE_REACH
+                    say("    %s: %s %s, %.2f m from it (reach %.2f), %.2f m above it" % (
+                        o.name, "IN villager route" if inside else "near miss, villager route", name, d, ROUTE_REACH, rise))
+                    hits[group].append(name)
+                else:
+                    say("    %s: IN THE WAY of %s, %.2f m from it, %.2f m above its floor: move it (no opt-out for this)" % (
+                        o.name, name, d, rise))
+        if group == "tiles" and tree is not None:
+            gaps = []
+            for o in objs:
+                verts, _ = world_triangles(o, depsgraph)
+                for p in verts:
+                    g = ground_below(p)
+                    if g is not None:
+                        gaps.append((p.z - g) * 100)
+            if not gaps:
+                say("    above the grass: no grass found under any tile point")
+            else:
+                gaps.sort()
+                say("    above the grass: lowest %.1f cm, middle %.1f cm, highest %.1f cm; %d of %d points under the grass, %d more than 30 cm above" % (
+                    gaps[0], gaps[len(gaps) // 2], gaps[-1], sum(1 for x in gaps if x < 0), len(gaps), sum(1 for x in gaps if x > 30)))
+
+    # ---- stale files from removed groups
+    stale = sorted(f for f in os.listdir(OUT) if f.endswith((".glb", ".textures.json")) and f.split(".glb")[0] not in GROUPS)
+    if stale:
+        say("")
+        say("Old files in assets\\props from groups no longer in the scene (delete them): " + ", ".join(stale))
+
+    # ---- manifest: the dyer, the flames, ignore_villagers
+    say("")
+    try:
+        with open(MANIFEST, encoding="utf-8") as f:
+            manifest = json.load(f)
+    except Exception as e:
+        manifest = None
+        say("manifest.json not updated: %s" % e)
+    if manifest:
+        actors = {a["id"]: a for a in manifest.get("actors", [])}
+        # groups no longer in the scene: their models and actors out; a lamp flame whose lamp is gone, out
+        for m in [m for m in manifest.get("models", []) if m["id"] not in GROUPS]:
+            manifest["models"].remove(m)
+            say("manifest: model %s removed (no longer in the scene)" % m["id"])
+        for a in list(manifest.get("actors", [])):
+            gone = a["id"].startswith("dyer-shop-") and a["id"][len("dyer-shop-"):] not in GROUPS
+            gone |= a["id"] in FLAMES and not bpy.data.objects.get(FLAMES[a["id"]][0])
+            if gone:
+                manifest["actors"].remove(a)
+                actors.pop(a["id"], None)
+                say("manifest: actor %s removed (its props are no longer in the scene)" % a["id"])
+        # a group new in the scene: its model and its actor added, like the others (static, at the anchor, in the
+        # dyer-shop composition, before the flames)
+        models = manifest.setdefault("models", [])
+        for group, spec in GROUPS.items():
+            if not any(m["id"] == group for m in models):
+                stage, room = spec.get("kit", ("sea", 11))
+                models.append({"id": group, "kind": "kit", "source": "assets/props/%s.glb" % group, "kit": {"stage": stage, "room": room}})
+                say("manifest: model %s added (kit room %s %d)" % (group, stage, room))
+            aid = "dyer-shop-" + group
+            if aid not in actors:
+                new = {"id": aid, "kind": "mod", "model": group, "behaviour": "static", "group": "dyer-shop", "stage": "sea", "room": 11,
+                       "position": {"x": 3252.1, "y": 447.2, "z": -201336.4}, "rotation": {"x": 0, "y": 0, "z": 0},
+                       "collision": {"mesh": group}}
+                if group in ALWAYS_IGNORE_VILLAGERS or hits.get(group):
+                    new["ignore_villagers"] = True
+                lst = manifest["actors"]
+                at = next((i for i, x in enumerate(lst) if x.get("actor") == "game:flame"), len(lst))
+                lst.insert(at, new)
+                actors[aid] = new
+                say("manifest: actor %s added" % aid)
+        stand_in = bpy.data.objects.get(DYER_STAND_IN)
+        if stand_in and "dyer" in actors:
+            corners = [stand_in.matrix_world @ Vector(c) for c in stand_in.bound_box]
+            feet = Vector((sum(c.x for c in corners) / 8, sum(c.y for c in corners) / 8, min(c.z for c in corners)))
+            x, y, z = game(feet)
+            actors["dyer"]["position"] = {"x": x, "y": y, "z": z}
+            rug = bpy.data.objects.get(RUG)
+            if rug:
+                a, b = rug.matrix_world @ Vector((0, 0, 0)), rug.matrix_world @ Vector((0, -1, 0))
+                yaw = round((math.degrees(math.atan2(b.x - a.x, -(b.y - a.y))) + RUG_FRONT_OFFSET) % 360, 1)
+                actors["dyer"].setdefault("rotation", {"x": 0, "y": 0, "z": 0})["y"] = yaw
+                say("dyer: faces the front of the rug %s: game rotation %.1f" % (RUG, yaw))
+            else:
+                say("dyer: rug %s is not in the scene, facing left as it was" % RUG)
+            say("dyer: %s's feet at (%.4f, %.4f, %.4f) -> game (%.1f, %.1f, %.1f)" % (DYER_STAND_IN, feet.x, feet.y, feet.z, x, y, z))
+        lamp_pieces = [bpy.data.objects[n] for n, g in taken.items() if g == "lamp"]
+        for fid, (lamp_name, empty_name) in FLAMES.items():
+            e = bpy.data.objects.get(empty_name)
+            lamp = bpy.data.objects.get(lamp_name)
+            if not lamp:
+                say("%s: %s is not in the scene, no flame" % (fid, lamp_name))
+                continue
+            if e:
+                spot, how = e.matrix_world.translation.copy(), "Empty %s" % empty_name
+            else:
+                corners = [o.matrix_world @ Vector(c) for o in (lamp_pieces or [lamp]) for c in o.bound_box]
+                lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
+                hi = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+                spot, how = (lo + hi) / 2, "middle of the lamp's box (no Empty %s)" % empty_name
+            sc = lamp.matrix_world.to_scale()
+            size = (abs(sc.x) + abs(sc.y) + abs(sc.z)) / 3
+            scale = round(min(max(size, FLAME_SCALE_RANGE[0]), FLAME_SCALE_RANGE[1]), 3)
+            if fid not in actors:
+                new = {"id": fid, "actor": "game:flame", "variant": "flame", "stage": "sea", "room": 11,
+                       "position": {}, "rotation": {"x": 0, "y": 0, "z": 0}, "when": {"time": "night"}}
+                manifest["actors"].append(new)
+                actors[fid] = new
+                say("manifest: actor %s added (game:flame, night only)" % fid)
+            x, y, z = game(spot)
+            actors[fid]["position"] = {"x": x, "y": y, "z": z}
+            actors[fid]["scale"] = {"x": scale, "y": scale, "z": scale}
+            say("%s: %s -> game (%.1f, %.1f, %.1f)" % (fid, how, x, y, z))
+            say("%s: lamp size %.3f (%.3f, %.3f, %.3f) -> flame scale %.3f%s" % (
+                fid, size, sc.x, sc.y, sc.z, scale,
+                "" if abs(scale - size) < 0.0005 else "  (KEPT WITHIN %.2f to %.2f)" % FLAME_SCALE_RANGE))
+        for group in GROUPS:
+            a = actors.get("dyer-shop-" + group)
+            if not a:
+                say("dyer-shop-%s: not in manifest.json" % group)
+                continue
+            why = sorted(set(hits[group])) + ([ALWAYS_IGNORE_VILLAGERS[group]] if group in ALWAYS_IGNORE_VILLAGERS else [])
+            if why:
+                a["ignore_villagers"] = True
+                say("dyer-shop-%s: ignore_villagers on (%s)" % (group, ", ".join(why)))
+            else:
+                a.pop("ignore_villagers", None)
+            if group in IGNORE_WALLS:
+                a["ignore_walls"] = True
+                say("dyer-shop-%s: ignore_walls on" % group)
+            else:
+                a.pop("ignore_walls", None)
+        declared = {m["id"] for m in manifest.get("models", [])}
+        for group in GROUPS:
+            if group not in declared:
+                say("WARNING: model %s is not declared in manifest.json" % group)
+        for m in sorted(declared - set(GROUPS)):
+            say("WARNING: manifest.json declares model %s, which this script doesn't export" % m)
+        with open(MANIFEST, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        say("manifest.json updated")
+
+try:
+    main()
+except Exception:
+    import traceback
+    say("")
+    say("THE SCRIPT STOPPED HERE:")
+    say(traceback.format_exc())
+
+with open(REPORT, "w", encoding="utf-8") as f:
+    f.write("\n".join(report) + "\n")
+print("\n".join(report))

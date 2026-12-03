@@ -165,10 +165,18 @@ def own_name(name):
 def embed_object_textures(doc, binary, textures):
     """the materials named after an object material get its texture as their own; returns how many"""
     done = 0
-    for m in doc.get("materials", []):
+    first, remap = {}, {}
+    for i, m in enumerate(doc.get("materials", [])):
         source = textures.get(plain(m.get("name")))
         if source is None:
             continue
+        name = own_name(m["name"])
+        if name in first:
+            # a Blender copy of the same object material (lambert10_v.003 and .004 on two torches): it draws with
+            # the first one. kit_model gives each shape its own copy of a shared material.
+            remap[i] = first[name]
+            continue
+        first[name] = i
         png, mode, double = source
         binary.extend(b"\0" * (-len(binary) % 4))
         view = len(doc.setdefault("bufferViews", []))
@@ -191,6 +199,16 @@ def embed_object_textures(doc, binary, textures):
         m["doubleSided"] = double
         m.pop("extras", None)
         done += 1
+    if remap:
+        keep = [i for i in range(len(doc["materials"])) if i not in remap]
+        index = {old: new for new, old in enumerate(keep)}
+        for old, to in remap.items():
+            index[old] = index[to]
+        doc["materials"] = [doc["materials"][i] for i in keep]
+        for mesh in doc.get("meshes", []):
+            for prim in mesh.get("primitives", []):
+                if "material" in prim:
+                    prim["material"] = index[prim["material"]]
     if done and not doc.get("buffers"):
         doc["buffers"] = [{"byteLength": len(binary)}]
     return done

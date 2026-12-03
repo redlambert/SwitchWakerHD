@@ -34,5 +34,17 @@ class Identity(unittest.TestCase):
         self.assertEqual(kit_models.quote('a"b\\c\n'), '"a\\"b\\\\c\\u000a"')
 
 
+class ObjectTextures(unittest.TestCase):
+    def test_blender_copies_share_one_material(self):
+        """lambert10_v.003 and .004 (two torches) become one own material, both primitives drawing with it"""
+        doc = {"materials": [{"name": "lambert10_v.003"}, {"name": "Txe_hai_v"}, {"name": "lambert10_v.004"}],
+               "meshes": [{"primitives": [{"material": i}]} for i in range(3)]}
+        done = kit_models.embed_object_textures(doc, bytearray(), {"lambert10_v": (b"png", "OPAQUE", False)})
+        self.assertEqual(done, 1)
+        self.assertEqual([m["name"] for m in doc["materials"]], ["own_lambert10_v", "Txe_hai_v"])
+        self.assertEqual([m["primitives"][0]["material"] for m in doc["meshes"]], [0, 1, 0])
+        self.assertEqual(len(doc["images"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

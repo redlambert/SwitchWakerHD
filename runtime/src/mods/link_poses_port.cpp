@@ -17,6 +17,7 @@
 
 #include "../overlay/hostui.h"
 #include "../runtime.h"
+#include "../platform/host.h"  // replace_file: the Switch's SD card does not rename over a file
 
 namespace link_poses {
 namespace {
@@ -38,9 +39,7 @@ bool write_file(const std::filesystem::path& p, const Bytes& data) {
         f.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
         if (!f) return false;
     }
-    std::error_code ec;
-    std::filesystem::rename(tmp, p, ec);
-    return !ec;
+    return host::replace_file(tmp.string(), p.string());
 }
 }  // namespace
 

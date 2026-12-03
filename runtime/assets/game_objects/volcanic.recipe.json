@@ -66,11 +66,11 @@
       "transform": {
         "rotation": "yaw",
         "scale": [
-          1,
+          0.25,
           1
         ]
       },
-      "collision": false,
+            "collision": false,
       "memory": {
         "instance_bytes": 4096,
         "archive_bytes": 0,

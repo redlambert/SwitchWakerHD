@@ -1,0 +1,7 @@
+
+THE SCRIPT STOPPED HERE:
+Traceback (most recent call last):
+  File "C:\Users\redla\Documents\Dye Shop.blend\export_dyer_props.py", line 494, in <module>
+  File "C:\Users\redla\Documents\Dye Shop.blend\export_dyer_props.py", line 160, in main
+UnboundLocalError: cannot access local variable 'under' where it is not associated with a value
+

@@ -242,14 +242,21 @@ std::string files_path(const std::string& package_path) {
     if (std::filesystem::is_directory(edit, ec) && !std::filesystem::is_symlink(edit, ec)) {
         for (auto it = std::filesystem::recursive_directory_iterator(edit, ec); !ec && it != std::filesystem::recursive_directory_iterator();
              it.increment(ec)) {
-            if (it->is_symlink(ec)) {
-                if (it->is_directory(ec)) it.disable_recursion_pending();
+            // (each entry's checks have their own error code: one failing must not end the walk; the path relative to
+            // the edit folder is worked out from the text alone, as std::filesystem::relative resolves the real path,
+            // which the Switch's SD card did not give: the edit folder's files were never copied, "0 from the edit folder")
+            std::error_code entry_ec;
+            if (it->is_symlink(entry_ec)) {
+                if (it->is_directory(entry_ec)) it.disable_recursion_pending();
                 continue;
             }
-            if (!it->is_regular_file(ec)) continue;
-            const std::string relative = std::filesystem::relative(it->path(), edit, ec).generic_string();
+            if (!it->is_regular_file(entry_ec)) continue;
+            const std::string relative = it->path().lexically_relative(edit).generic_string();
             std::filesystem::path src;
-            if (ec || !edit_path(b->id, relative, src)) continue;
+            if (relative.empty() || relative.rfind("..", 0) == 0 || !edit_path(b->id, relative, src)) {
+                LOG("[guestmods] %s: the edit folder's %s is not used (not a package path)", b->id, it->path().string().c_str());
+                continue;
+            }
             const std::string bytes = read_file(src.string());
             bool w = false;
             if (!unpack_one(root / relative, bytes.data(), bytes.size(), w)) {
@@ -259,6 +266,7 @@ std::string files_path(const std::string& package_path) {
             edited++;
             if (w) written++;
         }
+        if (ec) LOG("[guestmods] %s: reading the edit folder stopped early (%s)", b->id, ec.message().c_str());
     }
     LOG("[guestmods] %s: %u package files in %s (%u written, %u unchanged, %u from the edit folder)", b->id,
         written + kept + (edited - std::min(edited, written)), root.string().c_str(), written, kept, edited);

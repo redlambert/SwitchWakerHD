@@ -1,0 +1,5705 @@
+{
+ "file": "C:\\Users\\redla\\Documents\\Dye Shop.blend",
+ "unit_scale": 1.0,
+ "objects": [
+  {
+   "name": "bin.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1861,
+    0.0196,
+    0.225
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.002",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.9292,
+    14.5132,
+    5.3602
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    145.428
+   ],
+   "scale": [
+    -0.6034,
+    -0.6115,
+    -0.5788
+   ],
+   "size_m": [
+    0.1487,
+    0.0158,
+    0.1736
+   ],
+   "materials": [
+    "U_bin_label_v.004",
+    "U_bin_nakami_v.002",
+    "U_bin_v.003",
+    "bin_nami_v.002",
+    "koruku_v.002"
+   ]
+  },
+  {
+   "name": "bin.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.185,
+    0.1382,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0219,
+    0.1382,
+    0.145
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.005",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.185,
+    0.0136,
+    0.145
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.008",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1411,
+    0.111,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.017",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8039,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1479,
+    0.0228,
+    0.1476
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.021",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1404,
+    0.1404,
+    0.0582
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.022",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1113,
+    0.0964,
+    0.105
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.023",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8039,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0849,
+    0.0652,
+    0.0759
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.025",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1404,
+    0.1404,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.027",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8039,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1155,
+    0.0994,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.029",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8039,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2024,
+    0.1371,
+    0.3578
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.030",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7004,
+    14.7705,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2507,
+    0.1873,
+    0.3594
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.032",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2027,
+    0.2132,
+    0.0266
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.033",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6366,
+    15.0658,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2027,
+    0.2132,
+    0.0266
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.034",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1774,
+    0.1865,
+    0.4568
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.035",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2534,
+    0.2664,
+    0.3806
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.037",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2022,
+    0.2126,
+    0.1105
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.038",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6366,
+    15.0658,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2022,
+    0.2126,
+    0.1105
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.039",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1187,
+    14.7836,
+    5.2735
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1297,
+    0.1364,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.040",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1297,
+    0.1364,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.041",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1622,
+    0.1705,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.042",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1135,
+    0.1194,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.043",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1187,
+    14.7836,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1297,
+    0.1364,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.046",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6366,
+    15.0658,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.082,
+    0.0239
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.047",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6366,
+    15.0658,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.082,
+    0.0239
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.050",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.082,
+    0.0239
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.052",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.082,
+    0.0239
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.053",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1364,
+    0.0717,
+    0.0796
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.054",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1949,
+    0.2049,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.055",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1364,
+    0.1434,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.057",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1949,
+    0.1024,
+    0.0663
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.058",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0184,
+    0.1266,
+    0.0663
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.059",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1949,
+    0.1024,
+    0.0663
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.060",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.965,
+    14.7424,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    175.387
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1364,
+    0.0717,
+    0.0796
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.061",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6366,
+    15.0658,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.1639,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "bin.062",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4981,
+    15.349,
+    5.3514
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    139.728
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1559,
+    0.1639,
+    0.0
+   ],
+   "materials": [
+    "U_bin_label_v",
+    "U_bin_nakami_v",
+    "U_bin_v",
+    "bin_nami_v",
+    "koruku_v"
+   ]
+  },
+  {
+   "name": "buhin",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.9814,
+    14.4054,
+    4.2336
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    120.898
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.7899,
+    0.7899,
+    0.0
+   ],
+   "materials": [
+    "P_tely_export_R00_check_R00_jmp_check1_v_3_.001",
+    "P_tely_export_kibako_Ospbox_002_box_wood_v.001",
+    "R00_check_R00_jmp_check_v.001",
+    "bed_bed_v.001",
+    "lambert59_v.001"
+   ]
+  },
+  {
+   "name": "Cylinder",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.5636,
+    13.3561,
+    5.2671
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    126.951
+   ],
+   "scale": [
+    0.35,
+    0.35,
+    0.8
+   ],
+   "size_m": [
+    0.7,
+    0.7,
+    1.6
+   ],
+   "materials": []
+  },
+  {
+   "name": "hude",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1377,
+    0.0728,
+    0.4461
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0986,
+    0.1231,
+    0.2859
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.002",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0308,
+    0.2385,
+    0.4037
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1298,
+    0.1511,
+    0.5541
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.2341,
+    14.6606,
+    5.6295
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    64.841
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2979,
+    0.1175,
+    0.0532
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.005",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1185,
+    0.1377,
+    0.3279
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.006",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1134,
+    0.0542,
+    0.3753
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.007",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0901,
+    0.126,
+    0.1561
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.008",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0436,
+    0.0524,
+    0.1123
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.009",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0264,
+    0.0356,
+    0.0409
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.010",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0249,
+    0.0416,
+    0.0436
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.011",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.2341,
+    14.6606,
+    5.6295
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    64.841
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.1105,
+    0.1278,
+    0.0664
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.012",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0943,
+    0.1167,
+    0.1055
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.013",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0266,
+    0.0308,
+    0.0334
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.014",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.2341,
+    14.6606,
+    5.6295
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    64.841
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0632,
+    0.0977,
+    0.0534
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.015",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.027,
+    0.0393,
+    0.0453
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.016",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0333,
+    0.0364,
+    0.0577
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.017",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0616,
+    0.0964,
+    0.0783
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.018",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0289,
+    0.0259,
+    0.0367
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.019",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0701,
+    0.0861,
+    0.0601
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "hude.020",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.0265,
+    0.0262,
+    0.0226
+   ],
+   "materials": [
+    "kaizoku_ship_0803_A_kaizoku_mast_v_4_",
+    "nuno_v_2_",
+    "tetu_v_2_"
+   ]
+  },
+  {
+   "name": "ie.1584",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.1903,
+    15.1212,
+    6.5407
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    2.407,
+    0.2255,
+    0.2794
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1585",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.1746,
+    15.1799,
+    6.4442
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    2.407,
+    0.0731,
+    0.456
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1586",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.1915,
+    15.1234,
+    6.3478
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    2.407,
+    0.2202,
+    0.267
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1587",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.2073,
+    15.0647,
+    6.4442
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    2.407,
+    0.1143,
+    0.3215
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1588",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.3207,
+    15.1246,
+    5.0493
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.4577,
+    0.33,
+    0.3309
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1589",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.3866,
+    15.4039,
+    5.2485
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.158,
+    0.2955,
+    0.0
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1590",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.271,
+    15.6704,
+    5.2485
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.3725,
+    0.2746,
+    0.0
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1591",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6048,
+    14.2804,
+    5.052
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    2.5737,
+    1.6528,
+    0.6299
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1592",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7895,
+    15.4431,
+    4.9335
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.5861,
+    0.012,
+    0.6299
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1593",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.3284,
+    15.4169,
+    5.2068
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0004,
+    0.2976,
+    0.0834
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1594",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.1732,
+    14.3102,
+    4.8708
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0881,
+    1.1559,
+    0.4003
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1595",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6878,
+    14.6253,
+    4.9335
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0427,
+    1.311,
+    0.6299
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1596",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.4753,
+    15.3653,
+    5.0804
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0571,
+    1.4397,
+    0.4081
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1597",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    -0.5576,
+    187.7617,
+    27.9621
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -0.158
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    0.954
+   ],
+   "size_m": [
+    0.2488,
+    0.4438,
+    0.4203
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1598",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.139,
+    13.622,
+    4.8084
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.3449,
+    0.1448,
+    0.2087
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1599",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4131,
+    14.1658,
+    4.7537
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.1438,
+    0.3088,
+    0.2895
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1600",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.2075,
+    14.939,
+    4.9335
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0571,
+    1.1896,
+    0.6299
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1601",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.2889,
+    13.9623,
+    5.0611
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.0536,
+    0.1715,
+    0.4084
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1602",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.6121,
+    14.5021,
+    4.7969
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.3305,
+    1.1277,
+    0.4804
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1603",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.2934,
+    14.7437,
+    5.0103
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.1062,
+    1.2624,
+    0.6299
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1604",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.6094,
+    15.0017,
+    6.7064
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0342,
+    0.9561,
+    0.6074
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1605",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.5011,
+    14.9709,
+    6.7064
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0,
+    0.9561,
+    0.6074
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1606",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.5796,
+    14.8943,
+    6.7486
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1297,
+    0.9561,
+    0.6074
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1607",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    29.9728,
+    14.6892,
+    5.7688
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.4394,
+    0.0576,
+    2.6882
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1608",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    29.9035,
+    14.9333,
+    5.7688
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.4394,
+    0.0576,
+    2.6882
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1609",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    29.8456,
+    14.785,
+    5.7688
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.27,
+    0.3113,
+    2.6882
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1610",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.0307,
+    14.8375,
+    5.7688
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.224,
+    0.3113,
+    2.6882
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1611",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.2194,
+    14.2244,
+    6.718
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1296,
+    0.9561,
+    0.5565
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1612",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.2492,
+    14.3317,
+    6.6809
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0342,
+    0.9561,
+    0.5565
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1613",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.141,
+    14.301,
+    6.6809
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0,
+    0.9561,
+    0.5565
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1614",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.552,
+    15.4214,
+    5.7601
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.3835,
+    0.0576,
+    2.6709
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1615",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.4348,
+    15.52,
+    5.7601
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1935,
+    0.3113,
+    2.6709
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1616",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.5999,
+    15.5668,
+    5.7601
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.2302,
+    0.3113,
+    2.6709
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1617",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.4827,
+    15.6655,
+    5.7601
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.3835,
+    0.0576,
+    2.6709
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1618",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.2955,
+    15.2437,
+    7.0641
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    3.3992,
+    1.1339,
+    0.1163
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1619",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6095,
+    14.0716,
+    7.0206
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    3.2677,
+    1.1949,
+    0.8207
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1620",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.8743,
+    15.7446,
+    7.2731
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1315,
+    0.9428,
+    0.3209
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1621",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    33.1029,
+    14.6984,
+    7.1239
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0,
+    1.1949,
+    0.563
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1622",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    29.8711,
+    14.3388,
+    7.1502
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1412,
+    1.9802,
+    0.563
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1623",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.5891,
+    14.1706,
+    6.8694
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    3.2677,
+    1.1949,
+    0.4998
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1624",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.2955,
+    15.2437,
+    7.3329
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    3.3992,
+    1.1339,
+    0.2289
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1625",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.9268,
+    15.2225,
+    5.3316
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.2138,
+    1.5709,
+    0.1455
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "ie.1626",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1514,
+    14.3228,
+    5.3212
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.1735,
+    0.2486,
+    0.1455
+   ],
+   "materials": [
+    "A_ie_a_v",
+    "A_iehasira_a_v",
+    "A_ita3mai_a_v"
+   ]
+  },
+  {
+   "name": "iwa.132",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.5257,
+    14.7349,
+    4.8587
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4745,
+    0.5836,
+    0.7273
+   ],
+   "size_m": [
+    0.0,
+    1.225,
+    0.5465
+   ],
+   "materials": [
+    "A_iwa2_a_v",
+    "A_iwakabe_a_v"
+   ]
+  },
+  {
+   "name": "iwa.234",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6708,
+    14.3518,
+    4.7254
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1153,
+    0.0,
+    0.3204
+   ],
+   "materials": [
+    "A_iwa2_a_v",
+    "A_iwakabe_a_v"
+   ]
+  },
+  {
+   "name": "iwa.235",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.5897,
+    14.1588,
+    4.6476
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.459,
+    1.8122,
+    0.3923
+   ],
+   "materials": [
+    "A_iwa2_a_v",
+    "A_iwakabe_a_v"
+   ]
+  },
+  {
+   "name": "iwa.236",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.5714,
+    14.9969,
+    4.7602
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.0626,
+    1.6153,
+    0.5448
+   ],
+   "materials": [
+    "A_iwa2_a_v",
+    "A_iwakabe_a_v"
+   ]
+  },
+  {
+   "name": "iwa.237",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1923,
+    13.9171,
+    4.6841
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.0536,
+    0.1715,
+    0.4589
+   ],
+   "materials": [
+    "A_iwa2_a_v",
+    "A_iwakabe_a_v"
+   ]
+  },
+  {
+   "name": "model",
+   "type": "EMPTY",
+   "collection": "Scene Collection",
+   "parent": "sea_room11",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "model1",
+   "type": "EMPTY",
+   "collection": "Scene Collection",
+   "parent": "sea_room11",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "model3",
+   "type": "EMPTY",
+   "collection": "Scene Collection",
+   "parent": "sea_room11",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "nuno1.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.172,
+    14.8087,
+    5.3739
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    103.821
+   ],
+   "scale": [
+    0.7551,
+    0.5137,
+    0.7499
+   ],
+   "size_m": [
+    0.903,
+    1.0981,
+    0.2337
+   ],
+   "materials": [
+    "nuno_v_3_.001"
+   ]
+  },
+  {
+   "name": "palette",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6419
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6436
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.002",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.006",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.155,
+    0.1581,
+    0.0015
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.007",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.008",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.009",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.010",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.011",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.012",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.015",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.016",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.017",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.018",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.019",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0333
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "palette.020",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1493,
+    14.5862,
+    5.6422
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2305,
+    0.2305,
+    0.0225
+   ],
+   "materials": [
+    "U_bin_nakami_v_2_",
+    "mado_v_5_"
+   ]
+  },
+  {
+   "name": "pCube25",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    1.726,
+    1.5527,
+    1.6309
+   ],
+   "materials": [
+    "lambert12_v_v.002",
+    "lambert98_v_x_v.004"
+   ]
+  },
+  {
+   "name": "pentate",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.153,
+    14.5586,
+    5.6233
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    50.014
+   ],
+   "scale": [
+    -0.7551,
+    -0.7551,
+    -0.7499
+   ],
+   "size_m": [
+    0.2342,
+    0.2342,
+    0.2548
+   ],
+   "materials": [
+    "A_kaizoku_a_v_2_"
+   ]
+  },
+  {
+   "name": "Polygon0.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "vfuku",
+   "hidden": false,
+   "location_m": [
+    32.0522,
+    14.5408,
+    5.4888
+   ],
+   "rotation_deg": [
+    -59.901,
+    18.927,
+    -64.759
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.4469,
+    0.3107,
+    0.4232
+   ],
+   "materials": [
+    "V_fuku_v"
+   ]
+  },
+  {
+   "name": "Polygon0.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.478,
+    14.2542,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.857,
+    0.9521,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v"
+   ]
+  },
+  {
+   "name": "Polygon1.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.5106,
+    14.4976,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1348,
+    0.8022,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.002",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.6528,
+    14.5488,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.2152,
+    0.8881,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6966,
+    14.7708,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1556,
+    1.3287,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.0716,
+    14.2627,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.5849,
+    0.1838,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.042",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.1664,
+    14.944,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1461,
+    1.209,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.043",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.205,
+    14.1373,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.932,
+    0.1507,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.044",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.9536,
+    15.0385,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.9621,
+    0.2622,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.045",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6909,
+    14.2538,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1827,
+    0.0872,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.136",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6791,
+    14.325,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1805,
+    0.0804,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.138",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4337,
+    14.8911,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1426,
+    0.9845,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.192",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.7758,
+    14.1662,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1896,
+    0.1107,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon1.193",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.755,
+    14.0697,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1896,
+    0.205,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x"
+   ]
+  },
+  {
+   "name": "Polygon4.001",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7118,
+    14.2568,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.136,
+    0.0756,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.002",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.106,
+    14.2821,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.5853,
+    0.2113,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.9064,
+    14.9542,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.6391,
+    1.0903,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.0378,
+    14.4006,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.5934,
+    0.2514,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.005",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8363,
+    14.2882,
+    5.0006
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1345,
+    0.351,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.024",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.1718,
+    14.1247,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.999,
+    0.132,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.025",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.4387,
+    14.7155,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1838,
+    1.0374,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.032",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.9489,
+    15.0101,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.9621,
+    0.3145,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.033",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.6033,
+    14.2707,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1737,
+    0.146,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.034",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    30.6721,
+    14.4544,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.2168,
+    1.092,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.035",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.675,
+    14.3088,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1337,
+    0.0804,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon4.036",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.7111,
+    14.3423,
+    4.8007
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.1131,
+    0.0804,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu_v_x_2_"
+   ]
+  },
+  {
+   "name": "Polygon7.003",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.9369,
+    14.8328,
+    4.9861
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    0.6449,
+    1.3277,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu"
+   ]
+  },
+  {
+   "name": "Polygon7.004",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.0183,
+    14.5512,
+    4.7861
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -164.153
+   ],
+   "scale": [
+    0.4635,
+    0.4635,
+    0.7273
+   ],
+   "size_m": [
+    1.1035,
+    1.2231,
+    0.0
+   ],
+   "materials": [
+    "SC_01_mizu"
+   ]
+  },
+  {
+   "name": "polySurface4323",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    91.0674,
+    117.2231,
+    55.0176
+   ],
+   "materials": [
+    "lambea_v_x_v_x.005",
+    "lambert100_v_v.007",
+    "lambert101_v_v_v.005",
+    "lambert102_v.005",
+    "lambert103_v.005",
+    "lambert104_v.005",
+    "lambert107_v.005",
+    "lambert10_v_v.005",
+    "lambert115_v.005",
+    "lambert11_v_v.005",
+    "lambert12_v_v_2_.005",
+    "lambert14_v_v.007",
+    "lambert15_v_v.005",
+    "lambert2_v_v.005",
+    "lambert6_v_v.005",
+    "lambert74_v_v.005",
+    "lambert75_v_v.005",
+    "lambert84_v_v.005",
+    "lambert85_v_v.005",
+    "lambert8_v.005",
+    "lambert92_v_v.005",
+    "lambert94_v_v.005",
+    "lambert95_v_x_v_x.005",
+    "lambert98_v_x_v_x.005",
+    "lambert99_v_v.005",
+    "lambertaa_v_v_x.005",
+    "lambv_v.005",
+    "test_lambert105_v.005",
+    "test_lambert48_v_v.005",
+    "test_lambert49_v_v.005"
+   ]
+  },
+  {
+   "name": "polySurface4329",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model3",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    79.2334,
+    73.7728,
+    6.5414
+   ],
+   "materials": [
+    "lambert125_v.004"
+   ]
+  },
+  {
+   "name": "polySurface4330",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model3",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    2.7625,
+    7.0032,
+    3.8477
+   ],
+   "materials": [
+    "lambert125_v_2_.004"
+   ]
+  },
+  {
+   "name": "rope1",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.8958,
+    14.6584,
+    3.5706
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    4.776
+   ],
+   "scale": [
+    0.9184,
+    0.9997,
+    1.0
+   ],
+   "size_m": [
+    2.4612,
+    0.5021,
+    0.6278
+   ],
+   "materials": [
+    "rope_v"
+   ]
+  },
+  {
+   "name": "sea_room11",
+   "type": "EMPTY",
+   "collection": "Scene Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "sea_room11_col",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "sea_room11",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    1000.0,
+    1000.0,
+    99.5511
+   ],
+   "materials": [
+    "col_grass.004",
+    "col_sand.004",
+    "col_shallow.004",
+    "col_stone.004",
+    "col_wall.004",
+    "col_water.004",
+    "col_wood.004"
+   ]
+  },
+  {
+   "name": "sentakumono",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    31.967,
+    14.6317,
+    3.5925
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    4.776
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.5227,
+    0.3091,
+    0.7575
+   ],
+   "materials": [
+    "bed_bed_v_2_"
+   ]
+  },
+  {
+   "name": "toryou",
+   "type": "MESH",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    32.9347,
+    15.1088,
+    4.7077
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    161.671
+   ],
+   "scale": [
+    0.7551,
+    0.7551,
+    0.7499
+   ],
+   "size_m": [
+    0.6489,
+    1.0681,
+    0.6263
+   ],
+   "materials": [
+    "P_tyutyu_export_tubo_bin_v.001"
+   ]
+  },
+  {
+   "name": "umi10",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    4.8749,
+    0.8898,
+    0.4759
+   ],
+   "materials": [
+    "lambert114_v_x.004"
+   ]
+  },
+  {
+   "name": "umi20_kiwa",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    90.333,
+    118.7332,
+    0.1137
+   ],
+   "materials": [
+    "SC_01_umi_v_x.004"
+   ]
+  },
+  {
+   "name": "umi30",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    41.4149,
+    55.9421,
+    0.1
+   ],
+   "materials": [
+    "SC_01_umi_v.004"
+   ]
+  },
+  {
+   "name": "umi40",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    47.364,
+    58.9666,
+    0.0
+   ],
+   "materials": [
+    "SC_01_umi_v_x_2_.004"
+   ]
+  },
+  {
+   "name": "umi50_kage",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    90.333,
+    118.7332,
+    0.0583
+   ],
+   "materials": [
+    "SC_01_umi_v_x_3_.004"
+   ]
+  },
+  {
+   "name": "umi60",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    41.5437,
+    55.9421,
+    0.1
+   ],
+   "materials": [
+    "SC_01_umi_v_2_.004"
+   ]
+  },
+  {
+   "name": "umi70",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    41.5437,
+    55.9421,
+    0.1
+   ],
+   "materials": [
+    "SC_01_umi_2_.004"
+   ]
+  },
+  {
+   "name": "Vfuku",
+   "type": "EMPTY",
+   "collection": "Collection",
+   "parent": "",
+   "hidden": false,
+   "location_m": [
+    43.5526,
+    15.0628,
+    4.7892
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -24.659
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "vfuku",
+   "type": "EMPTY",
+   "collection": "Collection",
+   "parent": "Vfuku",
+   "hidden": false,
+   "location_m": [
+    43.5526,
+    15.0628,
+    4.7892
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    -24.659
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "materials": []
+  },
+  {
+   "name": "Water",
+   "type": "MESH",
+   "collection": "Scene Collection",
+   "parent": "model1",
+   "hidden": false,
+   "location_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "size_m": [
+    1000.0,
+    1000.0,
+    0.0
+   ],
+   "materials": [
+    "SC_01_umi.004"
+   ]
+  }
+ ]
+}

@@ -104,6 +104,13 @@ struct ManifestActor {
     std::string piece;
     // a composition (`"group"`): static world objects of one mod made together (an island's ground and the ruins on it)
     std::string group;
+    // `"ignore_villagers": true` on a static world object: placement leaves out the villagers of the island (where they
+    // stand) and their walking routes; everything else (boat routes, doors, chests, start points, cutscene areas, the
+    // room's walls and ground, other world objects) still counts. Each finding it leaves out is logged once.
+    bool ignore_villagers=false;
+    // `"ignore_walls": true` on a static world object: placement leaves out the room's own collision (its walls and
+    // ground), for a model made to sit slightly into a wall; everything else still counts. Each finding is logged once.
+    bool ignore_walls=false;
     bool game_piece()const{return !piece.empty();}
     // a static world object whose model is a kit model (ManifestModel kind "kit"): drawn like a game piece
     bool kit_model=false;
@@ -308,10 +315,13 @@ inline bool place(const Value& v,std::string& stage,unsigned& room) {
 // stage, room, position, a turn and a uniform scale inside the entry's limits, and nothing else (no
 // params, flags, then, paths or dialogue). `need`: the manifest's requires.game_objects (0: none).
 inline bool game_object_fields(const Value& v,unsigned need,ManifestActor& a,std::string& why,const story_game_objects::Catalogue& c=story_game_objects::catalogue()) {
-    for(const auto&[key,value]:v.object){bool allowed=false;for(const char*name:{"id","actor","variant","stage","room","position","rotation","scale"})allowed|=key==name;
-        if(!allowed)return why="actor "+a.id+": a game object takes only id, actor, variant, stage, room, position, rotation and scale (not \""+key+"\": no params, flags, then, paths or dialogue)",false;}
+    for(const auto&[key,value]:v.object){bool allowed=false;for(const char*name:{"id","actor","variant","stage","room","position","rotation","scale","when"})allowed|=key==name;
+        if(!allowed)return why="actor "+a.id+": a game object takes only id, actor, variant, stage, room, position, rotation, scale and when (not \""+key+"\": no params, flags, then, paths or dialogue)",false;}
     const std::string ref=story_game_objects::reference(a.actor);const auto* e=c.find(ref);
     if(!e)return why="actor "+a.id+": \""+a.actor+"\" is not in the game objects catalogue",false;
+    // `when` (the caller reads it, as for any actor): the object is there only while it holds, as a night-only flame.
+    // A batch (a packet of units the stage keeps) can't be taken away again, so it takes no condition.
+    if(v.object.contains("when")&&e->batch())return why="actor "+a.id+": \""+a.actor+"\" is planted in a batch and takes no when",false;
     if(!need)return why="actor "+a.id+": a manifest with game objects names the catalogue version it needs (\"requires\": {\"game_objects\": "+std::to_string(e->since)+"})",false;
     if(e->since>need)return why="actor "+a.id+": \""+a.actor+"\" needs game objects catalogue version "+std::to_string(e->since)+" (the manifest requires "+std::to_string(need)+")",false;
     if(v.object.contains("variant")){if(v.get("variant").type!=Value::String||!e->variant(v.get("variant").text)){std::string names;for(const auto&x:e->variants)names+=(names.empty()?"":", ")+x.id;return why="actor "+a.id+": \""+a.actor+"\" has the variants "+names,false;}a.variant=v.get("variant").text;}
@@ -499,7 +509,7 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
     unsigned need=0;if(m.get("requires").type==Value::Object&&!story_game_objects::required_version(m,std::max(story_game_objects::catalogue().version,story_game_pieces::catalogue().version),need,why))return false;
     unsigned chart_marker_count=0,calm_water_count=0;
     for(const auto& v:list.array){ManifestActor a;
-        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant"}))return why="unknown actor field",false;
+        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","ignore_villagers","ignore_walls","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant"}))return why="unknown actor field",false;
         if(!id(v.get("id")))return why="invalid actor id",false;a.id=v.get("id").text;a.actor=v.get("actor").string();
         if(story_game_pieces::is_reference(a.actor)){
             if(!game_piece_fields(v,need,a,why))return false;
@@ -508,7 +518,7 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
             out.push_back(std::move(a));continue;
         }
         if(a.game_object()){
-            if(!game_object_fields(v,need,a,why))return false;
+            if(!game_object_fields(v,need,a,why)||!actor_condition(m,v.get("when"),a,why))return false;
             unsigned count=placed_actors(a);for(const auto& old:out){if(old.id==a.id)return why="duplicate actor id",false;if(old.stage==a.stage&&old.room==a.room)count+=placed_actors(old);}
             if(count>kMaxActorsPerRoom)return why="actors exceed the 16 per room limit",false;
             out.push_back(std::move(a));continue;
@@ -613,6 +623,8 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
         if(v.get("rotation").type!=Value::Null&&!point(v.get("rotation"),a.rotation,360))return why="invalid actor rotation",false;
         if(v.get("scale").type!=Value::Null&&(!point(v.get("scale"),a.scale,10)||a.scale.x<=0||a.scale.y<=0||a.scale.z<=0))return why="invalid actor scale",false;
         if(v.object.contains("group")){if(!id(v.get("group"))||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": group names the composition of static world objects it belongs to (an id)",false;a.group=v.get("group").text;}
+        if(v.object.contains("ignore_villagers")){if(v.get("ignore_villagers").type!=Value::Bool||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": ignore_villagers (true or false) is for static world objects",false;a.ignore_villagers=v.get("ignore_villagers").boolean;}
+        if(v.object.contains("ignore_walls")){if(v.get("ignore_walls").type!=Value::Bool||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": ignore_walls (true or false) is for static world objects",false;a.ignore_walls=v.get("ignore_walls").boolean;}
         if((v.object.contains("buoyancy")||v.object.contains("drift")||v.object.contains("anchor"))&&!a.water_object())return why="motion settings require floating or drifting behaviour",false;
         // a kit model: a static world object turned about the vertical axis only, at its own size (as game pieces)
         if(a.kit_model&&(a.behaviour!="static"||a.scale.x!=1||a.scale.y!=1||a.scale.z!=1||a.rotation.x!=0||a.rotation.z!=0))return why="actor "+a.id+": a kit model is a static world object, turned about the vertical axis only, at scale 1",false;

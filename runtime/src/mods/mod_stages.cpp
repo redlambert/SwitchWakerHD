@@ -157,9 +157,7 @@ bool write_file(const fs::path& p, const std::string& body) {
         out.write(body.data(), std::streamsize(body.size()));
         if (!out) return false;
     }
-    std::error_code ec;
-    fs::rename(temp, p, ec);
-    return !ec;
+    return host::replace_file(temp.string(), p.string());
 }
 
 // one stage: its recipe, the builder, the result checked and registered; false with a reason
