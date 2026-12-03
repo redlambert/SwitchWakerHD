@@ -4,7 +4,7 @@ import math
 
 # Writes every object's name, type, collection, parent, position, rotation, scale, size and materials to
 # OUT. Run it in Blender's Scripting tab; it changes nothing in the scene.
-OUT = r"D:\SwitchWaking\WWHD-mods\blender_layout.json"
+OUT = r"D:\SwitchWaking\SwitchWakerHD\wwhd-mods\blender_layout.json"
 
 objects = []
 for o in bpy.data.objects:

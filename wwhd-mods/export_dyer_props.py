@@ -6,7 +6,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-# v12, Dec 3 2026 (Dye Shop.blend): adds the Lamp (one lamp, its flame scaled to it) and ignore_walls for outset. Run in Blender's Scripting tab with the scene open.
+# v13, Dec 3 2026 (Dye Shop.blend): the mod files now live in the repository folder (SwitchWakerHD\wwhd-mods).
+# v12: adds the Lamp (one lamp, its flame scaled to it) and ignore_walls for outset. Run in Blender's Scripting tab with the scene open.
 # It exports the prop groups, writes the texture sidecars, checks the scene against Windfall's villager routes
 # and the island's things near the stall, measures the tiles against the grass, and updates manifest.json:
 # the dyer's spot (from the Cylinder stand-in), the two lamp flames, and "ignore_villagers" on the groups that
@@ -15,7 +16,7 @@ from mathutils.bvhtree import BVHTree
 # ANCHOR is the point every prop group is exported relative to and placed at in manifest.json:
 # game (3252.1, 447.2, -201336.4) in sea room 11. It stays put even when the dyer moves.
 ANCHOR = Vector((32.5214, 13.3636, 4.4718))
-BASE = r"D:\SwitchWaking\WWHD-mods"
+BASE = r"D:\SwitchWaking\SwitchWakerHD\wwhd-mods"
 EDIT = BASE + r"\link-appearance-edit"
 OUT = EDIT + r"\assets\props"
 MANIFEST = EDIT + r"\manifest.json"

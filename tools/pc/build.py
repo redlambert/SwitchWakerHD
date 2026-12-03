@@ -3,15 +3,15 @@
 
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\build.py --card E:
 
-  1. saves the newest game log from the card into D:\\SwitchWaking\\logs (the last playthrough's)
+  1. saves the newest game log from the card into D:\\SwitchWaking\\SwitchWakerHD\\logs (the last playthrough's)
   2. stops if GitHub's Switch check failed on the latest commit (waits while it is still running)
-  3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\backups
+  3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\SwitchWakerHD\\backups
      first. It stops instead if a PC file is newer than GitHub and was never uploaded (sync_to_github.py sends it)
   4. the game build (make_sd.py), only when something that goes into wwhd.nro changed since the last one
-  5. the props' cache files (kit_models.py) and, with your painting in WWHD-mods\\dyer-paint, the dyer's colours
+  5. the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
   6. copies to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json and props, and the .kit-models files
-Everything it prints also goes to D:\\SwitchWaking\\logs\\build-<date>.txt: that file is what to send when anything fails.
+Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<date>.txt: that file is what to send when anything fails.
 
 options: --card E:      the SD card (a drive letter or a folder); without it nothing is copied to the card
          --rebuild      run the game build even if nothing in the code changed
@@ -32,7 +32,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import github_copy as g  # noqa: E402
 
-LOGS = os.path.join(g.BASE, "logs")
+LOGS = os.path.join(g.ROOT, "logs")
 GUEST_MOD = os.path.join(g.MODS, "link-appearance-wall-spot.zip")
 PAINT = os.path.join(g.MODS, "dyer-paint")
 SD_OUT = os.path.join(g.ROOT, "build", "sd", "switch", "wwhd")
@@ -131,7 +131,7 @@ def bring_from_github(sha, when, force):
                "\n".join("  " + r for r in unsent[:40]) + ("\n  ... and %d more" % (len(unsent) - 40)
                                                            if len(unsent) > 40 else "") +
                "\nRun sync_to_github.py and upload them first, so nothing is lost. Nothing was changed on the PC.")
-    backup = os.path.join(g.BASE, "backups", STAMP)
+    backup = os.path.join(g.ROOT, "backups", STAMP)
     replaced = 0
     for rel in updates:
         p = g.pc_path(rel)

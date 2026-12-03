@@ -1,10 +1,9 @@
 """(this fork) Shared parts of tools/pc/sync_to_github.py and tools/pc/build.py: the latest commit on GitHub, its files,
 and comparing them with the PC's copy.
 
-Folders on the PC (from this file's place):
-  D:\\SwitchWaking\\SwitchWakerHD   the repository (ROOT)
-  D:\\SwitchWaking\\WWHD-mods       the mod's own files (MODS); its scripts and text files are kept in the repository
-                                  under wwhd-mods/, its props, textures and .blend never are
+Everything on the PC is in one folder, D:\\SwitchWaking\\SwitchWakerHD (ROOT): the repository, the game file in rom\\,
+the build in build\\, and the mod's own files in wwhd-mods\\ (MODS). Of wwhd-mods, only the scripts and text files go
+to GitHub; its props, textures, painting and .blend never do. to-github\\, logs\\ and backups\\ are the PC tools' own.
 Nothing from the game is ever sent: see may_upload().
 """
 import calendar
@@ -26,15 +25,14 @@ API = os.environ.get("WWHD_PC_API", "https://api.github.com")
 WEB = os.environ.get("WWHD_PC_WEB", "https://github.com")
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-BASE = os.path.dirname(ROOT)
-MODS = os.path.join(BASE, "WWHD-mods")
+MODS = os.path.join(ROOT, "wwhd-mods")
 MOD_ID = "link-appearance"
 EDIT = os.path.join(MODS, "link-appearance-edit")
 MODS_IN_REPO = "wwhd-mods"  # the repository folder that holds WWHD-mods' scripts and text files
 
 # never in the repository: build output, the game, other checkouts
 SKIP_TOP = {".git", "build", "rom", "Rom", "game", "out", "ref", "cemu", "save", "tww", "captures", ".cache", ".vs",
-            ".vscode", "save-data"}
+            ".vscode", "save-data", "to-github", "logs", "backups"}
 SKIP_ANY_DIR = {".git", "__pycache__", ".cache", "node_modules", "build", "bin", "obj", "CMakeFiles"}
 # never sent as a new file: game files, models and pictures made from the game, binaries, archives
 RISKY_EXT = {".wua", ".wux", ".wud", ".rpx", ".rpl", ".key", ".keys", ".szs", ".sarc", ".bfres", ".bflim", ".bntx",
@@ -194,6 +192,8 @@ def code_hash(extra_files=()):
                 dirs[:] = sorted(x for x in dirs if x not in SKIP_ANY_DIR)
                 files += [os.path.join(d, n) for n in sorted(names)]
         for f in files:
+            if os.path.relpath(f, ROOT).replace(os.sep, "/") == "cmake/version.txt":
+                continue  # GitHub's download fills in the commit there, so it changes with every commit
             h.update(os.path.relpath(f, ROOT).replace(os.sep, "/").encode())
             h.update(read(f).replace(b"\r\n", b"\n"))
     return h.hexdigest()

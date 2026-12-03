@@ -8,7 +8,7 @@ import os
 # export_dyer_props.py only exports the collections "Collection" and "Dye Stand", so nothing here goes in your mod.
 # Run it again after changing ARCHIVES: the old reference copies are replaced.
 ARCHIVES = ["Fdai"]
-SEARCH = r"D:\SwitchWaking"
+SEARCH = r"D:\SwitchWaking\SwitchWakerHD"
 REFERENCE = "Island reference"
 
 ref = bpy.data.collections.get(REFERENCE)

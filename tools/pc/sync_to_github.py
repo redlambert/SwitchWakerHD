@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(this fork) Put every file your PC has changed, compared with GitHub, into D:\\SwitchWaking\\to-github, ready to drag
+"""(this fork) Put every file your PC has changed, compared with GitHub, into D:\\SwitchWaking\\SwitchWakerHD\\to-github, ready to drag
 onto GitHub's upload page. Nothing is uploaded by this script and nothing on the PC is changed.
 
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\sync_to_github.py              files changed on the PC since GitHub's
@@ -7,8 +7,8 @@ onto GitHub's upload page. Nothing is uploaded by this script and nothing on the
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\sync_to_github.py --pc-wins    every file that differs: the PC's copy is
                                                                             the right one (the first sync)
 
-What it sends: the repository's files (runtime, tools, docs, ...) and, from D:\\SwitchWaking\\WWHD-mods, the scripts,
-notes and text settings (into wwhd-mods/ in the repository). Never game files, models, pictures, .blend files or
+What it sends: the repository's files (runtime, tools, docs, ...) and, from wwhd-mods, only the scripts, notes and
+text settings. Never game files, models, pictures, .blend files or
 anything over 5 MB: those are listed as left out. GitHub's upload page takes 100 files at a time, so more than that
 are split into part1, part2, ...
 """
@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import github_copy as g  # noqa: E402
 
-OUT = os.path.join(g.BASE, "to-github")
+OUT = os.path.join(g.ROOT, "to-github")
 PER_PART = 100
 
 
@@ -43,6 +43,8 @@ def main():
             if not g._matches(rel[len(g.MODS_IN_REPO) + 1:], g.MODS_UPLOAD):
                 continue
         elif rel.split("/")[0] in g.SKIP_TOP:
+            continue
+        if set(rel.split("/")[:-1]) & g.SKIP_ANY_DIR or rel.endswith(".pyc"):
             continue
         if not os.path.isfile(p):
             only_github.append(rel)
