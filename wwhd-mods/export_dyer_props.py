@@ -6,7 +6,9 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-# v13, Dec 3 2026 (Dye Shop.blend): the mod files now live in the repository folder (SwitchWakerHD\wwhd-mods).
+# v14, Dec 3 2026: fixes v12/v13 stopping at the start (a count named "under" hid the function under()); flames
+# no smaller than 0.5, the smallest the port accepts (0.25 made the game drop game:flame altogether).
+# v13: the mod files now live in the repository folder (SwitchWakerHD\wwhd-mods).
 # v12: adds the Lamp (one lamp, its flame scaled to it) and ignore_walls for outset. Run in Blender's Scripting tab with the scene open.
 # It exports the prop groups, writes the texture sidecars, checks the scene against Windfall's villager routes
 # and the island's things near the stall, measures the tiles against the grass, and updates manifest.json:
@@ -48,7 +50,7 @@ LEFT_OUT = {"Polygon0", "Polygon0.002", "Cylinder", "ie.1597"}
 # otherwise the flame goes to the middle of the lamp's box
 # (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
 FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
-FLAME_SCALE_RANGE = (0.25, 1.0)   # what volcanic.recipe.json v12 allows
+FLAME_SCALE_RANGE = (0.5, 1.0)   # what volcanic.recipe.json allows: the port refuses a recipe below 0.5 (story_game_objects_catalogue.h)
 DYER_STAND_IN = "Cylinder"
 # she faces the rug's front: the side of the rug opposite the one Blender's Front view looks at. Set on Dec 2 at
 # night from the game: with the rug at 103.8 degrees she faced 13.8 and was to turn a quarter to her right (a right
@@ -308,12 +310,12 @@ def main():
             # into Windfall's own ground or walls (what refused okmono on Dec 2): a point with the island's ground just
             # above it, or touching one of its walls
             if tree is not None:
-                under = wall = high = 0
+                sunk = wall = high = 0
                 deepest = 0.0
                 for p in verts:
                     hit = tree.ray_cast(p, Vector((0, 0, 1)), 1.0)
                     if hit[0] is not None and hit[1].z > 0.5 and hit[0].z - p.z > 0.0025:
-                        under += 1
+                        sunk += 1
                         deepest = max(deepest, hit[0].z - p.z)
                         # the game lets a part sink into the ground near the group's feet, not 1.5 m above them
                         if p.z - base > 1.5:
@@ -344,8 +346,8 @@ def main():
                 if high:
                     say("    %s: INTO THE ISLAND'S GROUND MORE THAN 1.5 m ABOVE THE GROUP'S FEET: %d point(s), up to %.1f cm deep: "
                         "the game refuses this, move it out" % (o.name, high, deepest * 100))
-                elif under:
-                    say("    %s: sinks into the ground near the group's feet (%d point(s), up to %.1f cm): fine" % (o.name, under, deepest * 100))
+                elif sunk:
+                    say("    %s: sinks into the ground near the group's feet (%d point(s), up to %.1f cm): fine" % (o.name, sunk, deepest * 100))
                 if wall:
                     say("    %s: TOUCHES A WALL of the island: %d point(s) within 1 cm of it: move it" % (o.name, wall))
             for (kind, name), (d, rise) in sorted(found.items()):
