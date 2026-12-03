@@ -4,7 +4,7 @@
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\build.py --card E:
 
   1. saves the newest game log from the card into D:\\SwitchWaking\\SwitchWakerHD\\logs (the last playthrough's)
-  2. stops if GitHub's Switch check failed on the latest commit (waits while it is still running)
+  2. stops if GitHub's Switch check already failed on the latest commit (never waits for it)
   3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\SwitchWakerHD\\backups
      first. It stops instead if a PC file is newer than GitHub and was never uploaded (sync_to_github.py sends it)
   4. the game build (make_sd.py), only when something that goes into wwhd.nro changed since the last one
@@ -16,7 +16,7 @@ Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<
 options: --card E:      the SD card (a drive letter or a folder); without it nothing is copied to the card
          --rebuild      run the game build even if nothing in the code changed
          --card-only    only copy what is already built to the card
-         --no-wait      don't wait for GitHub's check while it is still running
+         --no-wait      (kept so older commands still work; it never waits now)
          --force        bring GitHub's files over newer, never-uploaded PC files (they still go to backups first)
 """
 import argparse
@@ -81,32 +81,18 @@ def save_card_log(wwhd):
 
 
 def wait_for_check(sha, no_wait):
-    waited = 0
-    while True:
-        runs = [r for r in g.check_runs(sha) if r[0].startswith(("Switch build", "Mod tool tests"))]
-        if not runs:
-            print("GitHub's Switch check didn't run on this commit (it runs only when code changes). Going on.")
-            return
-        bad = [r for r in runs if r[1] == "completed" and r[2] not in ("success", "skipped", "neutral")]
-        if bad:
-            g.fail("GitHub's Switch check failed on this commit, so the PC build would fail too:\n" +
-                   "\n".join("  %s: %s  %s" % (r[0], r[2], r[3]) for r in bad) +
-                   "\nSend me that link (or a screenshot of the page). Nothing was changed on the PC.")
-        running = [r for r in runs if r[1] != "completed"]
-        if not running:
-            print("GitHub's Switch check passed on this commit.")
-            return
-        if no_wait:
-            print("GitHub's Switch check is still running; going on without it (--no-wait).")
-            return
-        if waited >= 45 * 60:
-            g.fail("GitHub's Switch check has run for 45 minutes. Run this again later, or with --no-wait.")
-        if waited == 0:
-            print("GitHub's Switch check is still running on this commit. Waiting for it (checking every 2 minutes; "
-                  "it takes about 20 minutes)...")
-        time.sleep(120)
-        waited += 120
-        print("  still running (%d min)" % (waited // 60))
+    """stops only if GitHub's check already failed on this commit; never waits for it (the PC build is the real
+    check, and waiting doubled the time of every build)"""
+    runs = [r for r in g.check_runs(sha) if r[0].startswith(("Switch build", "Mod tool tests"))]
+    bad = [r for r in runs if r[1] == "completed" and r[2] not in ("success", "skipped", "neutral", "cancelled")]
+    if bad:
+        g.fail("GitHub's Switch check already failed on this commit, so the PC build would fail too:\n" +
+               "\n".join("  %s: %s  %s" % (r[0], r[2], r[3]) for r in bad) +
+               "\nSend me that link (or a screenshot of the page). Nothing was changed on the PC.")
+    if any(r[1] != "completed" for r in runs):
+        print("GitHub's Switch check is still running; not waiting for it.")
+    elif runs:
+        print("GitHub's Switch check passed on this commit.")
 
 
 def bring_from_github(sha, when, force):
