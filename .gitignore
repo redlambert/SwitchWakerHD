@@ -50,3 +50,16 @@ headstart.bin
 
 # Release template is fetched from the pinned private repository.
 /tools/shadercache/template.bin
+# (this fork) the PC tools' own folders (tools/pc) and the mod files that must never go to GitHub
+/to-github/
+/logs/
+/backups/
+/wwhd-mods/**/*.glb
+/wwhd-mods/**/*.png
+/wwhd-mods/**/*.blend
+/wwhd-mods/**/*.blend1
+/wwhd-mods/**/*.zip
+/wwhd-mods/**/*.szs
+/wwhd-mods/**/*.bin
+/wwhd-mods/**/*.textures.json
+/wwhd-mods/object-catalog/
