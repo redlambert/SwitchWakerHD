@@ -75,6 +75,34 @@ def fail(msg):
     sys.exit("\nmake_sd: " + msg)
 
 
+def sync_generated(fresh, gen):
+    """(this fork) make gen hold exactly fresh's files, rewriting only files whose bytes differ (unchanged ones keep
+    their time, so the build doesn't compile them again); the number of files written or removed"""
+    os.makedirs(gen, exist_ok=True)
+    changed = 0
+    want = set()
+    for d, _, files in os.walk(fresh):
+        for f in files:
+            src = os.path.join(d, f)
+            rel = os.path.relpath(src, fresh)
+            want.add(rel)
+            dst = os.path.join(gen, rel)
+            if os.path.isfile(dst):
+                with open(src, "rb") as a, open(dst, "rb") as b:
+                    if a.read() == b.read():
+                        continue
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+            changed += 1
+    for d, _, files in os.walk(gen):
+        for f in files:
+            path = os.path.join(d, f)
+            if os.path.relpath(path, gen) not in want:
+                os.remove(path)
+                changed += 1
+    return changed
+
+
 def step(n, text):
     print("\n[%d/5] %s" % (n, text), flush=True)
 
@@ -480,9 +508,17 @@ def main():
     gen = os.path.join(ROOT, "build", "gen")
     if os.path.islink(gen):
         fail("build/gen is a symbolic link: remove it (or run from a checkout without one)")
-    shutil.rmtree(gen, ignore_errors=True)
-    run([sys.executable, "-I", os.path.join(ROOT, "tools", "recomp", "recomp.py"), os.path.join(game, "code", "cking.rpx"), gen],
+    # (this fork) translate into a fresh folder, then bring only the files that changed into build/gen. Deleting
+    # build/gen first (as before) gave every file a new time, so step 4 compiled all of the game code again on every
+    # build; recomp.py's own write-only-if-changed (_Output) could never take effect
+    fresh = gen + "-fresh"
+    shutil.rmtree(fresh, ignore_errors=True)
+    run([sys.executable, "-I", os.path.join(ROOT, "tools", "recomp", "recomp.py"), os.path.join(game, "code", "cking.rpx"), fresh],
         env=renv)
+    changed = sync_generated(fresh, gen)
+    shutil.rmtree(fresh, ignore_errors=True)
+    print("make_sd: %d translated file(s) changed since the last build (only those are compiled again)" % changed,
+          flush=True)
 
     step(4, "building the Switch homebrew (10-20 minutes the first time)")
     env = dict(os.environ)
