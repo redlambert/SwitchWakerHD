@@ -8,6 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v21, Dec 4 2026: the lamp's moth (everything under the Empty l_ga) is exported with the lamp; the old skip by
+# the names Polygon0 / Polygon0.002 is gone.
+# v20, Dec 4 2026: Outset's water (SC_01_mizu... materials) within 5 m of the dyer is exported wherever it sits in
+# the scene, with a "water:" line per piece in the report (the rings layer, SC_01_mizu_v, never reached the game).
 # v19, Dec 4 2026: she faces the small cylinder in front of her (any other object named Cylinder...), never exported.
 # A mesh in no group that isn't Windfall-only (Outset's single prefab, whatever its name) goes in the outset group.
 # v18, Dec 3 2026 (late night): the blue water (SC_01_mizu) is back; the black band is Outset's shoreline shadow strip
@@ -59,14 +63,13 @@ GROUPS = {
     "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
                "exclude": ("ie.1597",), "kit": ("sea", 44)},
     # the Lamp Empty's pieces under lamp_00 (lamp, lamp.004 ... lamp.010), drawn with the Lamp object's own textures
-    "lamp": {"prefixes": ("lamp",), "archive": "Lamp"},
+    # (v21) and the moth under the Empty l_ga, now exported with it ("parents": every mesh under that Empty)
+    "lamp": {"prefixes": ("lamp",), "parents": ("l_ga",), "archive": "Lamp"},
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
-# the Lamp's moth: everything under the Empty l_ga is left out
-MOTH_PARENT = "l_ga"
-# meshes that are never exported: the lamps' moths (Polygon0, Polygon0.002) and the dyer stand-in
-LEFT_OUT = {"Polygon0", "Polygon0.002", "Cylinder", "ie.1597"}
+# meshes that are never exported: the dyer stand-in (and every Cylinder, v19) and a stray Outset piece far away
+LEFT_OUT = {"Cylinder", "ie.1597"}
 # which lamp each flame belongs to; an Empty named LampFlame1 / LampFlame2 sets the flame's spot exactly,
 # otherwise the flame goes to the middle of the lamp's box
 # (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
@@ -121,6 +124,9 @@ NIGHT_ONLY = {"flame"}
 # strip (texture Txa_umi_kage_01, "sea shadow"), the black band around the vat's water. (v17 left out SC_01_mizu
 # instead: that was the blue water itself, so it is back)
 LEAVE_OUT_MATERIALS = {"SC_01_mizu_v_x_2_"}
+# (v20) Outset's water materials, and how near the dyer (metres) a piece with one is always exported
+WATER_PREFIX = "SC_01_mizu"
+WATER_REACH = 5.0
 # (v16) pieces drawn only with Windfall's own materials and in no group above (Windfall wall and grass liner bits)
 # go in this group, drawn with Windfall's room; a piece a prefix put in another kit room's group moves here too
 WINDFALL_GROUP = "windfall"
@@ -320,8 +326,6 @@ def main():
     if bpy.context.object and bpy.context.object.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
     os.makedirs(OUT, exist_ok=True)
-    moths = {o.name for o in bpy.data.objects if under(o, MOTH_PARENT)}
-    LEFT_OUT.update(moths)
     depsgraph = bpy.context.evaluated_depsgraph_get()
 
     # ---- the island's ground, for the tile and flush checks
@@ -396,7 +400,8 @@ def main():
         for group, spec in GROUPS.items():
             if o.name in spec.get("exclude", ()):
                 continue
-            if o.name in spec.get("names", ()) or o.name.startswith(spec.get("prefixes", ("\0",))):
+            if (o.name in spec.get("names", ()) or o.name.startswith(spec.get("prefixes", ("\0",)))
+                    or any(under(o, p) for p in spec.get("parents", ()))):
                 if o.name in taken:
                     say("WARNING: %s matches both %s and %s; it goes in %s" % (o.name, taken[o.name], group, taken[o.name]))
                     continue
@@ -425,6 +430,36 @@ def main():
             continue
         taken[o.name] = "outset"
         say("%s: in no group by name, so it goes in outset (materials %s)" % (o.name, ", ".join(sorted(material_names(o))) or "none"))
+    # (v20) Outset's water (SC_01_mizu... materials) near the dyer is always exported in the outset group, wherever
+    # the piece sits in the scene: outside the collections above, or under a name left out on purpose (Dec 4: the
+    # rings layer, SC_01_mizu_v, showed in Blender but never reached the game). Each one's way in is reported
+    stand = bpy.data.objects.get(DYER_STAND_IN)
+    if "outset" in GROUPS and stand:
+        sc = [stand.matrix_world @ Vector(v) for v in stand.bound_box]
+        here = Vector((sum(v.x for v in sc) / 8, sum(v.y for v in sc) / 8, 0))
+        for o in bpy.data.objects:
+            if o.type != "MESH" or in_room(o) or o.name.startswith(FACE_TARGET_PREFIX) or o.name == FLAME_GLOW_OBJECT:
+                continue
+            water = sorted(m for m in material_names(o) if m.startswith(WATER_PREFIX))
+            if not water:
+                continue
+            c = [o.matrix_world @ Vector(v) for v in o.bound_box]
+            mid = Vector((sum(v.x for v in c) / 8, sum(v.y for v in c) / 8, 0))
+            far = math.hypot(mid.x - here.x, mid.y - here.y)
+            colls = ", ".join(sorted(x.name for x in o.users_collection)) or "no collection"
+            if far > WATER_REACH:
+                say("water: %s (%s) is %.1f m from the dyer, not exported" % (o.name, ", ".join(water), far))
+                continue
+            was = taken.get(o.name)
+            if was == "outset":
+                say("water: %s (%s) in outset (collection %s)" % (o.name, ", ".join(water), colls))
+                continue
+            why = ("its name was left out on purpose" if o.name in LEFT_OUT else
+                   "it was in the group %s" % was if was else
+                   "its collection (%s) isn't one the script reads" % colls if o not in candidates() else "no group took it")
+            LEFT_OUT.discard(o.name)
+            taken[o.name] = "outset"
+            say("water: %s (%s) now goes in outset; before, %s" % (o.name, ", ".join(water), why))
     if moved:
         GROUPS[WINDFALL_GROUP] = {"names": tuple(sorted(moved)), "kit": ("sea", 11)}
         IGNORE_WALLS.add(WINDFALL_GROUP)
