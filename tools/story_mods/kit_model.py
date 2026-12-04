@@ -231,7 +231,7 @@ def own_parts(prims, kinds):
     return am.Parts(parts, materials, images), total
 
 
-def build_set(game, recipe, identity):
+def build_set(game, recipe, identity, own_light=0):
     check_recipe(recipe)
     require(re.fullmatch(r'gk[0-9a-f]{29}', identity) is not None, 'invalid kit model identity')
     prims = sb.read_glb(recipe['glb'])
@@ -305,7 +305,7 @@ def build_set(game, recipe, identity):
         name = identity[:2] + identity[-4:] + 'o'
         models.append((name, mm.write_model(wo, own, name, own_at, colour)))
         shaders[name + '.sharcfb'] = tfiles[mm.SHADERS]
-        parts.append({'model': name, 'light': 0, 'kind': 'own', 'triangles': sum(len(q.indices) // 3 for q in mm.drawn_parts(own)),
+        parts.append({'model': name, 'light': own_light, 'kind': 'own', 'triangles': sum(len(q.indices) // 3 for q in mm.drawn_parts(own)),
                       'materials': [m.name for m in own.materials]})
     animated = dict(src.dict(src.rel(0x34))) if src.rel(0x34) else {}
     for k, kit_model in enumerate(order):
@@ -351,7 +351,9 @@ def build_set(game, recipe, identity):
     return packed, collision, meta
 
 
-def build(game, recipe_path, identity, out):
+def build(game, recipe_path, identity, out, own_light=0):
+    """(own_light, Dec 3 2026: the light set of the model's own-texture part: 0, an object's light, as before; 1 to 4,
+    a background light set, the part then lit as the island's ground is)"""
     with open(recipe_path, 'rb') as f:
         recipe_bytes = f.read(64 * 1024 + 1)
     require(len(recipe_bytes) <= 64 * 1024, 'recipe too large')
@@ -365,7 +367,8 @@ def build(game, recipe_path, identity, out):
     for path in (__file__, gp.__file__, sb.__file__, collision_mesh.__file__, kmat.__file__, multi_material.__file__, actor_model.__file__):
         with open(path, 'rb') as f:
             digest.update(f.read())
-    digest.update(identity.encode() + b'\0' + recipe_bytes)
+    require(own_light in (0, 1, 2, 3, 4), 'the own-texture part\'s light set must be 0 to 4')
+    digest.update(identity.encode() + b'\0' + recipe_bytes + b'\0light%d' % own_light)
     with open(recipe['glb'], 'rb') as f:
         digest.update(hashlib.sha256(f.read()).digest())
     kit = recipe['kit']
@@ -380,7 +383,7 @@ def build(game, recipe_path, identity, out):
     cached = gp.cached_meta(out, digest.hexdigest())
     if cached and cached.get('converter_version') == gp.VERSION and cached.get('kit_converter_version') == VERSION:
         return cached
-    packed, collision, meta = build_set(game, recipe, identity)
+    packed, collision, meta = build_set(game, recipe, identity, own_light)
     archive = base.yaz0_stored(packed)
     meta.update(converter_version=gp.VERSION, kit_converter_version=VERSION, cache_key=digest.hexdigest(),
                 archive_sha256=hashlib.sha256(archive).hexdigest())

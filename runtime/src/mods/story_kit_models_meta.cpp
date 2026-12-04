@@ -69,9 +69,10 @@ bool parse_built(const mods::json::Value& meta, const std::string& archive, cons
     for (size_t k = 0; k < parts.size(); ++k) {
         if (parts[k].get("model").string() != out.models[k]) return why = "the built kit model's parts are out of order", false;
         const double light = parts[k].get("light").number;
-        // a part of game materials has a background light set (1..4); the model's own-texture part (first) an object's light (0)
+        // a part of game materials has a background light set (1..4); the model's own-texture part (first) an object's light (0),
+        // or (Dec 3 2026) a background light set when its props are to be lit as the island is (kit_models.py: the sidecar's "light")
         const bool own = parts[k].get("kind").string() == "own";
-        if (parts[k].get("light").type != mods::json::Value::Number || light < (own ? 0 : 1) || light > (own ? 0 : 4) || std::floor(light) != light ||
+        if (parts[k].get("light").type != mods::json::Value::Number || light < (own ? 0 : 1) || light > 4 || std::floor(light) != light ||
             (own && k != 0))
             return why = "the built kit model's part has no background light set", false;
         b.light[k] = int(light);

@@ -371,6 +371,7 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
     distant_only = distant and not placed and not collision
     ident = identity(mod_id, model["id"], recipe_text(model, model["source"], distant_only) + file_sha256(source))
     glb = source
+    own_light = 0
     sidecar = source + SIDECAR
     if os.path.isfile(sidecar):
         with open(sidecar, encoding="utf-8") as f:
@@ -378,6 +379,11 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
         archive = side.get("archive", "")
         doc, binary = read_glb(source)
         n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log)
+        # (Dec 3 2026) "light": the own textures' light set: 1 to 4 lights them as the island's background is
+        # (1: Windfall's ground), not as an object; absent or 0, as before
+        if side.get("light") in (1, 2, 3, 4):
+            own_light = int(side["light"])
+            log("      own textures lit with background light set %d (the sidecar's light)" % own_light)
         if not n:
             raise Fail("model %s: none of its materials is a material of %s" % (model["id"], archive))
         glb = os.path.join(work, model["id"] + ".glb")
@@ -388,7 +394,7 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
         f.write(recipe_text(model, os.path.abspath(glb), distant_only))
     out = os.path.join(cache_dir, ident + ".szs")
     try:
-        meta = kit_model.build(game, recipe_path, ident, out)
+        meta = kit_model.build(game, recipe_path, ident, out, own_light)
     except kit_model.BuildError as exc:
         error = Fail("model %s: %s" % (model["id"], exc))
         error.parts = str(exc).startswith("the model is drawn in")
@@ -454,7 +460,7 @@ def describe(game, model, glb, meta, log):
     log("      the GLB's pieces: %d primitive(s), %s" % (len(visible), ", ".join(sets)))
     for part in meta.get("pieces", [{}])[0].get("parts", []):
         log("      part %s: %s, light set %s%s, materials %s" % (
-            part.get("model"), "your own textures (lit as an object)" if part.get("kind") == "own" else "the kit room's " + str(part.get("kit_model")),
+            part.get("model"), ("your own textures (lit as an object)" if not part.get("light") else "your own textures (lit as the island's background)") if part.get("kind") == "own" else "the kit room's " + str(part.get("kit_model")),
             part.get("light"), ", plays the room's texture animation" if part.get("animation") else "", ", ".join(part.get("materials", []))))
     kit = model["kit"]
     files, src = kmat.room_model(game, kit["stage"], int(kit["room"]))
@@ -474,7 +480,12 @@ def describe(game, model, glb, meta, log):
         for sh in shapes:
             mine = [p for p in kit_prims if kinds[p["material"]][1] == sh.material]
             cols = [c for p in mine if p["colors"] for c in p["colors"]]
-            shade = ("average COLOR_0 %.2f %.2f %.2f" % tuple(sum(c[i] for c in cols) / len(cols) for i in range(3))) if cols else "no COLOR_0"
+            shade = ("average COLOR_0 %.2f %.2f %.2f, alpha %.2f..%.2f (average %.2f)" % (
+                tuple(sum(c[i] for c in cols) / len(cols) for i in range(3)) +
+                (min(c[3] for c in cols), max(c[3] for c in cols), sum(c[3] for c in cols) / len(cols)))) if cols else "no COLOR_0"
+            uvs = [u for p in mine for u in p["uvs"]]
+            if uvs:
+                shade += ", UVs %.2f..%.2f, %.2f..%.2f" % (min(u[0] for u in uvs), max(u[0] for u in uvs), min(u[1] for u in uvs), max(u[1] for u in uvs))
             log("      %s (%s, %s%s): %d triangles, %s" % (
                 sh.material, kit_name_model, "animated" if kmat.animated(src, kit_name_model, [sh.material]) else "still",
                 "", len(sh.tris), shade))

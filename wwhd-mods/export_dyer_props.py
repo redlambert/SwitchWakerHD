@@ -8,6 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v17, Dec 3 2026 (late): faces drawn with Outset's SC_01_mizu (an untextured surface the game colours black, under
+# its sea water) are left out of every group: they were the dark border around the water. The folded clothes
+# (vfuku) are lit as Windfall's ground is, not as an object (they glowed): "light" in the group's spec, written to
+# its sidecar for kit_models.py.
 # v16, Dec 3 2026 (night): props drawn only with Windfall's own materials that no group names (the Windfall wall
 # and grass liner bits that replaced Outset's rock) go in their own group "windfall" (Windfall's room), allowed into
 # Windfall's walls like the Outset pieces. Copies of Windfall's pieces left parented under its export count as props
@@ -43,7 +47,8 @@ ROOM_GROUND = "sea_room11_col"   # Windfall's collision (the largest object whos
 GROUPS = {
     "pfigure0": {"prefixes": ("hude", "palette", "pentate", "bin", "toryou", "nuno1")},
     "obshop1": {"prefixes": ("rope1", "sentakumono", "buhin")},
-    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku"},          # the folded clothes on the table
+    # the folded clothes on the table; (v17) "light": 1, lit as Windfall's ground rather than as an object (they glowed)
+    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1},
     # (Dec 2 night layout) the house wood, rock and water cut from Outset's export (A_ materials): Outset's room.
     # ie.1597 lies 175 m away, outside Windfall's square (a stray piece): left out, it would take the group with it
     "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
@@ -104,6 +109,9 @@ ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't 
                            "flame": "the villager Kk1 under the stall, who isn't in the scene"}
 # groups there at night only
 NIGHT_ONLY = {"flame"}
+# (v17) faces drawn with these materials are left out of every group: SC_01_mizu, Outset's black surface under its
+# sea water (no texture, vertex colour 0), showed as a dark border around the vat's water
+LEAVE_OUT_MATERIALS = {"SC_01_mizu"}
 # (v16) pieces drawn only with Windfall's own materials and in no group above (Windfall wall and grass liner bits)
 # go in this group, drawn with Windfall's room; a piece a prefix put in another kit room's group moves here too
 WINDFALL_GROUP = "windfall"
@@ -441,8 +449,32 @@ def main():
             copies.append(c)
         bpy.context.view_layer.objects.active = copies[0]
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        # (v17) faces of the left-out materials go
+        origin = dict(zip(copies, objs))
+        dropped = 0
+        for c in list(copies):
+            gone = {i for i, slot in enumerate(c.material_slots) if slot.material and plain(slot.material.name) in LEAVE_OUT_MATERIALS}
+            if not gone:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(c.data)
+            faces = [f for f in bm.faces if f.material_index in gone]
+            dropped += len(faces)
+            bmesh.ops.delete(bm, geom=faces, context="FACES")
+            bm.to_mesh(c.data)
+            bm.free()
+            if not c.data.polygons:
+                copies.remove(c)
+                bpy.data.objects.remove(c, do_unlink=True)
+        if dropped:
+            say("%s: %d face(s) of %s left out" % (group, dropped, ", ".join(sorted(LEAVE_OUT_MATERIALS))))
+        if not copies:
+            say("%s: nothing left to export" % group)
+            continue
+        bpy.context.view_layer.objects.active = copies[0]
         facing = {}
-        for o, c in zip(objs, copies):
+        for c in copies:
+            o = origin[c]
             n = [p.normal.z for p in c.data.polygons]
             facing[o.name] = (sum(1 for z in n if z > 0.5), sum(1 for z in n if z < -0.5), sum(1 for z in n if -0.5 <= z <= 0.5))
         if "archive" in spec and len(copies) > 1:
@@ -470,7 +502,7 @@ def main():
             with open(side, "w") as f:
                 # "brightness" (optional): the group's own textures times this; without it kit_models.py darkens
                 # them by the pieces' own game shading (vertex colours)
-                json.dump(dict({"archive": spec["archive"]}, **({"brightness": spec["brightness"]} if "brightness" in spec else {})), f)
+                json.dump(dict({"archive": spec["archive"]}, **{k: spec[k] for k in ("brightness", "light") if k in spec}), f)
         elif os.path.exists(side):
             os.remove(side)
         v, t, doubled, prims = glb_counts(path)

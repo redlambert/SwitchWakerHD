@@ -44,6 +44,7 @@ struct Tex {
     uint32_t ftex = 0;                // the texture in memory (0: not found)
     uint32_t game_img = 0, game_mip = 0;
     uint32_t copy_img = 0, copy_mip = 0;  // host memory, made once and kept (host_alloc is never freed)
+    uint32_t game_word5 = 0;              // the texture's own SQ_TEX_RESOURCE_WORD5 (its LAST_LEVEL), put back with it
     bool worn = false;
     int said = -1;  // the last state logged (0 not in the archive, 1 found, 2 bytes not the game's), to log changes once
 };
@@ -214,11 +215,19 @@ void wear(Tex& t) {
     }
     st_be32(t.ftex + 4 + 0x24, t.copy_img);
     if (t.mip_size) st_be32(t.ftex + 4 + 0x2C, t.copy_mip);
+    // only the full-size level is drawn while the copy is worn (Dec 3 2026): dyer_look.py can repaint a smaller level
+    // only where it works out the level's layout, and the others keep average colours, so her painted face showed
+    // only close up (the talk camera). The GX2Texture's word 5 (+0x94) holds LAST_LEVEL in its low 4 bits; the
+    // renderer takes the texture's level count from it (gfx/deko/surfaces.cpp texture_desc).
+    const uint32_t w5 = be32(t.ftex + 4 + 0x94);
+    if (w5 & 0xF) t.game_word5 = w5;  // (a word already at level 0 is this copy's own from before)
+    if (t.game_word5) st_be32(t.ftex + 4 + 0x94, t.game_word5 & ~0xFu);
     t.worn = true;
 }
 void put_back(Tex& t) {
     st_be32(t.ftex + 4 + 0x24, t.game_img);
     if (t.mip_size) st_be32(t.ftex + 4 + 0x2C, t.game_mip);
+    if (t.game_word5) st_be32(t.ftex + 4 + 0x94, t.game_word5);
     t.worn = false;
 }
 
@@ -244,7 +253,8 @@ void service() {
         }
         if (outdoors && !t.worn) {
             wear(t);
-            LOG("[dyer] %s: the dyer's colours (outdoors)", t.name.c_str());
+            LOG("[dyer] %s: the dyer's colours (outdoors), drawn from its full-size level only (the texture's own last level %u)",
+                t.name.c_str(), unsigned(t.game_word5 & 0xF));
         } else if (!outdoors && t.worn) {
             put_back(t);
             LOG("[dyer] %s: the game's own colours (stage %s)", t.name.c_str(), mods::current_stage().c_str());
