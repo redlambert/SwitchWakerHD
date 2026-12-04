@@ -193,8 +193,9 @@ inline bool Catalogue::add_table(const std::string& table, std::string& why) {
             return why = e.id + ": scale must be [min, max]", false;
         e.scale_min = float(scale.array[0].number);
         e.scale_max = float(scale.array[1].number);
-        if (!(e.scale_min >= 0.5f && e.scale_max <= 2.0f && e.scale_min <= 1 && e.scale_max >= 1 && e.scale_min <= e.scale_max))
-            return why = e.id + ": scale limits must lie within 0.5..2 and include 1", false;
+        // (Dec 4 2026) the floor 0.1, was 0.5: the volcanic flame goes on a lamp shrunk to about a third
+        if (!(e.scale_min >= 0.1f && e.scale_max <= 2.0f && e.scale_min <= 1 && e.scale_max >= 1 && e.scale_min <= e.scale_max))
+            return why = e.id + ": scale limits must lie within 0.1..2 and include 1", false;
         if (o.get("collision").type != Value::Bool) return why = e.id + ": collision must be true or false", false;
         e.collision = o.get("collision").boolean;
         if (o.get("own_heap").type != Value::Null) {

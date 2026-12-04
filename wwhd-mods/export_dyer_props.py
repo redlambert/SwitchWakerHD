@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v23, Dec 4 2026: the test Lamp is off (its flame is the game:flame's fire); a test row of game:flame at scales 1,
+# 0.5, 0.25 and 0.1 beside your lamp, always lit, to see whether the fire follows the size (port floor now 0.1).
 # v22, Dec 4 2026: a test actor, the game's own Lamp (game:lamp) 0.8 m beside your lamp, to see its own small flame,
 # light and moth (TEST_GAME_LAMP = False takes it out again).
 # v21, Dec 4 2026: the lamp's moth (everything under the Empty l_ga) is exported with the lamp; the old skip by
@@ -76,13 +78,17 @@ LEFT_OUT = {"Cylinder", "ie.1597"}
 # otherwise the flame goes to the middle of the lamp's box
 # (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
 FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
-FLAME_SCALE_RANGE = (0.5, 1.0)   # what volcanic.recipe.json allows: the port refuses a recipe below 0.5 (story_game_objects_catalogue.h)
+FLAME_SCALE_RANGE = (0.1, 1.0)   # what volcanic.recipe.json allows (v23: the port's floor lowered from 0.5 to 0.1)
 # (v15) the flame of our own: "glow" (a small flame drawn with Windfall's lit-window material, night only) or "game"
 # (the game's game:flame, as v14). Its width and height in metres (Blender units); its foot is at LampFlame1.
 FLAME_KIND = "glow"
 # (v22) a test, for one look: the game's own Lamp (game:lamp) placed this far beside your lamp (Blender x, y, z
 # metres), always there. It burns its own small flame and lights a point light; the game draws it at its own size
-TEST_GAME_LAMP = True
+TEST_GAME_LAMP = False   # (v23) seen Dec 4: its flame is the same fire as the game:flame
+# (v23) a test, for one look: the game's flame (game:flame) at these sizes in a row beside your lamp, always lit (day
+# too), to see whether its fire shrinks with the size it's given. () takes them out
+TEST_FLAME_SCALES = (1.0, 0.5, 0.25, 0.1)
+TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
@@ -812,6 +818,29 @@ def main():
         elif tid in actors:
             manifest["actors"].remove(actors.pop(tid))
             say("manifest: actor %s removed (TEST_GAME_LAMP off)" % tid)
+        # (v23) the flame size test row
+        wanted = set()
+        if TEST_FLAME_SCALES and lamp_pieces:
+            corners = [o.matrix_world @ Vector(c) for o in lamp_pieces for c in o.bound_box]
+            mid = Vector((sum(c.x for c in corners) / len(corners), sum(c.y for c in corners) / len(corners),
+                          sum(c.z for c in corners) / len(corners)))
+            for i, sc in enumerate(TEST_FLAME_SCALES):
+                fid = "dyer-test-flame-%03d" % round(sc * 100)
+                wanted.add(fid)
+                if fid not in actors:
+                    new = {"id": fid, "actor": "game:flame", "variant": "flame", "stage": "sea", "room": 11,
+                           "position": {}, "rotation": {"x": 0, "y": 0, "z": 0}}
+                    manifest["actors"].append(new)
+                    actors[fid] = new
+                x, y, z = game(mid + Vector((TEST_FLAME_SPACING * (i + 1), 0, 0)))
+                actors[fid]["position"] = {"x": x, "y": y, "z": z}
+                actors[fid]["scale"] = {"x": sc, "y": sc, "z": sc}
+                actors[fid].pop("when", None)
+                say("%s: the game's flame at scale %.2f, %.1f m beside your lamp -> game (%.1f, %.1f, %.1f) (a test: TEST_FLAME_SCALES)" % (
+                    fid, sc, TEST_FLAME_SPACING * (i + 1), x, y, z))
+        for fid in [k for k in actors if k.startswith("dyer-test-flame-") and k not in wanted]:
+            manifest["actors"].remove(actors.pop(fid))
+            say("manifest: actor %s removed (not in TEST_FLAME_SCALES)" % fid)
         if any(str(x.get("actor", "")).startswith("game:") for x in manifest["actors"]):
             req = manifest.setdefault("requires", {})
             if req.get("game_objects", 0) < 1:

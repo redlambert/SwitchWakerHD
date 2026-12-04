@@ -86,7 +86,7 @@ int main() {
         bad(R"("id": "rock")", R"("id": "Rock!")");
         bad(R"("params": "0x00000000")", R"("params": "0")");
         bad(R"("params": "0x00000000")", R"("params": "0x0000000G")");
-        bad(R"("scale": [0.5, 2])", R"("scale": [0.4, 2])");
+        bad(R"("scale": [0.5, 2])", R"("scale": [0.05, 2])");
         bad(R"("scale": [0.5, 2])", R"("scale": [1.2, 2])");
         bad(R"("rotation": "yaw")", R"("rotation": "any")");
         bad(R"("name": "Rock")", R"("name": "RockTooLong")");
