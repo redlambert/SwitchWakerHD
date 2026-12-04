@@ -8,6 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v16, Dec 3 2026 (night): props drawn only with Windfall's own materials that no group names (the Windfall wall
+# and grass liner bits that replaced Outset's rock) go in their own group "windfall" (Windfall's room), allowed into
+# Windfall's walls like the Outset pieces. Copies of Windfall's pieces left parented under its export count as props
+# when they are in the "Dye Stand" collection.
 # v15, Dec 3 2026 (evening): the lamp's flame is no longer the game's game:flame (far too big: the port takes it no
 # smaller than 0.5). It is a small flame of our own, made by this script at LampFlame1 (FLAME_GLOW_SIZE), drawn with
 # Windfall's own lit-window material (its "model3", lit as Windfall lights its windows at night) and there at night
@@ -100,6 +104,10 @@ ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't 
                            "flame": "the villager Kk1 under the stall, who isn't in the scene"}
 # groups there at night only
 NIGHT_ONLY = {"flame"}
+# (v16) pieces drawn only with Windfall's own materials and in no group above (Windfall wall and grass liner bits)
+# go in this group, drawn with Windfall's room; a piece a prefix put in another kit room's group moves here too
+WINDFALL_GROUP = "windfall"
+STAND_COLLECTION = "Dye Stand"
 
 
 def game(v):
@@ -125,8 +133,23 @@ def in_room(o):
 
 
 def candidates():
-    return [o for o in bpy.data.objects if o.type == "MESH" and not in_room(o)
-            and any(c.name in COLLECTIONS for c in o.users_collection)]
+    """the scene's props: meshes in COLLECTIONS outside Windfall's own export, and (v16) copies of Windfall's pieces
+    still parented under its export but put in the "Dye Stand" collection (when the export itself isn't in it)"""
+    root = next((o for o in bpy.data.objects if o.name.startswith(ROOM_ROOT) and o.parent is None), None)
+    root_in_stand = root is not None and any(c.name == STAND_COLLECTION for c in root.users_collection)
+    return [o for o in bpy.data.objects if o.type == "MESH"
+            and any(c.name in COLLECTIONS for c in o.users_collection)
+            and (not in_room(o) or (not root_in_stand and not o.name.startswith(ROOM_GROUND)
+                                    and any(c.name == STAND_COLLECTION for c in o.users_collection)))]
+
+
+def in_stand(o):
+    """(v16) a copy of Windfall's pieces put in the "Dye Stand" collection: a prop, not part of Windfall's export"""
+    return any(c.name == STAND_COLLECTION for c in o.users_collection)
+
+
+def material_names(o):
+    return {plain(s.material.name) for s in o.material_slots if s.material}
 
 
 def world_triangles(o, depsgraph):
@@ -184,7 +207,7 @@ def windfall_materials():
     """{Windfall model: {material: faces}} of the objects of Windfall's own export in the scene"""
     out = {}
     for o in bpy.data.objects:
-        if o.type != "MESH" or not in_room(o) or o.name.startswith(ROOM_GROUND):
+        if o.type != "MESH" or not in_room(o) or o.name.startswith(ROOM_GROUND) or in_stand(o):
             continue
         model = room_model_of(o) or "?"
         slots = [s.material for s in o.material_slots]
@@ -200,7 +223,7 @@ def uv_bounds(material):
     """(u min, v min, u max, v max) of the UVs Windfall's own pieces give that material, or None"""
     lo, hi = [1e9, 1e9], [-1e9, -1e9]
     for o in bpy.data.objects:
-        if o.type != "MESH" or not in_room(o) or not o.data.uv_layers:
+        if o.type != "MESH" or not in_room(o) or not o.data.uv_layers or in_stand(o):
             continue
         slots = [plain(s.material.name) if s.material else "" for s in o.material_slots]
         uv = (o.data.uv_layers.active or o.data.uv_layers[0]).data
@@ -312,6 +335,9 @@ def main():
         for m, d in sorted(wf.items())) if wf else "NOT FOUND"))
     glow = None
     GROUPS.pop("flame", None)
+    GROUPS.pop(WINDFALL_GROUP, None)
+    IGNORE_WALLS.discard(WINDFALL_GROUP)
+    windfall_names = {n for d in wf.values() for n in d}
     if FLAME_KIND == "glow":
         glows = wf.get(GLOW_MODEL, {})
         lamp = bpy.data.objects.get(FLAMES["dyer-lamp-flame-1"][0])
@@ -353,6 +379,32 @@ def main():
                     say("WARNING: %s matches both %s and %s; it goes in %s" % (o.name, taken[o.name], group, taken[o.name]))
                     continue
                 taken[o.name] = group
+    # (v16) Windfall-only pieces: in no group, or put by a prefix in a group drawn with another kit room
+    moved = []
+    for o in candidates():
+        if o.name in LEFT_OUT or o.name == FLAME_GLOW_OBJECT:
+            continue
+        mats = material_names(o)
+        if not mats or not mats <= windfall_names:
+            continue
+        g = taken.get(o.name)
+        if g is None:
+            taken[o.name] = WINDFALL_GROUP
+            moved.append(o.name)
+        elif "archive" not in GROUPS[g] and tuple(GROUPS[g].get("kit", ("sea", 11))) != ("sea", 11):
+            say("%s: drawn only with Windfall's materials (%s), so it moves from %s to %s" % (
+                o.name, ", ".join(sorted(mats)), g, WINDFALL_GROUP))
+            taken[o.name] = WINDFALL_GROUP
+            moved.append(o.name)
+    if moved:
+        GROUPS[WINDFALL_GROUP] = {"names": tuple(sorted(moved)), "kit": ("sea", 11)}
+        IGNORE_WALLS.add(WINDFALL_GROUP)
+        say("%s: %d piece(s) drawn with Windfall's own materials: %s" % (WINDFALL_GROUP, len(moved), ", ".join(sorted(moved))))
+    for g in [g for g in GROUPS if g not in (WINDFALL_GROUP, "flame") and not any(v == g for v in taken.values())]:
+        say("%s: no pieces left in the scene, so the group is left out" % g)
+        GROUPS.pop(g)
+    if len(GROUPS) > 8:
+        say("WARNING: %d groups, but a mod has at most 8 models" % len(GROUPS))
     unassigned = sorted(o.name for o in candidates() if o.name not in taken and o.name not in LEFT_OUT)
     say("Groups: %d of 8 models (%s)" % (len(GROUPS), ", ".join(GROUPS)))
     if unassigned:
