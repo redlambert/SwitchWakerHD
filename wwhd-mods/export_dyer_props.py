@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v22, Dec 4 2026: a test actor, the game's own Lamp (game:lamp) 0.8 m beside your lamp, to see its own small flame,
+# light and moth (TEST_GAME_LAMP = False takes it out again).
 # v21, Dec 4 2026: the lamp's moth (everything under the Empty l_ga) is exported with the lamp; the old skip by
 # the names Polygon0 / Polygon0.002 is gone.
 # v20, Dec 4 2026: Outset's water (SC_01_mizu... materials) within 5 m of the dyer is exported wherever it sits in
@@ -78,6 +80,10 @@ FLAME_SCALE_RANGE = (0.5, 1.0)   # what volcanic.recipe.json allows: the port re
 # (v15) the flame of our own: "glow" (a small flame drawn with Windfall's lit-window material, night only) or "game"
 # (the game's game:flame, as v14). Its width and height in metres (Blender units); its foot is at LampFlame1.
 FLAME_KIND = "glow"
+# (v22) a test, for one look: the game's own Lamp (game:lamp) placed this far beside your lamp (Blender x, y, z
+# metres), always there. It burns its own small flame and lights a point light; the game draws it at its own size
+TEST_GAME_LAMP = True
+TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
 GLOW_MODEL = "model3"                    # Windfall's model of window glows (kit_materials.py: model3, "window glows")
@@ -788,6 +794,29 @@ def main():
             say("%s: lamp size %.3f (%.3f, %.3f, %.3f) -> flame scale %.3f%s" % (
                 fid, size, sc.x, sc.y, sc.z, scale,
                 "" if abs(scale - size) < 0.0005 else "  (KEPT WITHIN %.2f to %.2f)" % FLAME_SCALE_RANGE))
+        # (v22) a test: the game's own Lamp (game:lamp, its own flame, light and moth, at the game's fixed size) beside yours
+        tid = "dyer-test-game-lamp"
+        if TEST_GAME_LAMP and lamp_pieces:
+            corners = [o.matrix_world @ Vector(c) for o in lamp_pieces for c in o.bound_box]
+            mid = Vector((sum(c.x for c in corners) / len(corners), sum(c.y for c in corners) / len(corners),
+                          sum(c.z for c in corners) / len(corners))) + Vector(TEST_GAME_LAMP_OFFSET)
+            if tid not in actors:
+                new = {"id": tid, "actor": "game:lamp", "variant": "lamp", "stage": "sea", "room": 11,
+                       "position": {}, "rotation": {"x": 0, "y": 0, "z": 0}}
+                manifest["actors"].append(new)
+                actors[tid] = new
+            x, y, z = game(mid)
+            actors[tid]["position"] = {"x": x, "y": y, "z": z}
+            say("%s: the game's own Lamp, %.2f m beside yours -> game (%.1f, %.1f, %.1f) (a test: TEST_GAME_LAMP)" % (
+                tid, Vector(TEST_GAME_LAMP_OFFSET).length, x, y, z))
+        elif tid in actors:
+            manifest["actors"].remove(actors.pop(tid))
+            say("manifest: actor %s removed (TEST_GAME_LAMP off)" % tid)
+        if any(str(x.get("actor", "")).startswith("game:") for x in manifest["actors"]):
+            req = manifest.setdefault("requires", {})
+            if req.get("game_objects", 0) < 1:
+                req["game_objects"] = 1
+                say("manifest: requires game_objects 1 (the catalogue version game:lamp and game:flame need)")
         for group in GROUPS:
             a = actors.get("dyer-shop-" + group)
             if not a:
