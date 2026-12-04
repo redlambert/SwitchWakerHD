@@ -8,6 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v19, Dec 4 2026: she faces the small cylinder in front of her (any other object named Cylinder...), never exported.
+# A mesh in no group that isn't Windfall-only (Outset's single prefab, whatever its name) goes in the outset group.
+# v18, Dec 3 2026 (late night): the blue water (SC_01_mizu) is back; the black band is Outset's shoreline shadow strip
+# (SC_01_mizu_v_x_2_, Txa_umi_kage_01), now the one left out. The folded clothes' texture is set to 60%.
 # v17, Dec 3 2026 (late): faces drawn with Outset's SC_01_mizu (an untextured surface the game colours black, under
 # its sea water) are left out of every group: they were the dark border around the water. The folded clothes
 # (vfuku) are lit as Windfall's ground is, not as an object (they glowed): "light" in the group's spec, written to
@@ -47,8 +51,9 @@ ROOM_GROUND = "sea_room11_col"   # Windfall's collision (the largest object whos
 GROUPS = {
     "pfigure0": {"prefixes": ("hude", "palette", "pentate", "bin", "toryou", "nuno1")},
     "obshop1": {"prefixes": ("rope1", "sentakumono", "buhin")},
-    # the folded clothes on the table; (v17) "light": 1, lit as Windfall's ground rather than as an object (they glowed)
-    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1},
+    # the folded clothes on the table; (v17) "light": 1, lit as Windfall's ground rather than as an object (they glowed);
+    # (v18) still glowing: their texture also at 60% ("brightness"), a set value since their pieces have no shading
+    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1, "brightness": 0.6},
     # (Dec 2 night layout) the house wood, rock and water cut from Outset's export (A_ materials): Outset's room.
     # ie.1597 lies 175 m away, outside Windfall's square (a stray piece): left out, it would take the group with it
     "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
@@ -74,6 +79,9 @@ FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
 GLOW_MODEL = "model3"                    # Windfall's model of window glows (kit_materials.py: model3, "window glows")
 DYER_STAND_IN = "Cylinder"
+# (v19) she faces the small cylinder in front of her: any other object whose name starts with "Cylinder" (the
+# smallest, if there are several). Never exported. Without it she faces the rug's front, as before
+FACE_TARGET_PREFIX = "Cylinder"
 # she faces the rug's front: the side of the rug opposite the one Blender's Front view looks at. Set on Dec 2 at
 # night from the game: with the rug at 103.8 degrees she faced 13.8 and was to turn a quarter to her right (a right
 # turn takes the game's angle down), so 283.8 (it was -90 before, from the screenshot with the rug at 41)
@@ -109,9 +117,10 @@ ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't 
                            "flame": "the villager Kk1 under the stall, who isn't in the scene"}
 # groups there at night only
 NIGHT_ONLY = {"flame"}
-# (v17) faces drawn with these materials are left out of every group: SC_01_mizu, Outset's black surface under its
-# sea water (no texture, vertex colour 0), showed as a dark border around the vat's water
-LEAVE_OUT_MATERIALS = {"SC_01_mizu"}
+# faces drawn with these materials are left out of every group. (v18) SC_01_mizu_v_x_2_: Outset's shoreline shadow
+# strip (texture Txa_umi_kage_01, "sea shadow"), the black band around the vat's water. (v17 left out SC_01_mizu
+# instead: that was the blue water itself, so it is back)
+LEAVE_OUT_MATERIALS = {"SC_01_mizu_v_x_2_"}
 # (v16) pieces drawn only with Windfall's own materials and in no group above (Windfall wall and grass liner bits)
 # go in this group, drawn with Windfall's room; a piece a prefix put in another kit room's group moves here too
 WINDFALL_GROUP = "windfall"
@@ -374,6 +383,11 @@ def main():
                                                                     bounds[0], bounds[2], bounds[1], bounds[3]))
     say("")
 
+    # (v19) every Cylinder stand-in (the dyer's spot and the one she faces) is never exported
+    for o in bpy.data.objects:
+        if o.name.startswith(FACE_TARGET_PREFIX):
+            LEFT_OUT.add(o.name)
+
     # ---- which mesh goes in which group
     taken = {}
     for o in candidates():
@@ -404,6 +418,13 @@ def main():
                 o.name, ", ".join(sorted(mats)), g, WINDFALL_GROUP))
             taken[o.name] = WINDFALL_GROUP
             moved.append(o.name)
+    # (v19) a mesh in no group and not drawn only with Windfall's materials (Outset's single prefab, whatever its
+    # name) goes in the outset group, drawn with Outset's room
+    for o in candidates():
+        if o.name in taken or o.name in LEFT_OUT or o.name == FLAME_GLOW_OBJECT or "outset" not in GROUPS:
+            continue
+        taken[o.name] = "outset"
+        say("%s: in no group by name, so it goes in outset (materials %s)" % (o.name, ", ".join(sorted(material_names(o))) or "none"))
     if moved:
         GROUPS[WINDFALL_GROUP] = {"names": tuple(sorted(moved)), "kit": ("sea", 11)}
         IGNORE_WALLS.add(WINDFALL_GROUP)
@@ -673,7 +694,23 @@ def main():
             x, y, z = game(feet)
             actors["dyer"]["position"] = {"x": x, "y": y, "z": z}
             rug = bpy.data.objects.get(RUG)
-            if rug:
+            targets = [o for o in bpy.data.objects if o.name.startswith(FACE_TARGET_PREFIX) and o.name != DYER_STAND_IN]
+            if targets:
+                def size(o):
+                    d = o.dimensions
+                    return d.x * d.y * d.z
+                t = min(targets, key=size)
+                tc = [t.matrix_world @ Vector(c) for c in t.bound_box]
+                spot = Vector((sum(c.x for c in tc) / 8, sum(c.y for c in tc) / 8, 0))
+                # game x = Blender x, game z = -Blender y (game()); the game's angle 0 looks along +z
+                yaw = round(math.degrees(math.atan2(spot.x - feet.x, -(spot.y - feet.y))) % 360, 1)
+                actors["dyer"].setdefault("rotation", {"x": 0, "y": 0, "z": 0})["y"] = yaw
+                say("dyer: faces %s at (%.4f, %.4f), %.2f m from her feet: game rotation %.1f" % (
+                    t.name, spot.x, spot.y, math.hypot(spot.x - feet.x, spot.y - feet.y), yaw))
+                if len(targets) > 1:
+                    say("dyer: (several Cylinder objects besides %s: %s; the smallest, %s, is the one she faces)" % (
+                        DYER_STAND_IN, ", ".join(sorted(o.name for o in targets)), t.name))
+            elif rug:
                 a, b = rug.matrix_world @ Vector((0, 0, 0)), rug.matrix_world @ Vector((0, -1, 0))
                 yaw = round((math.degrees(math.atan2(b.x - a.x, -(b.y - a.y))) + RUG_FRONT_OFFSET) % 360, 1)
                 actors["dyer"].setdefault("rotation", {"x": 0, "y": 0, "z": 0})["y"] = yaw
