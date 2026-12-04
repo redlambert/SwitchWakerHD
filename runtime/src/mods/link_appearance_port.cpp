@@ -309,6 +309,15 @@ float measure(const std::string& text, float size) { return g_look.measure(text,
 page::Page g_page;
 std::atomic<int> g_want{0};          // frames left to open the asked-for page (0: none)
 std::atomic<bool> g_has_pad{false};  // the page has the controller
+// (Dec 4 2026) buttons held when the page closes reach the game only after their release, as with the settings page:
+// the A that pressed "Done" no longer also talks to the dyer, the B that cancelled no longer draws the sword
+std::atomic<uint32_t> g_swallow{0};
+void swallow(input::PadState& p) {
+    const uint32_t s = g_swallow.load(std::memory_order_relaxed);
+    if (!s) return;
+    g_swallow.store(s & p.buttons, std::memory_order_relaxed);  // a released button is the game's again
+    p.buttons &= ~s;
+}
 std::atomic<int> g_close{0};         // the page closed at a controller read: 1 put back, 2 kept (the logic pass ends it)
 std::atomic<uint32_t> g_reads_without_pad{0};
 struct Stage {
@@ -710,7 +719,7 @@ void logic_service(Cpu* c, bool logic_pass) {
 }
 
 void pad(input::PadState& p, Cpu* c) {
-    if (!g_has_pad.load(std::memory_order_relaxed)) return;
+    if (!g_has_pad.load(std::memory_order_relaxed)) return swallow(p);
     g_reads_without_pad = 0;
     g_test_reads++;
     test_shot();
@@ -739,13 +748,16 @@ void pad(input::PadState& p, Cpu* c) {
             act.closed ? (act.keep ? " (closed: kept)" : " (closed: put back)") : "");
     if (act.changed) store::preview(true, look);
     if (act.sound != Sound::None) sound(c, act.sound);
-    if (act.closed) g_close = act.keep ? 2 : 1, publish(c, {});
+    if (act.closed) {
+        g_swallow.store(p.buttons, std::memory_order_relaxed);  // the press that closed it stays ours until released
+        g_close = act.keep ? 2 : 1, publish(c, {});
+    }
     else publish(c, std::move(cmds));
     p = input::PadState{};  // the game gets an idle controller while the page is open
 }
 
 void mute(input::PadState& p) {
-    if (!g_has_pad.load(std::memory_order_relaxed)) return;
+    if (!g_has_pad.load(std::memory_order_relaxed)) return swallow(p);
     if (g_reads_without_pad.fetch_add(1, std::memory_order_relaxed) < 90) p = input::PadState{};
 }
 
