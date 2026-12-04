@@ -140,14 +140,36 @@ class Names:
 
 # ---- writing a model's triangles in a kit material's vertex layout ----------------------------------------------
 
-def mesh_shape(src, template, prim):
+def mesh_shape(src, template, prim, animated=False):
     """a Shape (game_piece_model) with the template shape's vertex layout and the primitive's geometry: each
-    record starts as the template's first record, then position, normal, texture coordinate and colour"""
+    record starts as the template's first record, then position, normal, texture coordinates and colour.
+
+    The second texture coordinates (_u1) come from the model's own TEXCOORD_1 (the game's, when the pieces were cut
+    from an export_glb room and Blender kept the second UV map). Without one, a material the room animates (water,
+    foam: `animated`) gets the first coordinates there; any other keeps the template's one value, as before (Dec 3
+    2026: until then _u1 always kept one value for every vertex, so a texture drawn through it showed one flat
+    colour). s.filled says where each attribute of the layout came from (kit_models.py prints it)."""
     s = gp.Shape()
     s.at, s.name, s.node, s.material = template.at, 'mesh', 'mesh', template.material
     s.vertex, s.nattr, s.stride, s.at_p = template.vertex, template.nattr, template.stride, template.at_p
     attrs = src.rel(s.vertex + 0x10)
     layout = {src.cstr(src.rel(attrs + i * 12)): (src.u16(attrs + i * 12 + 6), src.u32(attrs + i * 12 + 8)) for i in range(s.nattr)}
+    uv1 = prim.get('uvs1')
+    second = None
+    if '_u1' in layout and layout['_u1'][1] in (0x80D, 0x808):
+        second = uv1 if uv1 else (prim['uvs'] if animated else None)
+    s.filled = {}
+    for name in sorted(layout):
+        if name == '_p0':
+            s.filled[name] = 'model'
+        elif name == '_n0' or name == '_u0':
+            s.filled[name] = 'model'
+        elif name == '_c0':
+            s.filled[name] = prim.get('colour_source') or ('model (COLOR_0)' if prim['colors'] else 'white (the model has no COLOR_0)')
+        elif name == '_u1' and second is not None:
+            s.filled[name] = 'model (TEXCOORD_1)' if uv1 else 'the first coordinates (no TEXCOORD_1; animated material)'
+        else:
+            s.filled[name] = "one value for every vertex (the game's first vertex)"
     first = template.records[0]
     s.records, s.pos = [], []
     for k, p in enumerate(prim['positions']):
@@ -157,6 +179,8 @@ def mesh_shape(src, template, prim):
             put_normal(r, layout['_n0'], prim['normals'][k])
         if '_u0' in layout:
             put_uv(r, layout['_u0'], prim['uvs'][k])
+        if second is not None:
+            put_uv(r, layout['_u1'], second[k])
         if '_c0' in layout:
             put_color(r, layout['_c0'], prim['colors'][k] if prim['colors'] else (1.0, 1.0, 1.0, 1.0))
         s.records.append(bytes(r))
@@ -188,6 +212,30 @@ def put_uv(r, spec, uv):
         raise BuildError('the kit material\'s texture coordinate format is not supported (0x%X)' % fmt)
 
 
+def get_color(r, spec):
+    """a vertex colour of a record as four floats, or None for a format this tool does not read"""
+    at, fmt = spec
+    if fmt == 0x813:
+        return struct.unpack_from('>4f', r, at)
+    if fmt == 0x00A:
+        return tuple(v / 255.0 for v in struct.unpack_from('>4B', r, at))
+    if fmt == 0x80F:
+        return struct.unpack_from('>4e', r, at)
+    return None
+
+
+def game_colour(src, template):
+    """the average vertex colour the game gives a kit material (over the first shape drawn with it), or None"""
+    attrs = src.rel(template.vertex + 0x10)
+    layout = {src.cstr(src.rel(attrs + i * 12)): (src.u16(attrs + i * 12 + 6), src.u32(attrs + i * 12 + 8)) for i in range(template.nattr)}
+    if '_c0' not in layout:
+        return None
+    got = [c for c in (get_color(r, layout['_c0']) for r in template.records) if c is not None]
+    if not got:
+        return None
+    return tuple(sum(c[i] for c in got) / len(got) for i in range(4))
+
+
 def put_color(r, spec, c):
     at, fmt = spec
     if fmt == 0x813:
@@ -201,26 +249,46 @@ def put_color(r, spec, c):
 def kit_shapes(src, mats, prims, choose):
     """the visible primitives (stage_builder.read_glb's form) grouped by the kit model their material comes from:
     ({kit model: [Shape, one per kit material]}, triangles). The parts drawn with one kit material become one shape
-    (a model of a hundred parts draws as a few). `choose(prim)` is the primitive's kit material."""
+    (a model of a hundred parts draws as a few). `choose(prim)` is the primitive's kit material. A primitive without
+    second texture coordinates, merged with ones that have them, takes its first ones there. A primitive without
+    vertex colours (COLOR_0: the game's shading) takes the average colour the game gives that material (Dec 3 2026:
+    it was white, so such pieces drew brighter than the island around them)."""
     merged = {}
     tris = 0
+    fallback = {}
     for p in prims:
         kit_name = choose(p)
-        m = merged.setdefault(kit_name, {'positions': [], 'normals': [], 'uvs': [], 'colors': [], 'triangles': [], 'has_colors': False})
+        if not p['colors'] and kit_name not in fallback:
+            fallback[kit_name] = game_colour(src, mats[kit_name][1])
+        m = merged.setdefault(kit_name, {'positions': [], 'normals': [], 'uvs': [], 'uvs1': [], 'colors': [], 'triangles': [],
+                                         'has_colors': False, 'has_uvs1': False})
         base_index = len(m['positions'])
         m['positions'] += p['positions']
         m['normals'] += p['normals']
         m['uvs'] += p['uvs']
-        m['colors'] += p['colors'] if p['colors'] else [(1.0, 1.0, 1.0, 1.0)] * len(p['positions'])
-        m['has_colors'] |= bool(p['colors'])
+        m['uvs1'] += p.get('uvs1') or p['uvs']
+        m['has_uvs1'] |= bool(p.get('uvs1'))
+        if p['colors']:
+            m['colors'] += p['colors']
+            m.setdefault('sources', set()).add('model')
+        else:
+            m['colors'] += [fallback[kit_name] or (1.0, 1.0, 1.0, 1.0)] * len(p['positions'])
+            m.setdefault('sources', set()).add('game' if fallback[kit_name] else 'white')
+        m['has_colors'] |= bool(p['colors']) or bool(fallback[kit_name])
         m['triangles'] += [(a + base_index, b + base_index, c + base_index) for a, b, c in p['triangles']]
         tris += len(p['triangles'])
     by_model = {}
     for kit_name, m in sorted(merged.items()):
         if not m['has_colors']:
             m['colors'] = None
+        src_names = {'model': 'model (COLOR_0)', 'game': "the game's average for the material", 'white': 'white (no COLOR_0)'}
+        m['colour_source'] = ' + '.join(src_names[k] for k in sorted(m.get('sources', ())))
+        if fallback.get(kit_name):
+            m['colour_source'] += ' (game average %.2f %.2f %.2f)' % fallback[kit_name][:3]
+        if not m['has_uvs1']:
+            m['uvs1'] = None
         kit_model, template = mats[kit_name]
-        by_model.setdefault(kit_model, []).append(mesh_shape(src, template, m))
+        by_model.setdefault(kit_model, []).append(mesh_shape(src, template, m, animated(src, kit_model, [kit_name])))
     return by_model, tris
 
 

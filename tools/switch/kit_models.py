@@ -162,10 +162,73 @@ def own_name(name):
     return "own_" + re.sub(r"[^A-Za-z0-9_]", "_", plain(name))[:56]
 
 
-def embed_object_textures(doc, binary, textures):
-    """the materials named after an object material get its texture as their own; returns how many"""
+def accessor_values(doc, binary, index):
+    """a GLB accessor's values as tuples of floats (normalized integers as 0..1); None when unreadable"""
+    try:
+        a = doc["accessors"][index]
+        if "bufferView" not in a or "sparse" in a:
+            return None
+        v = doc["bufferViews"][a["bufferView"]]
+        n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        fmt = {5126: "f", 5125: "I", 5123: "H", 5121: "B"}[a["componentType"]]
+        size = struct.calcsize("<" + fmt)
+        stride = v.get("byteStride", n * size)
+        at = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        scale = {"f": 1.0, "I": 1.0, "H": 65535.0, "B": 255.0}[fmt] if a.get("normalized") or fmt == "f" else 1.0
+        return [tuple(x / scale for x in struct.unpack_from("<%d%s" % (n, fmt), binary, at + k * stride))
+                for k in range(a["count"])]
+    except (KeyError, IndexError, struct.error, TypeError):
+        return None
+
+
+def material_shading(doc, binary):
+    """{material index: (average COLOR_0 red, green, blue, vertices)} of the materials whose primitives all have
+    COLOR_0 (the game's own vertex-colour shading, when the pieces came from an export_glb with it)"""
+    sums, missing = {}, set()
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            mi = prim.get("material")
+            if mi is None:
+                continue
+            index = prim.get("attributes", {}).get("COLOR_0")
+            values = accessor_values(doc, binary, index) if index is not None else None
+            if not values:
+                missing.add(mi)
+                continue
+            s = sums.setdefault(mi, [0.0, 0.0, 0.0, 0])
+            for c in values:
+                s[0] += c[0]
+                s[1] += c[1]
+                s[2] += c[2]
+                s[3] += 1
+    return {mi: (s[0] / s[3], s[1] / s[3], s[2] / s[3], s[3]) for mi, s in sums.items() if s[3] and mi not in missing}
+
+
+SHADING_FLOOR = 0.5   # the darkest an object texture is made by its pieces' shading (a guess, Dec 3 2026)
+
+
+def shaded_png(png, factor):
+    """the PNG with its red, green and blue multiplied by factor (r, g, b); its alpha kept"""
+    import notebook_model
+    import export_glb as eg
+    w, h, rgba = notebook_model.decode_png(png)
+    px = bytearray(rgba)
+    for i in range(0, len(px), 4):
+        for c in range(3):
+            px[i + c] = max(0, min(255, int(round(px[i + c] * factor[c]))))
+    return eg.png(w, h, bytes(px))
+
+
+def embed_object_textures(doc, binary, textures, brightness=None, log=None):
+    """the materials named after an object material get its texture as their own; returns how many.
+
+    An object's own textures are drawn as an object's (light 0, no vertex colours), so the game's vertex-colour
+    shading of the pieces is lost and they draw brighter than the game draws them (Dec 3 2026). Each texture is
+    therefore multiplied by its pieces' average COLOR_0 (no darker than SHADING_FLOOR), or by `brightness` (the
+    sidecar's "brightness": a number, the same for every texture; "off": unchanged)."""
     done = 0
     first, remap = {}, {}
+    shading = material_shading(doc, binary)
     for i, m in enumerate(doc.get("materials", [])):
         source = textures.get(plain(m.get("name")))
         if source is None:
@@ -178,6 +241,30 @@ def embed_object_textures(doc, binary, textures):
             continue
         first[name] = i
         png, mode, double = source
+        factor, why = None, ""
+        if isinstance(brightness, (int, float)) and not isinstance(brightness, bool):
+            b = max(0.2, min(1.5, float(brightness)))
+            factor, why = (b, b, b), "the sidecar's brightness %.2f" % b
+        elif brightness != "off" and i in shading:
+            r, g, b, n = shading[i]
+            if min(r, g, b) < 0.97:
+                factor = tuple(max(SHADING_FLOOR, min(1.0, x)) for x in (r, g, b))
+                why = "its pieces' average shading %.2f %.2f %.2f over %d vertices" % (r, g, b, n)
+        if factor is not None:
+            try:
+                png = shaded_png(png, factor)
+            except Exception as exc:  # noqa: BLE001 (the texture stays as the game has it)
+                why += " (NOT applied: %s)" % exc
+                factor = None
+        if log:
+            if factor is not None:
+                log("      %s: texture x %.2f %.2f %.2f (%s)" % (plain(m["name"]), factor[0], factor[1], factor[2], why))
+            elif brightness == "off":
+                log("      %s: texture as the game has it (brightness off)" % plain(m["name"]))
+            elif i in shading:
+                log("      %s: texture as the game has it (%s)" % (plain(m["name"]), why or "its pieces' shading is about white"))
+            else:
+                log("      %s: texture as the game has it (its pieces have no COLOR_0: no game shading to go by)" % plain(m["name"]))
         binary.extend(b"\0" * (-len(binary) % 4))
         view = len(doc.setdefault("bufferViews", []))
         doc["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(png)})
@@ -287,9 +374,10 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
     sidecar = source + SIDECAR
     if os.path.isfile(sidecar):
         with open(sidecar, encoding="utf-8") as f:
-            archive = json.load(f).get("archive", "")
+            side = json.load(f)
+        archive = side.get("archive", "")
         doc, binary = read_glb(source)
-        n = embed_object_textures(doc, binary, archive_textures(game, archive))
+        n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log)
         if not n:
             raise Fail("model %s: none of its materials is a material of %s" % (model["id"], archive))
         glb = os.path.join(work, model["id"] + ".glb")
@@ -306,7 +394,94 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
         error.parts = str(exc).startswith("the model is drawn in")
         raise error
     log("    %s: %d triangles, %d part(s) -> %s" % (model["id"], meta.get("triangles", 0), len(meta.get("models", [])), ident))
+    try:
+        describe(game, model, glb, meta, log)
+    except Exception as exc:  # noqa: BLE001 (the report never stops a build)
+        log("      (no details: %s: %s)" % (type(exc).__name__, exc))
     return ident
+
+
+# ---- what each kit model is made of, for the build log (Dec 3 2026) ---------------------------------------------
+
+RENDER_MODES = {0: "custom", 1: "opaque", 2: "alpha mask", 3: "translucent"}
+
+
+def material_details(src, material):
+    """a kit material's textures, samplers, render state and shader assignments, as text"""
+    import export_glb as eg
+    out = []
+    samplers, info = eg.material_info(src, material)
+    out.append("samplers " + ", ".join("%s=%s" % (n, t) for n, t in samplers))
+    rs = src.rel(material + 0x20)
+    if rs:
+        flags = src.u32(rs)
+        out.append("render state %s (flags %08X, polygon %08X, depth %08X, alpha %08X ref %.2f, blend %08X)" % (
+            RENDER_MODES.get(flags & 3, "?"), flags, src.u32(rs + 4), src.u32(rs + 8), src.u32(rs + 12),
+            struct.unpack_from(">f", src.b, rs + 16)[0], src.u32(rs + 20)))
+    keep = {k: v for k, v in info.items() if any(w in k.lower() for w in ("render_state", "blend", "alpha", "cull", "display", "depth"))}
+    if keep:
+        out.append("render info " + ", ".join("%s=%s" % (k, "/".join(str(x) for x in v)) for k, v in sorted(keep.items())))
+    sa = src.rel(material + 0x24)
+    if sa:
+        out.append("shader %s/%s" % (src.cstr(src.rel(sa)), src.cstr(src.rel(sa + 4))))
+        for label, off in (("attributes", 0x10), ("samplers", 0x14), ("options", 0x18)):
+            d = src.rel(sa + off)
+            if not d:
+                continue
+            pairs = []
+            for name, value in src.dict(d):
+                try:
+                    pairs.append("%s=%s" % (name, src.cstr(value)))
+                except Exception:  # noqa: BLE001
+                    pairs.append(name)
+            if label == "options":
+                pairs = [x for x in pairs if not x.endswith("=0") and not x.endswith("=")] + \
+                    ["(%d set to 0)" % sum(1 for x in pairs if x.endswith("=0"))]
+            out.append("%s: %s" % (label, ", ".join(pairs)))
+    return out
+
+
+def describe(game, model, glb, meta, log):
+    """the build log's account of one kit model: per part its light set and texture animation; per game material
+    where each vertex attribute came from, the pieces' average shading (COLOR_0) and the material's render state"""
+    import kit_materials as kmat
+    import kit_model
+    import stage_builder as sb
+    prims = sb.read_glb(glb)
+    visible = [p for p in prims if not p["collision"]]
+    sets = sorted({"TEXCOORD_1" if p.get("uvs1") else "no TEXCOORD_1" for p in visible} |
+                  {"COLOR_0" if p["colors"] else "no COLOR_0" for p in visible})
+    log("      the GLB's pieces: %d primitive(s), %s" % (len(visible), ", ".join(sets)))
+    for part in meta.get("pieces", [{}])[0].get("parts", []):
+        log("      part %s: %s, light set %s%s, materials %s" % (
+            part.get("model"), "your own textures (lit as an object)" if part.get("kind") == "own" else "the kit room's " + str(part.get("kit_model")),
+            part.get("light"), ", plays the room's texture animation" if part.get("animation") else "", ", ".join(part.get("materials", []))))
+    kit = model["kit"]
+    files, src = kmat.room_model(game, kit["stage"], int(kit["room"]))
+    names = kmat.Names(src, kit["stage"], int(kit["room"]), model.get("materials", {}), model.get("material"))
+    if names.default is None:
+        names.default = kmat.main_material(src)
+    all_textures = dict(src.dict(src.rel(0x24)))
+    recipe = {"material": model.get("material")}
+    kinds = kit_model.classify(prims, kit_model.glb_materials(glb), names, recipe, all_textures)
+    kit_prims = [p for p in visible if kinds[p["material"]][0] == "kit"]
+    if not kit_prims:
+        return
+    by_model, _ = kmat.kit_shapes(src, names.materials, kit_prims, lambda p: kinds[p["material"]][1])
+    import game_piece_model as gp
+    for kit_name_model, shapes in by_model.items():
+        materials = dict(gp.read_model(src, kit_name_model)[2])
+        for sh in shapes:
+            mine = [p for p in kit_prims if kinds[p["material"]][1] == sh.material]
+            cols = [c for p in mine if p["colors"] for c in p["colors"]]
+            shade = ("average COLOR_0 %.2f %.2f %.2f" % tuple(sum(c[i] for c in cols) / len(cols) for i in range(3))) if cols else "no COLOR_0"
+            log("      %s (%s, %s%s): %d triangles, %s" % (
+                sh.material, kit_name_model, "animated" if kmat.animated(src, kit_name_model, [sh.material]) else "still",
+                "", len(sh.tris), shade))
+            log("        vertex data: " + ", ".join("%s %s" % (k, v) for k, v in sorted(getattr(sh, "filled", {}).items())))
+            if sh.material in materials:
+                for line in material_details(src, materials[sh.material]):
+                    log("        " + line)
 
 
 def split_model(pkg, manifest, model, game, log):

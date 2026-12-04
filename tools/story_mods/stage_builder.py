@@ -482,7 +482,8 @@ def _mul(a, b):
 
 def read_glb(path):
     """the GLB's triangle primitives in game units (GLB metres x 100, node transforms applied):
-    [{'collision': bool, 'material': name, 'positions', 'normals', 'uvs', 'colors', 'triangles'}]. A mesh or
+    [{'collision': bool, 'material': name, 'positions', 'normals', 'uvs', 'uvs1', 'colors', 'triangles'}] ('uvs1': the
+    second texture coordinates, TEXCOORD_1, or None). A mesh or
     node whose name ends in _col is collision only; the others are drawn (and are the collision when the
     file has no _col mesh)."""
     require(os.path.getsize(path) <= MAX_GLB, 'the ground model is larger than 16 MiB')
@@ -538,6 +539,7 @@ def read_glb(path):
                 pos = acc(at['POSITION'], ('VEC3',))
                 nrm = acc(at['NORMAL'], ('VEC3',)) if 'NORMAL' in at else None
                 uv = acc(at['TEXCOORD_0'], ('VEC2',)) if 'TEXCOORD_0' in at else [(0.0, 0.0)] * len(pos)
+                uv1 = acc(at['TEXCOORD_1'], ('VEC2',)) if 'TEXCOORD_1' in at else None
                 col0 = acc(at['COLOR_0'], ('VEC3', 'VEC4')) if 'COLOR_0' in at else None
                 idx = acc(p['indices'], ('SCALAR',)) if 'indices' in p else list(range(len(pos)))
                 require(len(idx) % 3 == 0 and all(i < len(pos) for i in idx), 'invalid GLB triangle indices')
@@ -561,6 +563,7 @@ def read_glb(path):
                 mi = p.get('material')
                 out.append({'collision': col, 'material': materials[mi] if mi is not None and mi < len(materials) else '',
                             'positions': placed, 'normals': nn, 'uvs': [tuple(u) for u in uv],
+                            'uvs1': [tuple(u) for u in uv1] if uv1 and len(uv1) == len(pos) else None,
                             'colors': [tuple(c) + (1.0,) * (4 - len(c)) for c in col0] if col0 else None, 'triangles': tris})
         for child in node.get('children', []):
             visit(child, m, depth + 1)

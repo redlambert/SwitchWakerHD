@@ -368,5 +368,67 @@ class KitModelTest(unittest.TestCase):
             km.build(game, rp, 'gk' + '1' * 29, out + '2')
 
 
+
+class SecondTextureCoordinates(unittest.TestCase):
+    """(Dec 3 2026) _u1 of a kit material: the model's TEXCOORD_1; without one, an animated material (water) takes the
+    first coordinates and any other keeps the template's one value"""
+
+    class Src:
+        ATTRS = [('_p0', 0, 0x811), ('_n0', 12, 0x811), ('_u0', 24, 0x80D), ('_u1', 32, 0x80D), ('_c0', 40, 0x813)]
+
+        def rel(self, o):
+            return 100 if o == 0x10 else 500 + (o - 100) // 12 if 100 <= o < 200 else 0
+
+        def cstr(self, o):
+            return self.ATTRS[o - 500][0]
+
+        def u16(self, o):
+            return self.ATTRS[(o - 106) // 12][1]
+
+        def u32(self, o):
+            return self.ATTRS[(o - 108) // 12][2]
+
+    def shape(self, uvs1, animated):
+        import kit_materials as kmat
+        t = gp.Shape()
+        t.at, t.material, t.vertex, t.nattr, t.stride, t.at_p = 0, 'Water', 0, 5, 56, 0
+        first = bytearray(56)
+        struct.pack_into('>2f', first, 32, 0.25, 0.75)
+        t.records = [bytes(first)]
+        prim = {'positions': [(0, 0, 0), (1, 0, 0), (0, 1, 0)], 'normals': [(0, 1, 0)] * 3, 'uvs': [(0, 0), (1, 0), (0, 1)],
+                'uvs1': uvs1, 'colors': None, 'triangles': [(0, 1, 2)]}
+        s = kmat.mesh_shape(self.Src(), t, prim, animated)
+        return [struct.unpack_from('>2f', r, 32) for r in s.records], s.filled
+
+    def test_from_texcoord_1(self):
+        got, filled = self.shape([(5, 5), (6, 5), (5, 6)], False)
+        self.assertEqual(got, [(5, 5), (6, 5), (5, 6)])
+        self.assertEqual(filled['_u1'], 'model (TEXCOORD_1)')
+
+    def test_animated_without_texcoord_1(self):
+        self.assertEqual(self.shape(None, True)[0], [(0, 0), (1, 0), (0, 1)])
+
+    def test_still_without_texcoord_1(self):
+        self.assertEqual(self.shape(None, False)[0], [(0.25, 0.75)] * 3)
+
+    def test_no_colours_take_the_games_average(self):
+        """a piece without COLOR_0 takes the game's average colour for its material, not white"""
+        import kit_materials as kmat
+        t = gp.Shape()
+        t.at, t.material, t.vertex, t.nattr, t.stride, t.at_p = 0, 'Wood', 0, 5, 56, 0
+        records = []
+        for grey in (0.4, 0.6):
+            r = bytearray(56)
+            struct.pack_into('>4f', r, 40, grey, grey, grey, 1.0)
+            records.append(bytes(r))
+        t.records = records
+        prim = {'positions': [(0, 0, 0), (1, 0, 0), (0, 1, 0)], 'normals': [(0, 1, 0)] * 3, 'uvs': [(0, 0)] * 3,
+                'uvs1': None, 'colors': None, 'triangles': [(0, 1, 2)]}
+        by_model, _ = kmat.kit_shapes(self.Src(), {'Wood': ('model', t)}, [prim], lambda p: 'Wood')
+        sh = by_model['model'][0]
+        self.assertEqual([round(x, 3) for x in struct.unpack_from('>4f', sh.records[0], 40)], [0.5, 0.5, 0.5, 1.0])
+        self.assertIn("game's average", sh.filled['_c0'])
+
+
 if __name__ == '__main__':
     unittest.main()

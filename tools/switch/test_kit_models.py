@@ -45,6 +45,33 @@ class ObjectTextures(unittest.TestCase):
         self.assertEqual([m["primitives"][0]["material"] for m in doc["meshes"]], [0, 1, 0])
         self.assertEqual(len(doc["images"]), 1)
 
+    def _shaded(self, brightness):
+        import struct
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "story_mods"))
+        import export_glb
+        import notebook_model
+        colours = bytearray(b"".join(struct.pack("<4H", 32768, 39321, 45875, 65535) for _ in range(3)))
+        doc = {"accessors": [{"bufferView": 0, "componentType": 5123, "normalized": True, "type": "VEC4", "count": 3}],
+               "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": len(colours)}],
+               "meshes": [{"primitives": [{"attributes": {"COLOR_0": 0}, "material": 0}]}],
+               "materials": [{"name": "lambert2_v"}]}
+        png = export_glb.png(64, 8, bytes([200, 100, 50, 255]) * (64 * 8))
+        lines = []
+        kit_models.embed_object_textures(doc, colours, {"lambert2_v": (png, "OPAQUE", False)}, brightness, lines.append)
+        view = doc["bufferViews"][doc["images"][0]["bufferView"]]
+        _, _, rgba = notebook_model.decode_png(bytes(colours[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]))
+        return tuple(rgba[:4]), lines
+
+    def test_object_texture_takes_its_pieces_shading(self):
+        """(Dec 3 2026) an object texture is multiplied by its pieces' average COLOR_0, its alpha kept"""
+        texel, lines = self._shaded(None)
+        self.assertEqual(texel, (100, 60, 35, 255))
+        self.assertIn("0.50 0.60 0.70", lines[0])
+
+    def test_object_texture_brightness_from_the_sidecar(self):
+        self.assertEqual(self._shaded(0.8)[0], (160, 80, 40, 255))
+        self.assertEqual(self._shaded("off")[0], (200, 100, 50, 255))
+
 
 if __name__ == "__main__":
     unittest.main()

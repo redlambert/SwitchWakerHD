@@ -1,11 +1,18 @@
+import bmesh
 import bpy
 import json
 import math
 import os
+import re
 import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v15, Dec 3 2026 (evening): the lamp's flame is no longer the game's game:flame (far too big: the port takes it no
+# smaller than 0.5). It is a small flame of our own, made by this script at LampFlame1 (FLAME_GLOW_SIZE), drawn with
+# Windfall's own lit-window material (its "model3", lit as Windfall lights its windows at night) and there at night
+# only. If the scene has no Windfall window glow, the game:flame stays as before. The report also lists Windfall's
+# models and their materials, and each group's GLB data (second UV map, vertex colours).
 # v14, Dec 3 2026: fixes v12/v13 stopping at the start (a count named "under" hid the function under()); flames
 # no smaller than 0.5, the smallest the port accepts (0.25 made the game drop game:flame altogether).
 # v13: the mod files now live in the repository folder (SwitchWakerHD\wwhd-mods).
@@ -51,6 +58,12 @@ LEFT_OUT = {"Polygon0", "Polygon0.002", "Cylinder", "ie.1597"}
 # (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
 FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
 FLAME_SCALE_RANGE = (0.5, 1.0)   # what volcanic.recipe.json allows: the port refuses a recipe below 0.5 (story_game_objects_catalogue.h)
+# (v15) the flame of our own: "glow" (a small flame drawn with Windfall's lit-window material, night only) or "game"
+# (the game's game:flame, as v14). Its width and height in metres (Blender units); its foot is at LampFlame1.
+FLAME_KIND = "glow"
+FLAME_GLOW_SIZE = (0.04, 0.10)
+FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
+GLOW_MODEL = "model3"                    # Windfall's model of window glows (kit_materials.py: model3, "window glows")
 DYER_STAND_IN = "Cylinder"
 # she faces the rug's front: the side of the rug opposite the one Blender's Front view looks at. Set on Dec 2 at
 # night from the game: with the rug at 103.8 degrees she faced 13.8 and was to turn a quarter to her right (a right
@@ -83,7 +96,10 @@ KEEP_CLEAR = {
 FLUSH = 0.30   # ground at most 30 units above the island's ground counts as flush
 # groups that always get ignore_villagers: the lamps hang 3.2 m over the villager Kk1, who stands in one of the
 # island's story layers and so isn't in the scene (Dec 2 log: "a villager of the island ... ACT5:Kk1:1")
-ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't in the scene"}
+ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't in the scene",
+                           "flame": "the villager Kk1 under the stall, who isn't in the scene"}
+# groups there at night only
+NIGHT_ONLY = {"flame"}
 
 
 def game(v):
@@ -132,9 +148,12 @@ def glb_counts(path):
     verts = tris = prims = 0
     doubled = set()
     materials = j.get("materials", [])
+    attributes = {}
     for mesh in j.get("meshes", []):
         for p in mesh["primitives"]:
             prims += 1
+            for a in p["attributes"]:
+                attributes[a] = attributes.get(a, 0) + 1
             n = j["accessors"][p["attributes"]["POSITION"]]["count"]
             t = j["accessors"][p["indices"]]["count"] // 3 if "indices" in p else n // 3
             two = "material" in p and materials[p["material"]].get("doubleSided", False)
@@ -142,7 +161,108 @@ def glb_counts(path):
                 doubled.add(materials[p["material"]].get("name", "?"))
             verts += n * (2 if two else 1)
             tris += t * (2 if two else 1)
+    glb_counts.attributes = attributes
     return verts, tris, sorted(doubled), prims
+
+
+def plain(name):
+    """a name without Blender's copy suffix (.001)"""
+    return re.sub(r"\.\d{3}$", "", name or "")
+
+
+def room_model_of(o):
+    """the model node of Windfall's export an object hangs under ("model", "model1", "model3" ...), or None"""
+    last, p = None, o.parent
+    while p:
+        if p.name.startswith(ROOM_ROOT):
+            return plain(last.name) if last else None
+        last, p = p, p.parent
+    return None
+
+
+def windfall_materials():
+    """{Windfall model: {material: faces}} of the objects of Windfall's own export in the scene"""
+    out = {}
+    for o in bpy.data.objects:
+        if o.type != "MESH" or not in_room(o) or o.name.startswith(ROOM_GROUND):
+            continue
+        model = room_model_of(o) or "?"
+        slots = [s.material for s in o.material_slots]
+        for poly in o.data.polygons:
+            m = slots[poly.material_index] if poly.material_index < len(slots) else None
+            if m is not None:
+                d = out.setdefault(model, {})
+                d[plain(m.name)] = d.get(plain(m.name), 0) + 1
+    return out
+
+
+def uv_bounds(material):
+    """(u min, v min, u max, v max) of the UVs Windfall's own pieces give that material, or None"""
+    lo, hi = [1e9, 1e9], [-1e9, -1e9]
+    for o in bpy.data.objects:
+        if o.type != "MESH" or not in_room(o) or not o.data.uv_layers:
+            continue
+        slots = [plain(s.material.name) if s.material else "" for s in o.material_slots]
+        uv = (o.data.uv_layers.active or o.data.uv_layers[0]).data
+        for poly in o.data.polygons:
+            if poly.material_index < len(slots) and slots[poly.material_index] == material:
+                for li in poly.loop_indices:
+                    u, v = uv[li].uv
+                    lo = [min(lo[0], u), min(lo[1], v)]
+                    hi = [max(hi[0], u), max(hi[1], v)]
+    return (lo[0], lo[1], hi[0], hi[1]) if lo[0] <= hi[0] else None
+
+
+def make_glow_flame(spot, material_name, bounds):
+    """the flame of our own: three crossed teardrops (each face twice, one per side) of FLAME_GLOW_SIZE with its foot
+    at `spot`, its UVs in the middle half of the window glow's own UV range, drawn with a texture-free material of the
+    window glow's name (the game draws its own texture), in the "Dye Stand" collection for the export"""
+    w, h = FLAME_GLOW_SIZE
+    r = w / 2
+    outline = [(0.0, h), (-r * 0.75, r + (h - r) * 0.40), (-r, r), (-r * 0.707, r - r * 0.707), (0.0, 0.0),
+               (r * 0.707, r - r * 0.707), (r, r), (r * 0.75, r + (h - r) * 0.40)]
+    centre = (0.0, r * 1.1)
+    u0, v0, u1, v1 = bounds
+    du, dv = (u1 - u0), (v1 - v0)
+    uv_of = lambda x, z: (u0 + du * (0.25 + 0.5 * (x / w + 0.5)), v0 + dv * (0.25 + 0.5 * (z / h)))
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for k in range(3):
+        a = math.radians(60 * k)
+        ca, sa = math.cos(a), math.sin(a)
+        for side in (1, -1):
+            pts = [centre] + outline
+            verts = [bm.verts.new((spot.x + x * ca, spot.y + x * sa, spot.z + z)) for x, z in pts]
+            for i in range(len(outline)):
+                tri = [verts[0], verts[1 + i], verts[1 + (i + 1) % len(outline)]]
+                if side < 0:
+                    tri.reverse()
+                f = bm.faces.new(tri)
+                for loop, v in zip(f.loops, tri):
+                    x, z = pts[verts.index(v)]
+                    loop[uv_layer].uv = uv_of(x, z)
+    me = bpy.data.meshes.new(FLAME_GLOW_OBJECT)
+    bm.to_mesh(me)
+    bm.free()
+    mat = bpy.data.materials.new(material_name)   # Blender names it <name>.001: the kit model ignores the suffix
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(FLAME_GLOW_OBJECT, me)
+    coll = bpy.data.collections.get("Dye Stand") or bpy.data.collections.get("Collection") or bpy.context.scene.collection
+    coll.objects.link(ob)
+    return ob, mat
+
+
+def remove_glow_flame():
+    ob = bpy.data.objects.get(FLAME_GLOW_OBJECT)
+    if ob:
+        me = ob.data
+        mats = [m for m in me.materials if m]
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
+        for m in mats:
+            if m.users == 0:
+                bpy.data.materials.remove(m)
 
 
 def seg_xy(p, a, b):
@@ -184,6 +304,41 @@ def main():
         hit = tree.ray_cast(Vector((p.x, p.y, p.z + 0.5)), Vector((0, 0, -1)), 50)
         return hit[0].z if hit[0] is not None else None
 
+
+    # ---- (v15) Windfall's own models and materials, and the flame of our own
+    wf = windfall_materials()
+    say("Windfall's own export in the scene (%s): %s" % (ROOM_ROOT, "; ".join(
+        "%s: %s" % (m, ", ".join("%s (%d faces)" % (n, c) for n, c in sorted(d.items(), key=lambda x: -x[1])))
+        for m, d in sorted(wf.items())) if wf else "NOT FOUND"))
+    glow = None
+    GROUPS.pop("flame", None)
+    if FLAME_KIND == "glow":
+        glows = wf.get(GLOW_MODEL, {})
+        lamp = bpy.data.objects.get(FLAMES["dyer-lamp-flame-1"][0])
+        empty = bpy.data.objects.get(FLAMES["dyer-lamp-flame-1"][1])
+        if not glows:
+            say("flame: Windfall's %s (its window glows) is not in the scene, so the game's game:flame stays" % GLOW_MODEL)
+        elif not lamp:
+            say("flame: the lamp is not in the scene, no flame")
+        else:
+            name = max(sorted(glows), key=lambda n: glows[n])
+            bounds = uv_bounds(name) or (0.0, 0.0, 1.0, 1.0)
+            if empty:
+                spot, how = empty.matrix_world.translation.copy(), "Empty %s" % empty.name
+            else:
+                pieces = [o for o in candidates() if o.name.startswith("lamp")] or [lamp]
+                corners = [o.matrix_world @ Vector(c) for o in pieces for c in o.bound_box]
+                spot = Vector((sum(c.x for c in corners) / len(corners), sum(c.y for c in corners) / len(corners),
+                               max(c.z for c in corners)))
+                how = "top of the lamp's box (no Empty %s)" % FLAMES["dyer-lamp-flame-1"][1]
+            remove_glow_flame()
+            make_glow_flame(spot, name, bounds)
+            glow = name
+            GROUPS["flame"] = {"names": (FLAME_GLOW_OBJECT,), "kit": ("sea", 11)}
+            say("flame: our own, %.0f x %.0f cm, at the %s, drawn with Windfall's window glow %s (UVs %.3f..%.3f, %.3f..%.3f), "
+                "night only; the game's game:flame is taken out" % (FLAME_GLOW_SIZE[0] * 100, FLAME_GLOW_SIZE[1] * 100, how, name,
+                                                                    bounds[0], bounds[2], bounds[1], bounds[3]))
+    say("")
 
     # ---- which mesh goes in which group
     taken = {}
@@ -261,7 +416,9 @@ def main():
         side = path + ".textures.json"
         if "archive" in spec:
             with open(side, "w") as f:
-                json.dump({"archive": spec["archive"]}, f)
+                # "brightness" (optional): the group's own textures times this; without it kit_models.py darkens
+                # them by the pieces' own game shading (vertex colours)
+                json.dump(dict({"archive": spec["archive"]}, **({"brightness": spec["brightness"]} if "brightness" in spec else {})), f)
         elif os.path.exists(side):
             os.remove(side)
         v, t, doubled, prims = glb_counts(path)
@@ -275,6 +432,10 @@ def main():
                 line += "  OVER THE LIMIT of %d vertices / %d triangles" % OWN_TEXTURE_LIMIT
         say(line)
         say("    " + ", ".join(sorted(o.name for o in objs)))
+        attrs = getattr(glb_counts, "attributes", {})
+        say("    GLB data: " + ", ".join("%s in %d of %d primitives" % (a, n, prims) for a, n in sorted(attrs.items())))
+        uvmaps = sorted({len(o.data.uv_layers) for o in objs})
+        say("    UV maps per piece in Blender: %s" % ", ".join(str(n) for n in uvmaps))
         shaded = [o.name for o in objs if getattr(o.data, "color_attributes", None) and len(o.data.color_attributes)]
         say("    game shading (vertex colours): %d of %d pieces%s" % (len(shaded), len(objs),
             "" if len(shaded) == len(objs) else "; without: " + ", ".join(sorted(set(o.name for o in objs) - set(shaded)))))
@@ -438,6 +599,11 @@ def main():
             say("dyer: %s's feet at (%.4f, %.4f, %.4f) -> game (%.1f, %.1f, %.1f)" % (DYER_STAND_IN, feet.x, feet.y, feet.z, x, y, z))
         lamp_pieces = [bpy.data.objects[n] for n, g in taken.items() if g == "lamp"]
         for fid, (lamp_name, empty_name) in FLAMES.items():
+            if glow and "flame" in GROUPS:
+                if fid in actors:
+                    manifest["actors"].remove(actors.pop(fid))
+                    say("manifest: actor %s (the game's game:flame) removed: the flame of our own takes its place" % fid)
+                continue
             e = bpy.data.objects.get(empty_name)
             lamp = bpy.data.objects.get(lamp_name)
             if not lamp:
@@ -482,6 +648,9 @@ def main():
                 say("dyer-shop-%s: ignore_walls on" % group)
             else:
                 a.pop("ignore_walls", None)
+            if group in NIGHT_ONLY:
+                a["when"] = {"time": "night"}
+                say("dyer-shop-%s: night only" % group)
         declared = {m["id"] for m in manifest.get("models", [])}
         for group in GROUPS:
             if group not in declared:
@@ -500,6 +669,11 @@ except Exception:
     say("")
     say("THE SCRIPT STOPPED HERE:")
     say(traceback.format_exc())
+finally:
+    try:
+        remove_glow_flame()
+    except Exception as exc:  # noqa: BLE001
+        say("(the flame's helper object %s could not be removed: %s; delete it by hand)" % (FLAME_GLOW_OBJECT, exc))
 
 with open(REPORT, "w", encoding="utf-8") as f:
     f.write("\n".join(report) + "\n")
