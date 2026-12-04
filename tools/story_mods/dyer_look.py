@@ -46,7 +46,7 @@ import notebook_model  # noqa: E402
 import island_texture  # noqa: E402
 import npc_textures  # noqa: E402
 
-VERSION = 1
+VERSION = 2   # 2 (Dec 3 2026): each texture also says how many of its levels to draw (0: all)
 MAGIC = b"DYE1"
 ARCHIVE = "Uw"
 
@@ -373,6 +373,10 @@ def mip_levels(src, tex, made, game_texels):
             pb = -(-wb // align) * align
             for sw in sorted({swizzle, 0}):
                 layouts.append(("2D pitch %d swizzle %X" % (pb, sw), lambda bx, by, pb=pb, sw=sw: gp.tiled_address(bx, by, pb, 128, mode, sw)))
+            # (Dec 3 2026) a level narrower than a macro tile (32 blocks) is 1D tiled, its 8x8-block micro tiles in the
+            # 128-bit element order (tiled_address mode 2); the older candidate below used another order, so her
+            # face's 64, 32 and 16 px levels never matched and kept average colours
+            layouts.append(("1D tiled pitch %d" % pb, lambda bx, by, pb=pb: gp.tiled_address(bx, by, pb, 128, 2, 0)))
             layouts.append(("1D pitch %d" % pb, lambda bx, by, pb=pb: mip_place(bx, by, pb)))
         best = (1e9, None)
         for start in starts:
@@ -451,9 +455,12 @@ def paint_texture(src, tex, made, path):
                 game_texels[bx * 4 + i % 4, by * 4 + i // 4] = c
     paint_at = lambda x, y: tuple(rgba[(y * w + x) * 4 + q] for q in range(3))
     made["levels"] = []
+    made["draw_levels"] = 0   # all of them, unless a level keeps average colours: then the levels above it only
     for k, lw, lh, lwb, lhb, (err, layout) in mip_levels(src, tex, made, game_texels):
         if layout is None or err > 12:
             made["levels"].append("level %d (%dx%d): not matched (best error %.1f), average colours" % (k, lw, lh, err))
+            if not made["draw_levels"]:
+                made["draw_levels"] = k
             continue
         start, name, place = layout
         _, _, small = shrink(paint_at, w, h, k)
@@ -517,8 +524,12 @@ def main():
             print("%s: your painting %s" % (name, painted))
             for line in made.get("levels", []):
                 print("    far away, " + line)
-        out += struct.pack("<32sIIIII Q", name.encode(), made["width"], made["height"], made["format"],
-                           len(made["image"]), len(made["mip"]), fnv1a64(made["game_image"]))
+        out += struct.pack("<32sIIIII QI", name.encode(), made["width"], made["height"], made["format"],
+                           len(made["image"]), len(made["mip"]), fnv1a64(made["game_image"]), made.get("draw_levels", 0))
+        if made.get("draw_levels"):
+            print("    drawn from its %d largest level(s) only: the next one keeps average colours" % made["draw_levels"])
+        elif painted and os.path.isfile(painted):
+            print("    every level is your painting: all drawn")
         out += made["image"] + made["mip"]
         parts = ", ".join("%s %d" % kv for kv in sorted(made["counts"].items()))
         print("%s: %dx%d, colour endpoints by part: %s" % (name, made["width"], made["height"], parts))

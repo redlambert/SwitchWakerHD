@@ -3,6 +3,7 @@
 //
 // dyer_look.bin (tools/story_mods/dyer_look.py): "DYE1", version, count; per texture its name (32 bytes), width,
 // height, GX2 format, image size, mip size (little-endian u32), the FNV-1a 64 hash of the game's own image bytes,
+// (version 2) how many levels to draw (0: all; dyer_look.py sets it when a smaller level kept average colours),
 // then the recoloured image and mip bytes.
 //
 // A texture is found through the game's own records, never by searching memory (a search of all of MEM2 crashed on
@@ -45,6 +46,7 @@ struct Tex {
     uint32_t game_img = 0, game_mip = 0;
     uint32_t copy_img = 0, copy_mip = 0;  // host memory, made once and kept (host_alloc is never freed)
     uint32_t game_word5 = 0;              // the texture's own SQ_TEX_RESOURCE_WORD5 (its LAST_LEVEL), put back with it
+    uint32_t draw_levels = 0;             // levels drawn while worn (0: all of them)
     bool worn = false;
     int said = -1;  // the last state logged (0 not in the archive, 1 found, 2 bytes not the game's), to log changes once
 };
@@ -97,20 +99,23 @@ bool load() {
         return false;
     }
     const std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    if (b.size() < 12 || memcmp(b.data(), "DYE1", 4) || rd32(b, 4) != 1) {
+    const uint32_t version = b.size() >= 12 ? rd32(b, 4) : 0;
+    if (b.size() < 12 || memcmp(b.data(), "DYE1", 4) || (version != 1 && version != 2)) {
         LOG("[dyer] %s is not a dyer_look.bin of this version: not used", path.c_str());
         return false;
     }
     const uint32_t count = rd32(b, 8);
     size_t at = 12;
     for (uint32_t i = 0; i < count && i < 8; i++) {
-        if (at + 60 > b.size()) return g_tex.clear(), false;
+        const size_t head = version >= 2 ? 64 : 60;
+        if (at + head > b.size()) return g_tex.clear(), false;
         Tex t;
         t.name.assign(reinterpret_cast<const char*>(&b[at]), strnlen(reinterpret_cast<const char*>(&b[at]), 32));
         t.width = rd32(b, at + 32), t.height = rd32(b, at + 36), t.format = rd32(b, at + 40);
         t.image_size = rd32(b, at + 44), t.mip_size = rd32(b, at + 48);
         t.hash = uint64_t(rd32(b, at + 52)) | uint64_t(rd32(b, at + 56)) << 32;
-        at += 60;
+        t.draw_levels = version >= 2 ? rd32(b, at + 60) : 0;
+        at += head;
         if (!t.image_size || t.image_size > (16u << 20) || t.mip_size > (16u << 20) ||
             at + t.image_size + t.mip_size > b.size()) {
             LOG("[dyer] %s is damaged: not used", path.c_str());
@@ -215,13 +220,15 @@ void wear(Tex& t) {
     }
     st_be32(t.ftex + 4 + 0x24, t.copy_img);
     if (t.mip_size) st_be32(t.ftex + 4 + 0x2C, t.copy_mip);
-    // only the full-size level is drawn while the copy is worn (Dec 3 2026): dyer_look.py can repaint a smaller level
-    // only where it works out the level's layout, and the others keep average colours, so her painted face showed
-    // only close up (the talk camera). The GX2Texture's word 5 (+0x94) holds LAST_LEVEL in its low 4 bits; the
-    // renderer takes the texture's level count from it (gfx/deko/surfaces.cpp texture_desc).
+    // (Dec 3 2026) when dyer_look.py could not repaint a smaller level (it keeps average colours, so her painted face
+    // showed only close up, on the talk camera), only the levels above it are drawn: draw_levels. The GX2Texture's
+    // word 5 (+0x94) holds LAST_LEVEL in its low 4 bits; the renderer takes the texture's level count from it
+    // (gfx/deko/surfaces.cpp texture_desc), and GX2SetPixelTexture copies the word at every bind (set_texture).
     const uint32_t w5 = be32(t.ftex + 4 + 0x94);
-    if (w5 & 0xF) t.game_word5 = w5;  // (a word already at level 0 is this copy's own from before)
-    if (t.game_word5) st_be32(t.ftex + 4 + 0x94, t.game_word5 & ~0xFu);
+    if (t.draw_levels) {
+        if ((w5 & 0xF) >= t.draw_levels) t.game_word5 = w5;  // (a word already cut is this copy's own from before)
+        if (t.game_word5) st_be32(t.ftex + 4 + 0x94, (t.game_word5 & ~0xFu) | (t.draw_levels - 1));
+    }
     t.worn = true;
 }
 void put_back(Tex& t) {
@@ -253,8 +260,11 @@ void service() {
         }
         if (outdoors && !t.worn) {
             wear(t);
-            LOG("[dyer] %s: the dyer's colours (outdoors), drawn from its full-size level only (the texture's own last level %u)",
-                t.name.c_str(), unsigned(t.game_word5 & 0xF));
+            if (t.draw_levels)
+                LOG("[dyer] %s: the dyer's colours (outdoors), its %u largest level(s) drawn (the texture's own last level %u)",
+                    t.name.c_str(), t.draw_levels, unsigned(t.game_word5 & 0xF));
+            else
+                LOG("[dyer] %s: the dyer's colours (outdoors), every level", t.name.c_str());
         } else if (!outdoors && t.worn) {
             put_back(t);
             LOG("[dyer] %s: the game's own colours (stage %s)", t.name.c_str(), mods::current_stage().c_str());
