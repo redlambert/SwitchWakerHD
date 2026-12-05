@@ -8,6 +8,9 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v31, Dec 4 2026: the dyer's flame sits in the mini torch bowl (an object whose name starts with VktSD, or a lamp
+# piece as before): at the Empty LampFlame1 if there is one, otherwise at the top middle of the bowl. The fire is
+# the game's one size, so the flame keeps scale 1. Test rows off. Old files in assets\props are deleted.
 # v30, Dec 4 2026: v29 had 21 objects in Windfall's room and the port refused the manifest (16 per room): 8 tests
 # now, and the script stops with a message rather than write a manifest over the limit.
 # v29, Dec 4 2026: a test row of the game's flame types (TEST_FLAME_VARIANTS) and the cafe lamp with the lanterns.
@@ -86,6 +89,8 @@ LEFT_OUT = {"Cylinder", "ie.1597"}
 # otherwise the flame goes to the middle of the lamp's box
 # (the flame is the game's own game:flame, at night only; its scale follows the lamp's size)
 FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
+# (v31) what the flame sits in: the first object whose name starts with one of these (the mini torch bowl first)
+FLAME_HOLDER_PREFIXES = ("VktSD", "lamp")
 FLAME_SCALE_RANGE = (0.1, 1.0)   # what volcanic.recipe.json allows (v23: the port's floor lowered from 0.5 to 0.1)
 # (v15) the flame of our own: "glow" (a small flame drawn with Windfall's lit-window material, night only) or "game"
 # (the game's game:flame, as v14). Its width and height in metres (Blender units); its foot is at LampFlame1.
@@ -101,10 +106,10 @@ TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
 # (v28) a test: the Poe's lantern (catalogue ids lantern-poe / lantern-poe-b: the game's name for it guessed as
 # "Kantera" / "kantera"), each at full size and at the lamp's size, in a row on the other side of your lamp, always there
 # (v30) the port allows 16 objects per room and the shop uses 8: 8 test objects at most
-TEST_LANTERNS = (("lantern-poe", 0.36), ("lantern-poe-b", 0.36), ("lamp-cafe", 0.5))   # (v29) and the cafe lamp
+TEST_LANTERNS = ()   # (v31) off; v30 Dec 4: the lantern burns the same fire, the cafe lamp gives no light
 # (v29) a test: the game's flame (bonbori) with each low byte the game itself uses in its stages (stage-lights.txt),
 # always lit, 4 to a row beside your lamp (rows 0.8 m apart): C2 sits with the wall lamps in Obshop and Pnezumi
-TEST_FLAME_VARIANTS = ("flame-c2", "flame-82", "flame-81", "flame-c1", "flame-c0")
+TEST_FLAME_VARIANTS = ()   # (v31) off; v30 Dec 4: every variant burns the same fire
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
@@ -707,7 +712,15 @@ def main():
     stale = sorted(f for f in os.listdir(OUT) if f.endswith((".glb", ".textures.json")) and f.split(".glb")[0] not in GROUPS)
     if stale:
         say("")
-        say("Old files in assets\\props from groups no longer in the scene (delete them): " + ", ".join(stale))
+        gone = []
+        for f in stale:
+            try:
+                os.remove(os.path.join(OUT, f))
+                gone.append(f)
+            except OSError as err:
+                say("Old file %s in assets\\props could not be deleted: %s" % (f, err))
+        if gone:
+            say("Old files in assets\\props from groups no longer in the scene, deleted: " + ", ".join(gone))
 
     # ---- manifest: the dyer, the flames, ignore_villagers
     say("")
@@ -725,7 +738,6 @@ def main():
             say("manifest: model %s removed (no longer in the scene)" % m["id"])
         for a in list(manifest.get("actors", [])):
             gone = a["id"].startswith("dyer-shop-") and a["id"][len("dyer-shop-"):] not in GROUPS
-            gone |= a["id"] in FLAMES and not bpy.data.objects.get(FLAMES[a["id"]][0])
             if gone:
                 manifest["actors"].remove(a)
                 actors.pop(a["id"], None)
@@ -789,20 +801,27 @@ def main():
                     say("manifest: actor %s (the game's game:flame) removed: the flame of our own takes its place" % fid)
                 continue
             e = bpy.data.objects.get(empty_name)
-            lamp = bpy.data.objects.get(lamp_name)
-            if not lamp:
-                say("%s: %s is not in the scene, no flame" % (fid, lamp_name))
+            holder = []
+            for pre in FLAME_HOLDER_PREFIXES:
+                holder = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(pre)
+                          and o.name not in LEFT_OUT]
+                if holder:
+                    break
+            if not holder and not e:
+                say("%s: no flame holder in the scene (an object starting with %s) and no Empty %s, no flame" % (
+                    fid, " or ".join(FLAME_HOLDER_PREFIXES), empty_name))
+                if fid in actors:
+                    manifest["actors"].remove(actors.pop(fid))
                 continue
             if e:
                 spot, how = e.matrix_world.translation.copy(), "Empty %s" % empty_name
             else:
-                corners = [o.matrix_world @ Vector(c) for o in (lamp_pieces or [lamp]) for c in o.bound_box]
+                corners = [o.matrix_world @ Vector(c) for o in holder for c in o.bound_box]
                 lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
                 hi = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
-                spot, how = (lo + hi) / 2, "middle of the lamp's box (no Empty %s)" % empty_name
-            sc = lamp.matrix_world.to_scale()
-            size = (abs(sc.x) + abs(sc.y) + abs(sc.z)) / 3
-            scale = round(min(max(size, FLAME_SCALE_RANGE[0]), FLAME_SCALE_RANGE[1]), 3)
+                spot = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z))
+                how = "top middle of %s (no Empty %s)" % (", ".join(sorted(o.name for o in holder)), empty_name)
+            scale = 1.0   # (v31) the game draws its fire at one size whatever the scale
             if fid not in actors:
                 new = {"id": fid, "actor": "game:flame", "variant": "flame", "stage": "sea", "room": 11,
                        "position": {}, "rotation": {"x": 0, "y": 0, "z": 0}, "when": {"time": "night"}}
@@ -813,9 +832,6 @@ def main():
             actors[fid]["position"] = {"x": x, "y": y, "z": z}
             actors[fid]["scale"] = {"x": scale, "y": scale, "z": scale}
             say("%s: %s -> game (%.1f, %.1f, %.1f)" % (fid, how, x, y, z))
-            say("%s: lamp size %.3f (%.3f, %.3f, %.3f) -> flame scale %.3f%s" % (
-                fid, size, sc.x, sc.y, sc.z, scale,
-                "" if abs(scale - size) < 0.0005 else "  (KEPT WITHIN %.2f to %.2f)" % FLAME_SCALE_RANGE))
         # (v22) a test: the game's own Lamp (game:lamp, its own flame, light and moth, at the game's fixed size) beside yours
         tid = "dyer-test-game-lamp"
         if TEST_GAME_LAMP and lamp_pieces:
