@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v32, Dec 4 2026: the bowl (VktSD*) is a group of its own, "bowl", with the Ep archive's texture (in outset the
+# cache build stopped: VktSD_v is not a material of Outset's room).
 # v31, Dec 4 2026: the dyer's flame sits in the mini torch bowl (an object whose name starts with VktSD, or a lamp
 # piece as before): at the Empty LampFlame1 if there is one, otherwise at the top middle of the bowl. The fire is
 # the game's one size, so the flame keeps scale 1. Test rows off. Old files in assets\props are deleted.
@@ -80,6 +82,8 @@ GROUPS = {
     # the Lamp Empty's pieces under lamp_00 (lamp, lamp.004 ... lamp.010), drawn with the Lamp object's own textures
     # (v21) and the moth under the Empty l_ga, now exported with it ("parents": every mesh under that Empty)
     "lamp": {"prefixes": ("lamp",), "parents": ("l_ga",), "archive": "Lamp"},
+    # (v32) the mini torch bowl, cut from the top of the Ep torch: drawn with the Ep object's own texture (VktSD_v)
+    "bowl": {"prefixes": ("VktSD",), "archive": "Ep"},
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
@@ -150,6 +154,7 @@ FLUSH = 0.30   # ground at most 30 units above the island's ground counts as flu
 # groups that always get ignore_villagers: the lamps hang 3.2 m over the villager Kk1, who stands in one of the
 # island's story layers and so isn't in the scene (Dec 2 log: "a villager of the island ... ACT5:Kk1:1")
 ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't in the scene",
+                           "bowl": "the villager Kk1 under the stall, who isn't in the scene",
                            "flame": "the villager Kk1 under the stall, who isn't in the scene"}
 # groups there at night only
 NIGHT_ONLY = {"flame"}
