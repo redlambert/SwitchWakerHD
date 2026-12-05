@@ -31,6 +31,7 @@
 #include "mods/cemu_pack.h"
 #include "mods/play_context.h"
 #include "mods/mods.h"
+#include "mods/effect_scale.h"
 
 #include <algorithm>
 #include <atomic>
@@ -791,6 +792,25 @@ extern "C" void hook_02704D2C(Cpu* c) {
 // before later UI queries can reuse the same coordinate for another pane.
 extern "C" void f_025A847C_orig(Cpu*);
 extern "C" void hook_025A847C(Cpu* c) {
+    // (Dec 4 2026) a game:flame placed smaller than 1: effects started near it get its scale (effect_scale.h); every
+    // effect started within 3 m of one is logged once per effect id and caller (up to 40), to see which is its fire
+    if(c->r[6]&&c->r[6]>=mem::kMem2Start&&c->r[6]+12<=mem::kMem2End){
+        const float px=ldf32(c->r[6]),py=ldf32(c->r[6]+4),pz=ldf32(c->r[6]+8);float s=1,d=0;
+        const bool near=effect_scale::at(px,py,pz,s,d);
+        static unsigned traced=0;static std::vector<uint64_t> seen;
+        const uint64_t key=(uint64_t(c->r[5]&0xFFFF)<<32)|c->lr;
+        if(d<300&&traced<40&&std::find(seen.begin(),seen.end(),key)==seen.end()){
+            seen.push_back(key);++traced;
+            const uint32_t sp=c->r[8];const bool sv=sp&&sp>=mem::kMem2Start&&sp+12<=mem::kMem2End;
+            LOG("[effects] factory: effect %04X from %08X at %.1f %.1f %.1f, %.1f from a small game:flame; scale argument %s%.2f %.2f %.2f%s",
+                unsigned(c->r[5]&0xFFFF),c->lr,px,py,pz,d,sp?"":"none ",sv?ldf32(sp):1.0f,sv?ldf32(sp+4):1.0f,sv?ldf32(sp+8):1.0f,near?"; scaled":"");
+        }
+        if(const uint32_t vec=effect_scale::vector();vec&&near&&s>0&&s<1){
+            const uint32_t sp=c->r[8];const bool sv=sp&&sp>=mem::kMem2Start&&sp+12<=mem::kMem2End;
+            for(int i=0;i<3;++i)stf32(vec+4*i,(sv?float(ldf32(sp+4*i)):1.0f)*s);
+            c->r[8]=vec;
+        }
+    }
     const uint32_t group=c->r[4],position=c->r[6];
     ParticlePane source{};bool found=false;
     if(group>=7 && group<=10 && position) {

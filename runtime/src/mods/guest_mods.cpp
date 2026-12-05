@@ -15,6 +15,7 @@
 // start of every game function body (PPC_MOD_HOOK in ppc.h).
 //
 // The mod manager builds and loads its frozen, trusted guest set before guest code runs.
+#include "effect_scale.h"
 #include "link_appearance.h"
 #include "../editor/editor_game.h"
 #include "story_native_canonical_code_id.h"
@@ -1720,6 +1721,7 @@ void init() {
         mod_actor::set_behavior_sink(behavior_sink);
         story_actors::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
         story_actors::set_scratch_memory(mem::runtime_alloc(story_actors::kScratchBytes,16));
+        if(!effect_scale::vector())effect_scale::vector()=mem::runtime_alloc(16,16);  // a small game:flame's fire size (aspect.cpp)
         // walking residents' route records: only with a declared route (or the editor, which adds them live)
         if(story_actors::resident_routes_declared()||editor::launch_mode())story_resident_routes::set_memory(mem::runtime_alloc(story_resident_route::kMemoryBytes,16));
         // the mod paths' records: only with a declared path (or the editor, which adds them live)

@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v26, Dec 4 2026: FLAME_KIND "game" again: the port now shrinks the fire of a game:flame placed below scale 1 (its
+# effect is started at the game's own size, so the port scales it where it starts). Test flame row off.
 # v25, Dec 4 2026: the flame row was all one size (the fire ignores the size it's given); one game:flame stays, for
 # the port's probe of the fire's particle emitter.
 # v23, Dec 4 2026: the test Lamp is off (its flame is the game:flame's fire); a test row of game:flame at scales 1,
@@ -83,13 +85,13 @@ FLAMES = {"dyer-lamp-flame-1": ("lamp", "LampFlame1")}
 FLAME_SCALE_RANGE = (0.1, 1.0)   # what volcanic.recipe.json allows (v23: the port's floor lowered from 0.5 to 0.1)
 # (v15) the flame of our own: "glow" (a small flame drawn with Windfall's lit-window material, night only) or "game"
 # (the game's game:flame, as v14). Its width and height in metres (Blender units); its foot is at LampFlame1.
-FLAME_KIND = "glow"
+FLAME_KIND = "game"   # (v26) the game's own fire again, now shrunk by the port to the lamp's size (it lights too)
 # (v22) a test, for one look: the game's own Lamp (game:lamp) placed this far beside your lamp (Blender x, y, z
 # metres), always there. It burns its own small flame and lights a point light; the game draws it at its own size
 TEST_GAME_LAMP = False   # (v23) seen Dec 4: its flame is the same fire as the game:flame
 # (v23) a test, for one look: the game's flame (game:flame) at these sizes in a row beside your lamp, always lit (day
 # too), to see whether its fire shrinks with the size it's given. () takes them out
-TEST_FLAME_SCALES = (1.0,)   # (v25) the Dec 4 test: all four the same size, the game ignores it; one stays for the
+TEST_FLAME_SCALES = ()   # (v25) the Dec 4 test: all four the same size, the game ignores it; one stays for the
                               # port's emitter probe ([effects] lines in the game log)
 TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
