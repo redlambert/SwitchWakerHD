@@ -73,6 +73,76 @@
         "measured": "own heap 11504 bytes and about 1 KiB more; the archive is in a permanent pack"
       },
       "notes": "parameter 0: the lamp does not swing; it lights a point light while it is there"
+    },
+    {
+      "id": "lantern-poe",
+      "since": 1,
+      "category": "Lights",
+      "label": "Poe's lantern",
+      "description": "the lantern a Poe carries: a small burning flame (a test, Dec 4 2026: name and subtype unverified)",
+      "native": {
+        "name": "Kantera",
+        "process": "KANTERA",
+        "source": "d_a_kantera",
+        "subtype": 255,
+        "archive": "Kantera"
+      },
+      "variants": [
+        {
+          "id": "lantern-poe",
+          "label": "Poe's lantern",
+          "params": "0xFFFFFFFF"
+        }
+      ],
+      "transform": {
+        "rotation": "yaw",
+        "scale": [
+          0.1,
+          2
+        ]
+      },
+      "collision": false,
+      "memory": {
+        "instance_bytes": 65536,
+        "archive_bytes": 131072,
+        "measured": "not measured: an estimate for the test"
+      },
+      "notes": "a test entry: the game creates this lantern for a Poe (process 0xC1); placed alone it may float in place"
+    },
+    {
+      "id": "lantern-poe-b",
+      "since": 1,
+      "category": "Lights",
+      "label": "Poe's lantern",
+      "description": "the lantern a Poe carries: a small burning flame (a test, Dec 4 2026: name and subtype unverified)",
+      "native": {
+        "name": "kantera",
+        "process": "KANTERA",
+        "source": "d_a_kantera",
+        "subtype": 255,
+        "archive": "Kantera"
+      },
+      "variants": [
+        {
+          "id": "lantern-poe-b",
+          "label": "Poe's lantern",
+          "params": "0xFFFFFFFF"
+        }
+      ],
+      "transform": {
+        "rotation": "yaw",
+        "scale": [
+          0.1,
+          2
+        ]
+      },
+      "collision": false,
+      "memory": {
+        "instance_bytes": 65536,
+        "archive_bytes": 131072,
+        "measured": "not measured: an estimate for the test"
+      },
+      "notes": "a test entry: the game creates this lantern for a Poe (process 0xC1); placed alone it may float in place"
     }
   ]
 }

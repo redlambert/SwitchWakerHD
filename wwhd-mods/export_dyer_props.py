@@ -8,6 +8,7 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v28, Dec 4 2026: a test row of the Poe's lantern (game:lantern-poe / lantern-poe-b), full size and lamp size.
 # v26, Dec 4 2026: FLAME_KIND "game" again: the port now shrinks the fire of a game:flame placed below scale 1 (its
 # effect is started at the game's own size, so the port scales it where it starts). Test flame row off.
 # v25, Dec 4 2026: the flame row was all one size (the fire ignores the size it's given); one game:flame stays, for
@@ -94,6 +95,9 @@ TEST_GAME_LAMP = False   # (v23) seen Dec 4: its flame is the same fire as the g
 TEST_FLAME_SCALES = ()   # (v25) the Dec 4 test: all four the same size, the game ignores it; one stays for the
                               # port's emitter probe ([effects] lines in the game log)
 TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
+# (v28) a test: the Poe's lantern (catalogue ids lantern-poe / lantern-poe-b: the game's name for it guessed as
+# "Kantera" / "kantera"), each at full size and at the lamp's size, in a row on the other side of your lamp, always there
+TEST_LANTERNS = (("lantern-poe", 1.0), ("lantern-poe", 0.36), ("lantern-poe-b", 1.0), ("lantern-poe-b", 0.36))
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
@@ -825,7 +829,7 @@ def main():
             say("manifest: actor %s removed (TEST_GAME_LAMP off)" % tid)
         # (v23) the flame size test row
         wanted = set()
-        if TEST_FLAME_SCALES and lamp_pieces:
+        if (TEST_FLAME_SCALES or TEST_LANTERNS) and lamp_pieces:
             corners = [o.matrix_world @ Vector(c) for o in lamp_pieces for c in o.bound_box]
             mid = Vector((sum(c.x for c in corners) / len(corners), sum(c.y for c in corners) / len(corners),
                           sum(c.z for c in corners) / len(corners)))
@@ -843,7 +847,21 @@ def main():
                 actors[fid].pop("when", None)
                 say("%s: the game's flame at scale %.2f, %.1f m beside your lamp -> game (%.1f, %.1f, %.1f) (a test: TEST_FLAME_SCALES)" % (
                     fid, sc, TEST_FLAME_SPACING * (i + 1), x, y, z))
-        for fid in [k for k in actors if k.startswith("dyer-test-flame-") and k not in wanted]:
+        if TEST_LANTERNS and lamp_pieces:
+            for i, (ref, sc) in enumerate(TEST_LANTERNS):
+                fid = "dyer-test-%s-%03d" % (ref, round(sc * 100))
+                wanted.add(fid)
+                if fid not in actors:
+                    new = {"id": fid, "actor": "game:" + ref, "variant": ref, "stage": "sea", "room": 11,
+                           "position": {}, "rotation": {"x": 0, "y": 0, "z": 0}}
+                    manifest["actors"].append(new)
+                    actors[fid] = new
+                x, y, z = game(mid + Vector((-TEST_FLAME_SPACING * (i + 1), 0, 0)))
+                actors[fid]["position"] = {"x": x, "y": y, "z": z}
+                actors[fid]["scale"] = {"x": sc, "y": sc, "z": sc}
+                say("%s: the Poe's lantern (%s) at scale %.2f, %.1f m on the other side of your lamp -> game (%.1f, %.1f, %.1f) (a test: TEST_LANTERNS)" % (
+                    fid, ref, sc, TEST_FLAME_SPACING * (i + 1), x, y, z))
+        for fid in [k for k in actors if (k.startswith("dyer-test-flame-") or k.startswith("dyer-test-lantern-")) and k not in wanted]:
             manifest["actors"].remove(actors.pop(fid))
             say("manifest: actor %s removed (not in TEST_FLAME_SCALES)" % fid)
         if any(str(x.get("actor", "")).startswith("game:") for x in manifest["actors"]):
