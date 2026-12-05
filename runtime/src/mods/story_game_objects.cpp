@@ -2,8 +2,10 @@
 #include "story_game_objects.h"
 
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <map>
 #include <utility>
 
@@ -135,6 +137,48 @@ void trace_created(Cpu* c, Call call, const std::string& mod, const std::string&
     const uint32_t size = solid >= mem::kMem2Start && solid < mem::kMem2End ? heap_value(&probe, call, solid, 0x6C) : 0;
     const uint32_t free = size ? heap_value(&probe, call, solid, 0x74) : 0;
     LOG("[game_object_heaps] %s:%s actor=%08X stage=solid heap=%08X size=%u free=%u used=%u", mod.c_str(), id.c_str(), actor, solid, size, free, size >= free ? size - free : 0);
+}
+
+void probe_effects(const std::string& mod, const std::string& id, uint32_t actor, int snapshot) {
+    auto span = [](uint32_t p, uint32_t n) { return p && !(p & 3) && p >= mem::kMem2Start && uint64_t(p) + n <= mem::kMem2End; };
+    auto emitter = [&](uint32_t p) {
+        if (!span(p, 0x264)) return false;
+        const uint16_t effect = ld16(p + 0x260);
+        const uint8_t group = ld8(p + 0x262), bank = ld8(p + 0x263);
+        return effect && effect != 0xFFFF && bank == ((effect >> 15) & 1) && group < 16;
+    };
+    if (!span(actor, 0x900)) return;
+    std::map<uint32_t, std::string> found;
+    for (uint32_t o = 0; o < 0x900; o += 4) {
+        const uint32_t p = ld32(actor + o);
+        char path[48];
+        if (emitter(p)) {
+            std::snprintf(path, sizeof path, "actor+%03X", o);
+            found.emplace(p, path);
+        } else if (span(p, 0x100) && p != actor) {
+            for (uint32_t k = 0; k < 0x100; k += 4) {
+                const uint32_t q = ld32(p + k);
+                if (q != p && emitter(q)) {
+                    std::snprintf(path, sizeof path, "actor+%03X -> +%02X", o, k);
+                    found.emplace(q, path);
+                }
+            }
+        }
+        if (found.size() >= 16) break;
+    }
+    LOG("[effects] %s:%s snapshot %d: actor %08X holds %u emitter(s)", mod.c_str(), id.c_str(), snapshot, actor, unsigned(found.size()));
+    for (const auto& [p, path] : found) {
+        std::string ones;
+        unsigned n = 0;
+        for (uint32_t o = 0; o < 0x260 && n < 24; o += 4)
+            if (ld32(p + o) == 0x3F800000u) {
+                char t[8];
+                std::snprintf(t, sizeof t, " %03X", o);
+                ones += t, ++n;
+            }
+        LOG("[effects] %s:%s   emitter %08X via %s: effect %04X group %u bank %u; fields = 1.0 at%s", mod.c_str(), id.c_str(), p, path.c_str(),
+            unsigned(ld16(p + 0x260)), unsigned(ld8(p + 0x262)), unsigned(ld8(p + 0x263)), ones.empty() ? " none" : ones.c_str());
+    }
 }
 
 void forget_resolved() {

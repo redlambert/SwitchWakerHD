@@ -38,6 +38,10 @@ ReadBack read_back(uint32_t actor, const Native& n);
 bool heap_trace();
 void trace_before_create(Cpu* c, Call call, const std::string& mod, const std::string& id);
 void trace_created(Cpu* c, Call call, const std::string& mod, const std::string& id, uint32_t actor);
+// (Dec 4 2026, a probe) the particle emitters a game object holds: every pointer in the actor's first 0x900 bytes,
+// and one step further, that looks like a JPA emitter (its effect id at +0x260, bank at +0x263 matching the id's top
+// bit, group at +0x262), logged with the path to it and the emitter's fields holding exactly 1.0 (scale candidates)
+void probe_effects(const std::string& mod, const std::string& id, uint32_t actor, int snapshot);
 
 // Shared batches (grass, flowers, small and bushy trees): the free units of the stage's batch of `kind`
 // ("grass", "flower", "tree", "wood"), counted in the game's own batch; -1 when the stage has none (the

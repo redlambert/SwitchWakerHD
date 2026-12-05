@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v25, Dec 4 2026: the flame row was all one size (the fire ignores the size it's given); one game:flame stays, for
+# the port's probe of the fire's particle emitter.
 # v23, Dec 4 2026: the test Lamp is off (its flame is the game:flame's fire); a test row of game:flame at scales 1,
 # 0.5, 0.25 and 0.1 beside your lamp, always lit, to see whether the fire follows the size (port floor now 0.1).
 # v22, Dec 4 2026: a test actor, the game's own Lamp (game:lamp) 0.8 m beside your lamp, to see its own small flame,
@@ -87,7 +89,8 @@ FLAME_KIND = "glow"
 TEST_GAME_LAMP = False   # (v23) seen Dec 4: its flame is the same fire as the game:flame
 # (v23) a test, for one look: the game's flame (game:flame) at these sizes in a row beside your lamp, always lit (day
 # too), to see whether its fire shrinks with the size it's given. () takes them out
-TEST_FLAME_SCALES = (1.0, 0.5, 0.25, 0.1)
+TEST_FLAME_SCALES = (1.0,)   # (v25) the Dec 4 test: all four the same size, the game ignores it; one stays for the
+                              # port's emitter probe ([effects] lines in the game log)
 TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)

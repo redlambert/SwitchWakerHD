@@ -965,6 +965,16 @@ void service(Cpu* c){
         LOG("[game_objects] %s:%s %s: %s process %04X params %08X at %.1f %.1f %.1f",a.mod.c_str(),a.spec.id.c_str(),a.game_attempts?"made":"read back after a state load",a.spec.actor.c_str(),unsigned(a.game_native.process),a.game_native.params,double(ldf32(actor+0x314)),double(ldf32(actor+0x318)),double(ldf32(actor+0x31C)));
         story_game_objects::trace_created(c,g_call,a.mod,a.spec.id,actor);a.game_attempts=0;
     }
+    // (Dec 4 2026, a probe) the fire objects' particle emitters, about 1, 5 and 20 s after they were made
+    for(auto& a:g_actors){
+        if(!a.game||!a.game_checked||a.deleting||a.process==0xFFFFFFFFu)continue;
+        if(a.spec.actor!="game:flame"&&a.spec.actor!="game:lamp"&&a.spec.actor!="game:torch")continue;
+        static std::map<std::string,int> ages;int& n=ages[a.mod+":"+a.spec.id];++n;
+        if(n!=30&&n!=150&&n!=600)continue;
+        st32(g_scratch+0x40,0);probe=*c;if(!g_call(&probe,kSearch,{a.process,g_scratch+0x40}))continue;
+        const uint32_t actor=ld32(g_scratch+0x40);if(!actor||ld32(actor+4)!=a.process)continue;
+        story_game_objects::probe_effects(a.mod,a.spec.id,actor,n);
+    }
     room_loaded(c,room);publish_islands(c,player);
     const float observer_x=ldf32(player+0x314),observer_z=ldf32(player+0x31C);
     int observer_square=-1;if(std::isfinite(observer_x)&&std::isfinite(observer_z)){const auto place=story_chart::square_place(observer_x,observer_z);observer_square=1+(place.row+3)*7+place.column+3;}
