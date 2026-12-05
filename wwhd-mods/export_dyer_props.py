@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v30, Dec 4 2026: v29 had 21 objects in Windfall's room and the port refused the manifest (16 per room): 8 tests
+# now, and the script stops with a message rather than write a manifest over the limit.
 # v29, Dec 4 2026: a test row of the game's flame types (TEST_FLAME_VARIANTS) and the cafe lamp with the lanterns.
 # v28, Dec 4 2026: a test row of the Poe's lantern (game:lantern-poe / lantern-poe-b), full size and lamp size.
 # v26, Dec 4 2026: FLAME_KIND "game" again: the port now shrinks the fire of a game:flame placed below scale 1 (its
@@ -98,11 +100,11 @@ TEST_FLAME_SCALES = ()   # (v25) the Dec 4 test: all four the same size, the gam
 TEST_FLAME_SPACING = 0.6   # metres between them, along Blender x
 # (v28) a test: the Poe's lantern (catalogue ids lantern-poe / lantern-poe-b: the game's name for it guessed as
 # "Kantera" / "kantera"), each at full size and at the lamp's size, in a row on the other side of your lamp, always there
-TEST_LANTERNS = (("lantern-poe", 1.0), ("lantern-poe", 0.36), ("lantern-poe-b", 1.0), ("lantern-poe-b", 0.36),
-                 ("lamp-cafe", 1.0), ("lamp-cafe", 0.5))   # (v29) and the cafe lamp
+# (v30) the port allows 16 objects per room and the shop uses 8: 8 test objects at most
+TEST_LANTERNS = (("lantern-poe", 0.36), ("lantern-poe-b", 0.36), ("lamp-cafe", 0.5))   # (v29) and the cafe lamp
 # (v29) a test: the game's flame (bonbori) with each low byte the game itself uses in its stages (stage-lights.txt),
 # always lit, 4 to a row beside your lamp (rows 0.8 m apart): C2 sits with the wall lamps in Obshop and Pnezumi
-TEST_FLAME_VARIANTS = ("flame-c2", "flame-82", "flame-81", "flame-c1", "flame-c0", "flame-bf", "flame-80")
+TEST_FLAME_VARIANTS = ("flame-c2", "flame-82", "flame-81", "flame-c1", "flame-c0")
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
@@ -885,6 +887,15 @@ def main():
         for fid in [k for k in actors if k.startswith("dyer-test-") and k not in wanted]:
             manifest["actors"].remove(actors.pop(fid))
             say("manifest: actor %s removed (not in TEST_FLAME_SCALES)" % fid)
+        # (v30) the port refuses the whole manifest when a room has more than 16 objects
+        per_room = {}
+        for x in manifest["actors"]:
+            k = (x.get("stage"), x.get("room"))
+            per_room[k] = per_room.get(k, 0) + 1
+        for (st, rm), n in sorted(per_room.items(), key=str):
+            if n > 16:
+                raise RuntimeError("%s room %s has %d objects, the port allows 16: shorten TEST_FLAME_VARIANTS / TEST_LANTERNS" % (st, rm, n))
+            say("%s room %s: %d of 16 objects" % (st, rm, n))
         if any(str(x.get("actor", "")).startswith("game:") for x in manifest["actors"]):
             req = manifest.setdefault("requires", {})
             if req.get("game_objects", 0) < 1:
