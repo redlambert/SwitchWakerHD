@@ -185,6 +185,7 @@ static void save_files() {
     CHECK(story_block::all_zero(none.data(), none.size()));
 }
 
+static void mixer();
 static void page() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
@@ -218,10 +219,10 @@ static void page() {
     CHECK(!p.look().has(Slot::kHair));
     press(gsp::kPadLeft);
     CHECK(p.look().colour(Slot::kHair) == la::presets(Slot::kHair).back().rgb);
-    // down to the tunic (row 3): A steps it from Red to the next preset
+    // down to the tunic (row 3): Right steps it from Red to the next preset
     press(gsp::kPadDown), press(gsp::kPadDown), press(gsp::kPadDown);
     CHECK(p.selected() == pg::kFirstArea + int(Slot::kTunic));
-    press(gsp::kPadA);
+    press(gsp::kPadRight);
     CHECK(la::preset_index(p.look(), Slot::kTunic) == 2);
     // B: back to the look the page was opened with
     a = press(gsp::kPadB);
@@ -288,6 +289,92 @@ static void page() {
     CHECK(named);
     a = press(gsp::kPadB);
     CHECK(a.closed && p.look().empty());
+    mixer();
+}
+
+// (Dec 5 2026) the colour mixer: A on an area opens it; red, green, blue bars 0..255; hold speeds up; B puts back
+static void mixer() {
+    namespace gsp = game_settings_page;
+    namespace pg = la::page;
+    pg::Page p;
+    Look start;
+    start.put(Slot::kTunic, 0x102030);
+    gsp::Input in;
+    in.dt = 1.0f / 60;
+    auto press = [&](uint32_t b) {
+        in.buttons = b;
+        pg::Action a = p.input(in);
+        in.buttons = 0;
+        p.input(in);
+        return a;
+    };
+    p.open(start);
+    in.buttons = 0, p.input(in);
+    for (int i = 0; i <= int(Slot::kTunic); i++) press(gsp::kPadDown);
+    CHECK(p.selected() == pg::kFirstArea + int(Slot::kTunic));
+    // the prompt says Mix colour on an area row
+    bool mix_prompt = false;
+    for (const auto& c : p.draw()) mix_prompt |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos;
+    CHECK(mix_prompt);
+    pg::Action a = press(gsp::kPadA);
+    CHECK(p.mixing() && p.is_open() && !a.closed && p.mix_bar() == 0 && p.look() == start);
+    // Right: red 0x10 -> 0x11, shown at once
+    a = press(gsp::kPadRight);
+    CHECK(a.changed && a.sound == Sound::Change && p.look().colour(Slot::kTunic) == 0x112030);
+    // Down to green, Left three times: 0x20 -> 0x1D
+    press(gsp::kPadDown);
+    CHECK(p.mix_bar() == 1);
+    press(gsp::kPadLeft), press(gsp::kPadLeft), press(gsp::kPadLeft);
+    CHECK(p.look().colour(Slot::kTunic) == 0x111D30);
+    // blue held Right: the step grows, and it stops at 255
+    press(gsp::kPadDown), press(gsp::kPadDown);
+    CHECK(p.mix_bar() == 2);
+    in.buttons = gsp::kPadRight;
+    int before = 0x30, biggest = 0;
+    for (int f = 0; f < 600; f++) {
+        p.input(in);
+        const int now = int(p.look().colour(Slot::kTunic) & 0xFF);
+        biggest = std::max(biggest, now - before), before = now;
+    }
+    in.buttons = 0, p.input(in);
+    CHECK(biggest == 17 && (p.look().colour(Slot::kTunic) & 0xFF) == 0xFF);
+    // at 255 a fresh Right is refused
+    a = press(gsp::kPadRight);
+    CHECK(!a.changed && a.sound == Sound::Blocked);
+    // drawing: three bars with their numbers, the hex code, OK and Back
+    unsigned rects = 0;
+    bool hex = false, ok = false, red = false;
+    for (const auto& c : p.draw()) {
+        rects += c.kind == gsp::Command::Rect;
+        hex |= c.kind == gsp::Command::Text && c.text == "#111DFF";
+        ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
+        red |= c.kind == gsp::Command::Text && c.text.find("Red") != std::string::npos;
+        CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
+    }
+    CHECK(rects >= 3 * 24 && hex && ok && red);
+    // B: the tunic's colour from before the mixer, the page still open on the rows
+    a = press(gsp::kPadB);
+    CHECK(!p.mixing() && p.is_open() && !a.closed && a.changed && p.look() == start);
+    // again, a tap on the red bar's track at its middle, then A keeps it
+    press(gsp::kPadA);
+    in.touch = true, in.x = pg::Page::kTrackX + pg::Page::kTrackW / 2, in.y = pg::Page::bar_y(0) + pg::Page::kBarH / 2;
+    p.input(in);
+    in.touch = false;
+    a = p.input(in);
+    CHECK(a.changed && (p.look().colour(Slot::kTunic) >> 16) == 128);
+    a = press(gsp::kPadA);
+    CHECK(!p.mixing() && p.is_open() && (p.look().colour(Slot::kTunic) >> 16) == 128);
+    // an area with no colour starts from its first preset; B takes it off again
+    press(gsp::kPadUp);
+    CHECK(p.selected() == pg::kFirstArea + int(Slot::kEyes));
+    press(gsp::kPadA);
+    CHECK(p.mixing() && p.look().colour(Slot::kEyes) == la::presets(Slot::kEyes)[1].rgb);
+    press(gsp::kPadB);
+    CHECK(!p.look().has(Slot::kEyes));
+    // Done keeps the mixed tunic
+    for (int i = 0; i < pg::kRows; i++) press(gsp::kPadDown);
+    a = press(gsp::kPadA);
+    CHECK(a.closed && a.keep && (p.look().colour(Slot::kTunic) >> 16) == 128);
 }
 
 static void irises() {

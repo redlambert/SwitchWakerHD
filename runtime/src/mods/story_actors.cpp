@@ -36,10 +36,12 @@
 #include "runtime.h"
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <map>
 #include "effect_scale.h"
+#include "game_lights.h"
 #include <mutex>
 #include <set>
 
@@ -54,7 +56,8 @@ using story_notebook::ManifestActor;
 struct Actor {std::string mod; ManifestActor spec; uint32_t process=0xFFFFFFFFu; bool deleting=false; uint32_t mod_token=0; bool restore_talk=false;uint32_t prop_token=0,switch_token=0,switch_source=0,enemy_token=0;story_items::EnemyMarkerHandle combat_marker{};story_items::PropMarkerHandle carry_marker=0;identity::Fingerprint fingerprint{};bool restore_quarantined=false;bool respawn=false;bool removed=false;uint32_t resident_event_token=0;bool redeclare=false;uint32_t held_started=0xFFFFFFFFu;/* editor: the process whose first Execute a held pose ran */
     // a game object (story_game_objects.h): created on the retail profile, tracked by process id, read back once made
     bool game=false,game_batch=false,game_checked=false,game_mismatch=false;uint8_t game_attempts=0;uint32_t game_planted=0,game_room=0;/* the room process a game object was made in */story_game_objects::Native game_native{};
-    int route_slot=-1;/* a walking resident's route record (story_resident_routes) */};
+    int route_slot=-1;/* a walking resident's route record (story_resident_routes) */
+    bool light_on[4]={};uint32_t light_room[4]={};/* its port lights (game_lights.h): registered, in which room visit */};
 std::vector<Actor> g_actors;
 void native_redeclare(Actor& a);  // the editor: a changed native declaration, once its old copy is gone
 uint32_t g_next_resident_event_token=1;
@@ -71,6 +74,7 @@ uint32_t g_scratch=0; bool g_installed=false,g_resident_hooks=false,g_ym1_hooks=
 std::function<bool(const std::string&,const std::string&)> g_scene;
 std::function<bool(const std::string&,const std::string&,unsigned,unsigned)> g_stage;  // mod_stages::enter_stage
 std::function<bool(const std::string&)> g_appearance;  // link_appearance::request_page
+const uint32_t kPlightSet=GC(0x025564B4),kPlightCut=GC(0x0255A374),kLightCt=GC(0x025637D4);  // dKy_plight_set/cut, LIGHT_INFLUENCE ct (game_lights.h)
 const uint32_t kRoom=GC(0x025C2E8C),kCreate=GC(0x025D5834),kSearch=GC(0x025D54C4),kSearchName=GC(0x025C109C);
 const uint32_t kPlay=GC(0x025200D4),kDelete=GC(0x025D57E0),kCreateChild=GC(0x025D5A20);
 const uint32_t kStage=GD(0x1046F0B0)+0x5134,kSave=GD(0x101F84DC);
@@ -755,6 +759,52 @@ void close_rat_holes(){
         bool rats=false,all=true;for(const auto&r:g_actors)if(r.mod==h.mod&&r.spec.hole==h.spec.id&&!r.removed&&r.enemy_token){rats=true;if(!story_enemies::is_defeated(r.enemy_token)){all=false;break;}}
         if(rats&&all&&story_enemies::settle(h.enemy_token))LOG("[actors] %s:%s closed: its rats are defeated",h.mod.c_str(),h.spec.id.c_str());}
 }
+// (Dec 5 2026) port lights (game_lights.h): each light of an actor's "lights" is registered with the game while Link is
+// in the actor's stage and room (the caller has checked the stage) and its conditions hold, and cut when that ends. A
+// new visit of the room (another room record) registers it again, cut first so it is never in the game's list twice.
+// The game's own registrations are logged too (what their records hold), to confirm the record's layout.
+void service_lights(Cpu* c,int room){
+    namespace L=game_lights;Cpu probe=*c;
+    for(const auto&s:L::due()){
+        const uint32_t r=s.record;std::string w;char b[16];
+        for(uint32_t o=0;o<0x30;o+=4){std::snprintf(b,sizeof b," %08X",ld32(r+o));w+=b;}
+        LOG("[lights] the game's %s light %08X (registered from %08X), %s: pos %.1f %.1f %.1f colour %d %d %d %d power %.1f flicker %.1f; words%s",
+            s.kind?"effect":"point",r,s.caller,s.logs==1?"just registered":"150 frames on",
+            ldf32(r+L::kPos),ldf32(r+L::kPos+4),ldf32(r+L::kPos+8),
+            int(int16_t(ld16(r+L::kColor))),int(int16_t(ld16(r+L::kColor+2))),int(int16_t(ld16(r+L::kColor+4))),int(int16_t(ld16(r+L::kColor+6))),
+            ldf32(r+L::kPower),ldf32(r+L::kFlicker),w.c_str());
+    }
+    if(!L::memory())return;
+    const uint32_t save=ld32(kSave);const float hour=save?float(u32_as_f32(ld32(save+0x44)))/15.0f:12;const bool day=hour>=6&&hour<18;
+    const uint32_t visit=(room>=0&&room<=63)?ld32(GD(0x1047E8F0)+uint32_t(room)*0x22C):0;
+    uint32_t slot=0;
+    for(auto&a:g_actors){
+        for(size_t i=0;i<a.spec.lights.size()&&i<4;++i){
+            const auto&spec=a.spec.lights[i];
+            if(slot>=L::kSlots){static bool told=false;if(!told){told=true;LOG("[lights] %s:%s light %u left out: the port has %u light slots",a.mod.c_str(),a.spec.id.c_str(),unsigned(i+1),L::kSlots);}continue;}
+            const uint32_t rec=L::memory()+slot*L::kRecordBytes;++slot;
+            const bool here=a.spec.room==unsigned(room)&&std::strncmp(reinterpret_cast<const char*>(mem::ptr(kStage)),a.spec.stage.c_str(),8)==0;
+            const bool want=here&&visit&&eligible(a)&&(spec.time.empty()||(spec.time=="day")==day);
+            if(!want){
+                if(a.light_on[i]){probe=*c;g_call(&probe,kPlightCut,{rec});a.light_on[i]=false;
+                    LOG("[lights] %s:%s light %u off (%s)",a.mod.c_str(),a.spec.id.c_str(),unsigned(i+1),here?"its time or conditions no longer hold":"Link left its room");}
+                continue;
+            }
+            if(a.light_on[i]&&a.light_room[i]==visit)continue;
+            // (re)register: cut first (a light not in the game's list is not found: nothing happens)
+            probe=*c;g_call(&probe,kPlightCut,{rec});
+            std::memset(mem::ptr(rec),0,L::kRecordBytes);probe=*c;g_call(&probe,kLightCt,{rec});
+            const float x=a.spec.position.x+spec.offset.x,y=a.spec.position.y+spec.offset.y,z=a.spec.position.z+spec.offset.z;
+            stf32(rec+L::kPos,x);stf32(rec+L::kPos+4,y);stf32(rec+L::kPos+8,z);
+            st16(rec+L::kColor,uint16_t(spec.color[0]));st16(rec+L::kColor+2,uint16_t(spec.color[1]));st16(rec+L::kColor+4,uint16_t(spec.color[2]));st16(rec+L::kColor+6,255);
+            stf32(rec+L::kPower,spec.power);stf32(rec+L::kFlicker,spec.flicker);
+            probe=*c;g_call(&probe,kPlightSet,{rec});a.light_on[i]=true;a.light_room[i]=visit;
+            std::string w;char b[16];for(uint32_t o=0;o<0x20;o+=4){std::snprintf(b,sizeof b," %08X",ld32(rec+o));w+=b;}
+            LOG("[lights] %s:%s light %u on: point light %08X at %.1f %.1f %.1f, colour %d %d %d power %.1f flicker %.1f%s; words%s",a.mod.c_str(),a.spec.id.c_str(),unsigned(i+1),rec,
+                double(x),double(y),double(z),int(spec.color[0]),int(spec.color[1]),int(spec.color[2]),double(spec.power),double(spec.flicker),spec.time.empty()?"":(" ("+spec.time+" only)").c_str(),w.c_str());
+        }
+    }
+}
 void room_loaded(Cpu* c,int room) {
     if(!g_installed||!g_scratch)return;
     if(room>=0&&room<=63)story_game_objects::note_room(ld32(GD(0x1047E8F0)+uint32_t(room)*0x22C));
@@ -975,12 +1025,14 @@ void service(Cpu* c){
                 small.push_back({a.spec.position.x,a.spec.position.y,a.spec.position.z,a.spec.scale.x});
         effect_scale::set(std::move(small));
     }
+    service_lights(c,room);
     room_loaded(c,room);publish_islands(c,player);
     const float observer_x=ldf32(player+0x314),observer_z=ldf32(player+0x31C);
     int observer_square=-1;if(std::isfinite(observer_x)&&std::isfinite(observer_z)){const auto place=story_chart::square_place(observer_x,observer_z);observer_square=1+(place.row+3)*7+place.column+3;}
     story_world_visuals::service(c,reinterpret_cast<const char*>(mem::ptr(kStage)),room,observer_square);
 }
-void state_loaded(){if(combat_declared())story_enemy_ownership::state_loaded();if(enemies_declared()){story_enemies::state_loaded();story_enemy_children::state_loaded();}
+void state_loaded(){for(auto&a:g_actors)for(auto&on:a.light_on)on=false;  // the port lights register again (cut first, so never twice)
+    if(combat_declared())story_enemy_ownership::state_loaded();if(enemies_declared()){story_enemies::state_loaded();story_enemy_children::state_loaded();}
     story_world_visuals::state_loaded();story_world_arrival::state_loaded();mod_actor::state_loaded();story_props::state_loaded();story_switches::state_loaded();cancel_talk("state-load",false,true);g_opening=nullptr;
     for(size_t i=0;i<g_actors.size();++i){auto&a=g_actors[i];const uint32_t slot=g_scratch?g_scratch+128+uint32_t(i)*4:0;const uint32_t id=slot?ld32(slot):0;a.process=id?id:0xFFFFFFFFu;a.deleting=false;a.restore_talk=a.spec.actor=="resident"||a.spec.actor=="sign";a.restore_quarantined=false;
         if(a.enemy_token){story_enemy_ownership::Binding binding;const bool known=story_enemy_ownership::binding_state(a.enemy_token,binding);const uint32_t epoch=g_scratch?ld32(g_scratch+kEnemyEpochScratchOffset+uint32_t(i)*4):0;const bool queued=known&&(binding.state==story_enemy_ownership::BindingState::Queued||binding.state==story_enemy_ownership::BindingState::Active);const bool fresh=known&&binding.state==story_enemy_ownership::BindingState::Fresh;const bool retired=known&&binding.state==story_enemy_ownership::BindingState::Retired;const bool identity_ok=queued&&a.process==binding.pid&&identity::matches(mem::ptr(g_scratch+kIdentityScratchOffset+uint32_t(i)*identity::kRecordBytes),a.fingerprint);const bool no_pid=a.process==0xFFFFFFFFu;

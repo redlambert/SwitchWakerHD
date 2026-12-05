@@ -8,6 +8,15 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+VERSION = "v34"
+# v34, Dec 5 2026: (1) Link can go into the water. The outset model gets collision of its own (a mesh "outset_col"):
+# every piece's faces as before (the house wood as col_wood, the rest col_stone), but the water no longer as stone:
+# deep water (WATER_SWIM_DEPTH or more over the floor under it) is col_water at its surface, so Link swims; shallow
+# water is col_shallow laid on the floor under it, so Link wades with the water drawn over his legs. The other water
+# layers (the rings, the dark under-surface) get no collision. (2) Lights: every Blender Point Light whose name starts
+# with PortLight (up to 4) is written to the dyer's entry as a port light ("lights"): its colour from the light's
+# colour, its power and flicker from custom properties "power" and "flicker" (defaults LIGHT_POWER, LIGHT_FLICKER),
+# "time" day or night to keep it to that time. The report's first line is the script's version.
 # v33, Dec 4 2026: the wooden planks Alec took from Windfall (polySurface4323.6124/.6125) went out as one flat square
 # each, which the game draws from one side only: flat Windfall pieces now get a back side. Modifiers are also applied.
 # v32, Dec 4 2026: the bowl (VktSD*) is a group of its own, "bowl", with the Ep archive's texture (in outset the
@@ -164,6 +173,22 @@ NIGHT_ONLY = {"flame"}
 # strip (texture Txa_umi_kage_01, "sea shadow"), the black band around the vat's water. (v17 left out SC_01_mizu
 # instead: that was the blue water itself, so it is back)
 LEAVE_OUT_MATERIALS = {"SC_01_mizu_v_x_2_"}
+# (v34) groups that get collision of their own (a "<group>_col" mesh in the GLB) instead of the game taking every
+# drawn face as stone: their water lets Link in
+COLLISION_GROUPS = {"outset"}
+# the water material Link goes into (the blue surface); the other water materials (rings, the dark under-surface)
+# get no collision. If no piece has it, the water material with the most area is used
+WATER_SURFACE = "SC_01_mizu"
+# water at least this deep over the floor under it (metres) is swum in (col_water at its surface); shallower water is
+# waded through (col_shallow on its floor). The game's own swimming needs about 2 m (docs/world-objects.md "Water")
+WATER_SWIM_DEPTH = 1.5
+SHALLOW_LIFT = 0.01   # col_shallow lies this far above the floor under the water (metres)
+# a piece's faces whose material name has one of these parts are wood (col_wood); everything else is col_stone
+WOOD_PARTS = ("_ie_", "iehasira", "hasira", "_ita", "taru", "hako", "wood", "ki_")
+# (v34) port lights: Blender Point Lights whose name starts with this, written to the dyer's entry (at most 4)
+LIGHT_PREFIX = "PortLight"
+LIGHT_POWER = 500.0     # the light's reach (the game's own unit; the game log's "[lights] the game's" lines show its lamps')
+LIGHT_FLICKER = 250.0   # how much the game makes it flicker (0: steady)
 # (v20) Outset's water materials, and how near the dyer (metres) a piece with one is always exported
 WATER_PREFIX = "SC_01_mizu"
 WATER_REACH = 5.0
@@ -235,7 +260,15 @@ def glb_counts(path):
     doubled = set()
     materials = j.get("materials", [])
     attributes = {}
+    collision = {}
     for mesh in j.get("meshes", []):
+        if mesh.get("name", "").endswith("_col"):
+            # (v34) the collision mesh: not drawn, counted on its own (triangles per col_ material)
+            for p in mesh["primitives"]:
+                name = materials[p["material"]].get("name", "?") if "material" in p else "?"
+                t = j["accessors"][p["indices"]]["count"] // 3 if "indices" in p else j["accessors"][p["attributes"]["POSITION"]]["count"] // 3
+                collision[name] = collision.get(name, 0) + t
+            continue
         for p in mesh["primitives"]:
             prims += 1
             for a in p["attributes"]:
@@ -248,6 +281,7 @@ def glb_counts(path):
             verts += n * (2 if two else 1)
             tris += t * (2 if two else 1)
     glb_counts.attributes = attributes
+    glb_counts.collision = collision
     return verts, tris, sorted(doubled), prims
 
 
@@ -351,6 +385,134 @@ def remove_glow_flame():
                 bpy.data.materials.remove(m)
 
 
+def collision_material(name):
+    """(v34) the col_ material of that name, made if the file has none (returns it and whether it was made)"""
+    m = bpy.data.materials.get(name)
+    if m is not None:
+        return m, False
+    return bpy.data.materials.new(name), True
+
+
+def build_collision(group, copies, origin, room_tree):
+    """(v34) the group's collision as one mesh object "<group>_col" (anchor-relative, like the copies): every face as
+    col_wood or col_stone, except water. The water surface (WATER_SURFACE) becomes col_water at its level when it is
+    WATER_SWIM_DEPTH or more over the floor under it (Link swims), else col_shallow laid on that floor (Link wades);
+    the floor is the highest of Windfall's ground and the group's own faces under it. Returns (object, made materials)"""
+    solid = {"col_stone": [], "col_wood": []}
+    water = {}
+    surfaces = {}
+    for c in copies:
+        me = c.data
+        me.calc_loop_triangles()
+        slots = [plain(sl.material.name) if sl.material else "" for sl in c.material_slots]
+        for lt in me.loop_triangles:
+            mat = slots[lt.material_index] if lt.material_index < len(slots) else ""
+            pts = [me.vertices[i].co.copy() for i in lt.vertices]
+            if mat.startswith(WATER_PREFIX):
+                water.setdefault(mat, []).append(pts)
+                continue
+            low = "_" + mat.lower() + "_"
+            kind = "col_wood" if any(w in low for w in WOOD_PARTS) else "col_stone"
+            solid[kind].append(pts)
+            surfaces.setdefault(mat or "(no material)", kind)
+    for mat, kind in sorted(surfaces.items()):
+        say("    collision: %s faces are %s" % (mat, kind))
+    pick = WATER_SURFACE if WATER_SURFACE in water else None
+    if pick is None and water:
+        def area_of(tris):
+            return sum(((b - a).cross(cc - a)).length / 2 for a, b, cc in tris)
+        pick = max(sorted(water), key=lambda m: area_of(water[m]))
+    for mat in sorted(water):
+        if mat != pick:
+            say("    collision: %s (water, %d faces): no collision (only %s is the water Link goes into)" % (mat, len(water[mat]), pick))
+    # the floor under the water: Windfall's ground and the group's own solid faces
+    flat = [t for k in solid.values() for t in k]
+    own_tree = None
+    if flat:
+        vs, fs = [], []
+        for t in flat:
+            fs.append((len(vs), len(vs) + 1, len(vs) + 2))
+            vs.extend(v + ANCHOR for v in t)
+        own_tree = BVHTree.FromPolygons(vs, fs)
+
+    def floor_under(p):
+        best = None
+        start = Vector((p.x, p.y, p.z - 0.005))
+        for tr in (room_tree, own_tree):
+            if tr is None:
+                continue
+            hit = tr.ray_cast(start, Vector((0, 0, -1)), 50)
+            if hit[0] is not None and (best is None or hit[0].z > best):
+                best = hit[0].z
+        return best
+
+    wet = []
+    kind = None
+    if pick:
+        tris = water[pick]
+        depths, missing = [], 0
+        for t in tris:
+            for v in t:
+                f = floor_under(v + ANCHOR)
+                if f is None:
+                    missing += 1
+                else:
+                    depths.append(v.z + ANCHOR.z - f)
+        deepest = max(depths) if depths else 0.0
+        kind = "col_water" if deepest >= WATER_SWIM_DEPTH else "col_shallow"
+        say("    water: %s, %d faces, %.0f to %.0f cm deep over the floor under it%s" % (
+            pick, len(tris), (min(depths) if depths else 0) * 100, deepest * 100,
+            "; NO FLOOR found under %d point(s)" % missing if missing else ""))
+        if kind == "col_water":
+            say("    water: %s (%.0f cm or deeper): col_water at its surface, Link swims in it" % (pick, WATER_SWIM_DEPTH * 100))
+            for t in tris:
+                wet.append(list(t))
+        else:
+            say("    water: under %.0f cm: col_shallow laid %.0f cm over the floor under it, Link wades through it" % (WATER_SWIM_DEPTH * 100, SHALLOW_LIFT * 100))
+            for t in tris:
+                laid = []
+                for v in t:
+                    f = floor_under(v + ANCHOR)
+                    z = (f - ANCHOR.z + SHALLOW_LIFT) if f is not None else v.z - 0.3
+                    laid.append(Vector((v.x, v.y, z)))
+                wet.append(laid)
+        # ground faces face up
+        for t in wet:
+            if (t[1] - t[0]).cross(t[2] - t[0]).z < 0:
+                t[1], t[2] = t[2], t[1]
+    elif water:
+        say("    water: none of the water materials is in the group")
+    bm = bmesh.new()
+    names = []
+    made = []
+    obj_me = bpy.data.meshes.new(group + "_col")
+    for kind_name, tris in list(solid.items()) + ([(kind, wet)] if kind else []):
+        if not tris:
+            continue
+        mat, new = collision_material(kind_name)
+        if new:
+            made.append(mat)
+        obj_me.materials.append(mat)
+        index = len(names)
+        names.append(kind_name)
+        for t in tris:
+            vs = [bm.verts.new(v) for v in t]
+            try:
+                f = bm.faces.new(vs)
+                f.material_index = index
+            except ValueError:
+                pass
+    bm.to_mesh(obj_me)
+    bm.free()
+    ob = bpy.data.objects.new(group + "_col", obj_me)
+    bpy.context.scene.collection.objects.link(ob)
+    counts = {}
+    for poly in obj_me.polygons:
+        counts[names[poly.material_index]] = counts.get(names[poly.material_index], 0) + 1
+    say("    collision: %s" % ", ".join("%d %s" % (n, k) for k, n in sorted(counts.items())))
+    return ob, made
+
+
 def seg_xy(p, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     l2 = dx * dx + dy * dy
@@ -358,7 +520,7 @@ def seg_xy(p, a, b):
     return math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy), a[2] + (b[2] - a[2]) * t
 
 
-report = []
+report = ["Export script %s (Dec 5 2026)" % VERSION]
 say = report.append
 
 
@@ -593,6 +755,11 @@ def main():
         if not copies:
             say("%s: nothing left to export" % group)
             continue
+        # (v34) collision of its own: the water lets Link in
+        col_made = []
+        col_obj = None
+        if group in COLLISION_GROUPS:
+            col_obj, col_made = build_collision(group, copies, origin, tree)
         bpy.context.view_layer.objects.active = copies[0]
         facing = {}
         for c in copies:
@@ -604,6 +771,8 @@ def main():
             # object and material: joined, it is one per material
             bpy.ops.object.join()
             copies = [bpy.context.view_layer.objects.active]
+        if col_obj is not None:
+            col_obj.select_set(True)
         path = os.path.join(OUT, group + ".glb")
         # the game's own shading (vertex colours) goes with the pieces: Blender writes them only when asked, and
         # without them the kit materials draw at full brightness (white), brighter than the island around them
@@ -619,6 +788,13 @@ def main():
                                   export_image_format="NONE", export_materials="EXPORT", **colours)
         for c in copies:
             bpy.data.objects.remove(c, do_unlink=True)
+        if col_obj is not None:
+            col_me = col_obj.data
+            bpy.data.objects.remove(col_obj, do_unlink=True)
+            bpy.data.meshes.remove(col_me)
+            for m in col_made:
+                if m.users == 0:
+                    bpy.data.materials.remove(m)
         side = path + ".textures.json"
         if "archive" in spec:
             with open(side, "w") as f:
@@ -640,6 +816,11 @@ def main():
         say("    " + ", ".join(sorted(o.name for o in objs)))
         attrs = getattr(glb_counts, "attributes", {})
         say("    GLB data: " + ", ".join("%s in %d of %d primitives" % (a, n, prims) for a, n in sorted(attrs.items())))
+        cols = getattr(glb_counts, "collision", {})
+        if cols:
+            say("    collision in the GLB (%s_col): %s" % (group, ", ".join("%d triangles %s" % (n, k) for k, n in sorted(cols.items()))))
+        elif group in COLLISION_GROUPS:
+            say("    WARNING: no collision mesh in the GLB: the game takes every drawn face as stone")
         uvmaps = sorted({len(o.data.uv_layers) for o in objs})
         say("    UV maps per piece in Blender: %s" % ", ".join(str(n) for n in uvmaps))
         shaded = [o.name for o in objs if getattr(o.data, "color_attributes", None) and len(o.data.color_attributes)]
@@ -826,6 +1007,45 @@ def main():
             else:
                 say("dyer: rug %s is not in the scene, facing left as it was" % RUG)
             say("dyer: %s's feet at (%.4f, %.4f, %.4f) -> game (%.1f, %.1f, %.1f)" % (DYER_STAND_IN, feet.x, feet.y, feet.z, x, y, z))
+        # (v34) port lights: Blender Point Lights named PortLight..., written to the dyer's entry (offsets from her spot)
+        if "dyer" in actors:
+            found = sorted((o for o in bpy.data.objects if o.type == "LIGHT" and o.name.startswith(LIGHT_PREFIX)), key=lambda o: o.name)
+            entry = []
+            here = actors["dyer"]["position"]
+            for o in found:
+                if o.data.type != "POINT":
+                    say("%s: a %s light, not a Point Light: left out" % (o.name, o.data.type.title()))
+                    continue
+                if len(entry) == 4:
+                    say("%s: left out, the port takes 4 lights per actor" % o.name)
+                    continue
+                gx, gy, gz = game(o.matrix_world.translation)
+                off = {"x": round(gx - here["x"], 1), "y": round(gy - here["y"], 1), "z": round(gz - here["z"], 1)}
+                if max(abs(off[k]) for k in off) > 5000:
+                    say("%s: more than 50 m from the dyer: left out" % o.name)
+                    continue
+                rgb = [max(0, min(1023, int(round(ch * 255)))) for ch in o.data.color[:3]]
+
+                def prop(key, default):
+                    for holder in (o, o.data):
+                        if key in holder.keys():
+                            return holder[key]
+                    return default
+                power = float(prop("power", LIGHT_POWER))
+                flicker = float(prop("flicker", LIGHT_FLICKER))
+                when = str(prop("time", "")).strip().lower()
+                one = {"color": rgb, "power": max(0.0, min(100000.0, power)), "flicker": max(0.0, min(100000.0, flicker)), "offset": off}
+                if when in ("day", "night"):
+                    one["time"] = when
+                entry.append(one)
+                say("%s: port light %d at game (%.1f, %.1f, %.1f), colour %d %d %d, power %.0f, flicker %.0f%s" % (
+                    o.name, len(entry), gx, gy, gz, rgb[0], rgb[1], rgb[2], one["power"], one["flicker"],
+                    ", %s only" % when if "time" in one else ", day and night"))
+            if entry:
+                actors["dyer"]["lights"] = entry
+            else:
+                actors["dyer"].pop("lights", None)
+                say("port lights: none (no Point Light named %s...)" % LIGHT_PREFIX)
         lamp_pieces = [bpy.data.objects[n] for n, g in taken.items() if g == "lamp"]
         for fid, (lamp_name, empty_name) in FLAMES.items():
             if glow and "flame" in GROUPS:

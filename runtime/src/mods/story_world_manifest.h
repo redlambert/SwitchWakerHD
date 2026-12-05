@@ -70,6 +70,11 @@ struct ManifestGrapplePoint {std::string id;WorldPoint position;float yaw=0;};
 struct ManifestBuoyancy {float draft=0,damping=.25f,max_tilt=10;};
 struct ManifestDrift {float wind_speed=0,max_speed=30;WorldPoint current;};
 struct ManifestAnchor {bool enabled=false;WorldPoint point;float radius=0;};
+// (Dec 5 2026) a port light ("lights" in any actor's entry, game_lights.h): a point light of the game's own kind
+// (dKy_plight_set) at the actor's declared position plus offset (game units), with colour (r, g, b, 0..1023), power
+// (its reach) and flicker; "time" "day" or "night" keeps it to that time. It is registered while Link is in the
+// actor's stage and room and its conditions hold, and cut when he leaves.
+struct ManifestLight {int16_t color[3]={255,170,90};float power=500,flicker=250;WorldPoint offset;std::string time;};
 struct ManifestActor {
     std::string id,actor,stage,kind,model,animation,prompt="check",texture,texture_digest; unsigned room=0,texture_token=0;
     float collision_radius=30,collision_height=100; bool pushable=false;
@@ -99,6 +104,7 @@ struct ManifestActor {
     std::string when_flag,when_not_flag;std::vector<QuestCondition> quests;std::vector<ManifestTalk> talks;
     // `variant` above is also a game object's catalogue variant ("actor": "game:<id>", story_game_objects_catalogue.h)
     bool game_object()const{return story_game_objects::is_reference(actor);}
+    std::vector<ManifestLight> lights;  // port lights next to it (ManifestLight, at most 4)
     // game pieces ("actor": "piece:<id>", story_game_pieces_catalogue.h): the piece's neutral id; the placement
     // is a static world object whose model and collision are the piece's (model and collision_mesh "piece:<id>")
     std::string piece;
@@ -312,10 +318,26 @@ inline bool place(const Value& v,std::string& stage,unsigned& room) {
     room=unsigned(v.get("room").number);return true;
 }
 // A game object ("actor": "game:<id>", story_game_objects_catalogue.h): a catalogued id, its variant,
+// (Dec 5 2026) an actor's port lights (ManifestLight): a list of up to 4 of
+// {color: [r, g, b] 0..1023, power 0..100000, flicker 0..100000, offset: {x, y, z} within 5000, time: day or night}
+inline bool lights(const Value& v,ManifestActor& a,std::string& why) {
+    const std::string bad="actor "+a.id+": lights is a list of up to 4 of {color: [r, g, b] 0..1023, power 0..100000, flicker 0..100000, offset: {x, y, z} within 5000, time: day or night}";
+    if(v.type!=Value::Array||v.array.empty()||v.array.size()>4)return why=bad,false;
+    for(const auto& l:v.array){ManifestLight L;
+        if(l.type!=Value::Object||!keys(l,{"color","power","flicker","offset","time"}))return why=bad,false;
+        if(l.object.contains("color")){const auto& k=l.get("color");if(k.type!=Value::Array||k.array.size()!=3)return why=bad,false;
+            for(size_t i=0;i<3;i++){float f=0;if(!number(k.array[i],0,1023,f))return why=bad,false;L.color[i]=int16_t(f);}}
+        if(l.object.contains("power")&&!number(l.get("power"),0,100000,L.power))return why=bad,false;
+        if(l.object.contains("flicker")&&!number(l.get("flicker"),0,100000,L.flicker))return why=bad,false;
+        if(l.object.contains("offset")&&(!keys(l.get("offset"),{"x","y","z"})||!point(l.get("offset"),L.offset,5000)))return why=bad,false;
+        if(l.object.contains("time")){const auto& k=l.get("time");if(k.type!=Value::String||(k.text!="day"&&k.text!="night"))return why=bad,false;L.time=k.text;}
+        a.lights.push_back(L);}
+    return true;
+}
 // stage, room, position, a turn and a uniform scale inside the entry's limits, and nothing else (no
 // params, flags, then, paths or dialogue). `need`: the manifest's requires.game_objects (0: none).
 inline bool game_object_fields(const Value& v,unsigned need,ManifestActor& a,std::string& why,const story_game_objects::Catalogue& c=story_game_objects::catalogue()) {
-    for(const auto&[key,value]:v.object){bool allowed=false;for(const char*name:{"id","actor","variant","stage","room","position","rotation","scale","when"})allowed|=key==name;
+    for(const auto&[key,value]:v.object){bool allowed=false;for(const char*name:{"id","actor","variant","stage","room","position","rotation","scale","when","lights"})allowed|=key==name;
         if(!allowed)return why="actor "+a.id+": a game object takes only id, actor, variant, stage, room, position, rotation, scale and when (not \""+key+"\": no params, flags, then, paths or dialogue)",false;}
     const std::string ref=story_game_objects::reference(a.actor);const auto* e=c.find(ref);
     if(!e)return why="actor "+a.id+": \""+a.actor+"\" is not in the game objects catalogue",false;
@@ -509,8 +531,9 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
     unsigned need=0;if(m.get("requires").type==Value::Object&&!story_game_objects::required_version(m,std::max(story_game_objects::catalogue().version,story_game_pieces::catalogue().version),need,why))return false;
     unsigned chart_marker_count=0,calm_water_count=0;
     for(const auto& v:list.array){ManifestActor a;
-        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","ignore_villagers","ignore_walls","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant"}))return why="unknown actor field",false;
+        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","ignore_villagers","ignore_walls","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant","lights"}))return why="unknown actor field",false;
         if(!id(v.get("id")))return why="invalid actor id",false;a.id=v.get("id").text;a.actor=v.get("actor").string();
+        if(v.object.contains("lights")&&!lights(v.get("lights"),a,why))return false;
         if(story_game_pieces::is_reference(a.actor)){
             if(!game_piece_fields(v,need,a,why))return false;
             unsigned count=placed_actors(a);for(const auto& old:out){if(old.id==a.id)return why="duplicate actor id",false;if(old.stage==a.stage&&old.room==a.room)count+=placed_actors(old);}

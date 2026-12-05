@@ -935,6 +935,28 @@ A full save state made with an earlier version keeps its world objects' collisio
 (before the water, ice and void materials, and with `col_metal` still hurting Link) until the room
 loads again; then the objects get their collision anew.
 
+## Port lights
+
+(this fork, Dec 2026) Any actor can carry up to 4 point lights of the game's own kind, the light a torch or a
+flame gives: the game lights models and ground near it with its own cel-shaded light code, and makes it flicker.
+
+```json
+"lights": [{"color": [255, 170, 90], "power": 500, "flicker": 250, "offset": {"x": 0, "y": 120, "z": 0}, "time": "night"}]
+```
+
+| Field | Meaning |
+|---|---|
+| `color` | Red, green, blue, 0 to 1023 each (255 is full) |
+| `power` | How far it reaches, in the game's own unit (0 to 100000) |
+| `flicker` | How much the game makes it flicker (0: steady) |
+| `offset` | From the actor's declared position, game units, within 5000 each way |
+| `time` | Optional: `day` or `night`; without it the light is on day and night |
+
+A light is on while Link is in the actor's stage and room and the actor's conditions hold, and off when he leaves.
+The port has 8 light slots in all. Its record layout is the GameCube game's (not yet confirmed for HD): the game log
+shows each light it turns on (`[lights] <mod>:<id> light 1 on`) and what the game's own lights hold
+(`[lights] the game's point light ...`), to compare.
+
 ## Grapple points
 
 A grapple point marks the attachment position on a visible beam or post. Add it

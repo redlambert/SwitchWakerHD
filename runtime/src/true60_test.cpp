@@ -37,6 +37,7 @@
 #include "runtime.h"
 #include "true60.h"
 #include "mods/fast_forward.h"
+#include "mods/game_lights.h"
 #include "game_clock.h"
 #include "savestate.h"
 #include "input.h"
@@ -523,13 +524,14 @@ void light_trace(int fn, Cpu* c) {
     fflush(f);
 }
 }  // namespace
+// (Dec 5 2026) the game's own light registrations are also noted for the port's lights (mods/game_lights.h)
 extern "C" {
 void f_025564B4_orig(Cpu* c); void f_0255A2B8_orig(Cpu* c); void f_0255A374_orig(Cpu* c); void f_0255B9C8_orig(Cpu* c); void f_0255BA9C_orig(Cpu* c);
-void hook_025564B4(Cpu* c) { light_trace(0, c); f_025564B4_orig(c); }
-void hook_0255A2B8(Cpu* c) { light_trace(1, c); f_0255A2B8_orig(c); }
-void hook_0255A374(Cpu* c) { light_trace(2, c); f_0255A374_orig(c); }
-void hook_0255B9C8(Cpu* c) { light_trace(3, c); f_0255B9C8_orig(c); }
-void hook_0255BA9C(Cpu* c) { light_trace(4, c); f_0255BA9C_orig(c); }
+void hook_025564B4(Cpu* c) { light_trace(0, c); game_lights::note_set(c->r[3], c->lr, 0); f_025564B4_orig(c); }
+void hook_0255A2B8(Cpu* c) { light_trace(1, c); game_lights::note_set(c->r[3], c->lr, 0); f_0255A2B8_orig(c); }
+void hook_0255A374(Cpu* c) { light_trace(2, c); game_lights::note_cut(c->r[3], 0); f_0255A374_orig(c); }
+void hook_0255B9C8(Cpu* c) { light_trace(3, c); game_lights::note_set(c->r[3], c->lr, 1); f_0255B9C8_orig(c); }
+void hook_0255BA9C(Cpu* c) { light_trace(4, c); game_lights::note_cut(c->r[3], 1); f_0255BA9C_orig(c); }
 }
 
 namespace true60_test {
