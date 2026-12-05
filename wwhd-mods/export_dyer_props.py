@@ -8,6 +8,8 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# v33, Dec 4 2026: the wooden planks Alec took from Windfall (polySurface4323.6124/.6125) went out as one flat square
+# each, which the game draws from one side only: flat Windfall pieces now get a back side. Modifiers are also applied.
 # v32, Dec 4 2026: the bowl (VktSD*) is a group of its own, "bowl", with the Ep archive's texture (in outset the
 # cache build stopped: VktSD_v is not a material of Outset's room).
 # v31, Dec 4 2026: the dyer's flame sits in the mini torch bowl (an object whose name starts with VktSD, or a lamp
@@ -532,9 +534,16 @@ def main():
             continue
         bpy.ops.object.select_all(action="DESELECT")
         copies = []
+        dg = bpy.context.evaluated_depsgraph_get()
         for o in objs:
             c = o.copy()
-            c.data = o.data.copy()
+            if o.type == "MESH" and any(m.show_viewport for m in o.modifiers):
+                # (v33) the shape as Blender shows it, modifiers applied (Solidify and the like)
+                c.data = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+                c.modifiers.clear()
+                say("%s: modifiers applied (%s)" % (o.name, ", ".join(m.type.title() for m in o.modifiers if m.show_viewport)))
+            else:
+                c.data = o.data.copy()
             bpy.context.scene.collection.objects.link(c)
             c.parent = None
             c.matrix_world = o.matrix_world.copy()
@@ -562,6 +571,25 @@ def main():
                 bpy.data.objects.remove(c, do_unlink=True)
         if dropped:
             say("%s: %d face(s) of %s left out" % (group, dropped, ", ".join(sorted(LEAVE_OUT_MATERIALS))))
+        # (v33) a flat piece of Windfall's (a board or card the game draws from one side only, as against a wall) gets
+        # a back side, so it shows from behind too
+        if group == WINDFALL_GROUP:
+            for c in copies:
+                ns = [p.normal for p in c.data.polygons]
+                if not ns:
+                    continue
+                flat = all(abs(n.dot(ns[0])) > 0.99 for n in ns)
+                if not flat:
+                    say("%s: %d face(s), not flat" % (origin[c].name, len(ns)))
+                    continue
+                bm = bmesh.new()
+                bm.from_mesh(c.data)
+                dup = bmesh.ops.duplicate(bm, geom=list(bm.faces))
+                back = [g for g in dup["geom"] if isinstance(g, bmesh.types.BMFace)]
+                bmesh.ops.reverse_faces(bm, faces=back)
+                bm.to_mesh(c.data)
+                bm.free()
+                say("%s: a flat piece (%d face(s), facing one way): back side added so it shows from both sides" % (origin[c].name, len(ns)))
         if not copies:
             say("%s: nothing left to export" % group)
             continue
