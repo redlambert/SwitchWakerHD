@@ -971,7 +971,7 @@ void service(Cpu* c){
     {
         std::vector<effect_scale::Point> small;
         for(const auto& a:g_actors)
-            if(a.game&&a.game_checked&&!a.deleting&&a.process!=0xFFFFFFFFu&&a.spec.actor=="game:flame"&&a.spec.scale.x<1)
+            if(a.game&&a.spec.actor=="game:flame"&&a.spec.scale.x<1)  // known before the game makes it: its fire may start in its first frames
                 small.push_back({a.spec.position.x,a.spec.position.y,a.spec.position.z,a.spec.scale.x});
         effect_scale::set(std::move(small));
     }

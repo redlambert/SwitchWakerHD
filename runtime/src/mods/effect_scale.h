@@ -28,4 +28,14 @@ inline bool at(float x, float y, float z, float& scale, float& distance) {
     }
     return distance <= kEffectScaleReach;
 }
+// (Dec 4 2026, a probe) emitters made near a small game:flame by the low-level emitter maker (02821448), whatever
+// called it: their first calc logs which of their fields hold the size the particles get (interp_fx.cpp)
+inline std::vector<uint32_t>& watched() { static std::vector<uint32_t> w; return w; }
+inline void watch(uint32_t emitter) { std::lock_guard<std::mutex> l(mu()); if (watched().size() < 8) watched().push_back(emitter); }
+inline bool take(uint32_t emitter) {
+    std::lock_guard<std::mutex> l(mu());
+    for (auto it = watched().begin(); it != watched().end(); ++it)
+        if (*it == emitter) { watched().erase(it); return true; }
+    return false;
+}
 }  // namespace effect_scale

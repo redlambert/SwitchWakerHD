@@ -7,6 +7,8 @@
 //
 // WWHD addresses are from the generated code (build/gen) of the functions named in build/names.tsv;
 // the GameCube source lines are in tww/src/d/actor/d_a_player_main.cpp.
+#include "mods/effect_scale.h"
+#include <cmath>
 #include <cmath>
 
 #include "runtime.h"
@@ -220,7 +222,24 @@ T60_FENCE_LINK(023FD4E4, (void)0)      // daPy_lk_c::startRestartRoom
 T60_FENCE_LINK(023DC7AC, (void)0)      // daPy_lk_c::deleteEquipItem
 T60_FENCE_ANY(025E14A8, c->r[3] = 0xFFFFFFFFu)  // fpcSCtRq_Request: no process created
 T60_FENCE_ANY(025DFAB8, c->r[3] = 0)            // fpcM_FastCreate
-T60_FENCE_ANY(02821448, c->r[3] = 0)            // JPAEmitterManager::createSimpleEmitterID
+// JPAEmitterManager::createSimpleEmitterID (manager, position, effect id, group, resource, ...): fenced as above; and
+// (Dec 4 2026, a probe) an emitter made within 3 m of a small game:flame is logged with its caller and watched
+extern "C" void f_02821448_orig(Cpu* c);
+extern "C" void hook_02821448(Cpu* c) {
+    if (true60::enabled() && true60::preview()) { c->r[3] = 0; return; }
+    const uint32_t pos = c->r[4], id = c->r[5], group = c->r[6], lr = c->lr;
+    float px = 0, py = 0, pz = 0, s = 1, d = INFINITY;
+    const bool valid = pos >= mem::kMem2Start && pos + 12 <= mem::kMem2End;
+    if (valid) px = ldf32(pos), py = ldf32(pos + 4), pz = ldf32(pos + 8), effect_scale::at(px, py, pz, s, d);
+    f_02821448_orig(c);
+    if (valid && d < 300) {
+        static unsigned logged = 0;
+        if (logged++ < 40)
+            LOG("[effects] maker: effect %04X group %u from %08X at %.1f %.1f %.1f, %.1f from a small game:flame: emitter %08X",
+                unsigned(id & 0xFFFF), unsigned(group & 0xFF), lr, px, py, pz, d, c->r[3]);
+        if (c->r[3] && d <= effect_scale::kEffectScaleReach) effect_scale::watch(c->r[3]);
+    }
+}
 T60_FENCE_ANY(0200E240, (void)0)                // cCcS::Set
 T60_FENCE_ANY(0253EC0C, c->r[3] = 0)            // dEvt_control_c::order
 T60_FENCE_ANY(0253ED80, c->r[3] = 0)            // dEvt_control_c::orderOld

@@ -30,6 +30,7 @@
 // 64 particles born this step, 128 particle colour/alpha/rotation/axis); WWHD_INTERP_FX_TRACE=n
 // logs n samples per part; WWHD_INTERP_FX_STATS=1 logs counts every 300 steps.
 // test aids: WWHD_SEA_WAVES=1 (full waves everywhere), WWHD_FORCE_RAIN=n (rain count).
+#include "mods/effect_scale.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -1242,6 +1243,20 @@ extern "C" void hook_0282167C(Cpu* c) {
 extern "C" void hook_0281FE40(Cpu* c) {
     uint32_t e = c->r[3];
     f_0281FE40_orig(c);
+    if (effect_scale::take(e)) {  // (Dec 4 2026, a probe) an emitter made next to a small game:flame, at its first calc
+        float sc[3];
+        for (int i = 0; i < 3; i++) sc[i] = (float)ldf32(kEmtrInfo + kInfoScale + 4 * i);
+        std::string same, ones;
+        for (uint32_t o = 0; o + 4 <= 0x264; o += 4) {
+            const float v = (float)ldf32(e + o);
+            char t[8];
+            std::snprintf(t, sizeof t, " %03X", o);
+            if (std::fabs(v - sc[0]) < 1e-4f && sc[0] != 0) same += t;
+            if (ld32(e + o) == 0x3F800000u) ones += t;
+        }
+        LOG("[effects] emitter %08X (effect %04X) first calc: size %.3f %.3f %.3f; its fields equal to it at%s; fields = 1.0 at%s", e,
+            unsigned(ld16(e + 0x260)), sc[0], sc[1], sc[2], same.empty() ? " none" : same.c_str(), ones.empty() ? " none" : ones.c_str());
+    }
     if (!interp::enabled()) return;
     EmtrRec& r = g_emtr[e];
     const uint64_t step = interp::hold_pass_count();
