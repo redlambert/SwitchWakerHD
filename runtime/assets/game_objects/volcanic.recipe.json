@@ -61,6 +61,41 @@
           "id": "flame",
           "label": "Flame",
           "params": "0xFFFFFF01"
+        },
+        {
+          "id": "flame-c2",
+          "label": "Flame (type C2, a test)",
+          "params": "0xFFFFFFC2"
+        },
+        {
+          "id": "flame-82",
+          "label": "Flame (type 82, a test)",
+          "params": "0xFFFFFF82"
+        },
+        {
+          "id": "flame-81",
+          "label": "Flame (type 81, a test)",
+          "params": "0xFFFFFF81"
+        },
+        {
+          "id": "flame-c1",
+          "label": "Flame (type C1, a test)",
+          "params": "0xFFFFFFC1"
+        },
+        {
+          "id": "flame-c0",
+          "label": "Flame (type C0, a test)",
+          "params": "0xFFFFFFC0"
+        },
+        {
+          "id": "flame-bf",
+          "label": "Flame (type BF, a test)",
+          "params": "0xFFFFFFBF"
+        },
+        {
+          "id": "flame-80",
+          "label": "Flame (type 80, a test)",
+          "params": "0xFFFFFF80"
         }
       ],
       "transform": {
@@ -70,13 +105,13 @@
           1
         ]
       },
-            "collision": false,
+      "collision": false,
       "memory": {
         "instance_bytes": 4096,
         "archive_bytes": 0,
         "measured": "no heap of its own; the actor about 2-3 KiB"
       },
-      "notes": "EP type 1: the flame and its light only, no model and no heap; switches 0xFF: always lit",
+      "notes": "EP type 1: the flame and its light only, no model and no heap; switches 0xFF: always lit (Dec 4 2026, test variants flame-XX: the low byte the game itself uses in its stages; where: C2 with the wall lamp in Obshop and Pnezumi; 82 Abesso, Asoko; 81 Link's house (with its wall lamp), Otkura, Abship; C1 Comori, ShipD, kindan; C0 caves, Abship; BF Cave04-06, WarpD; 80 Cave09/10, Ganon's tower)",
       "own_heap": false
     },
     {
