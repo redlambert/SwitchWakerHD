@@ -1,7 +1,100 @@
+Ground: sea_room11_col, 5158 triangles; under the anchor at 4.455 m
+Windfall's own export in the scene (sea_room11): model: lambert84_v_v (2542 faces), lambert12_v_v_2_ (2247 faces), lambert104_v (1705 faces), lambert107_v (1684 faces), test_lambert48_v_v (1644 faces), lambert92_v_v (1484 faces), lambert15_v_v (1311 faces), lambert10_v_v (825 faces), lambert11_v_v (787 faces), lambert100_v_v (769 faces), test_lambert105_v (600 faces), test_lambert49_v_v (566 faces), lambert101_v_v_v (472 faces), lambertaa_v_v_x (457 faces), lambert85_v_v (455 faces), lambert74_v_v (382 faces), lambert2_v_v (280 faces), lambert103_v (226 faces), lambert8_v (211 faces), lambert94_v_v (161 faces), lambert14_v_v (112 faces), lambert95_v_x_v_x (106 faces), lambert75_v_v (100 faces), lambert102_v (63 faces), lambert115_v (52 faces), lambert99_v_v (40 faces), lambert6_v_v (31 faces), lambert98_v_x_v_x (28 faces), lambv_v (26 faces), lambert12_v_v (23 faces), lambert98_v_x_v (12 faces), lambea_v_x_v_x (12 faces); model1: SC_01_umi_v_x_3_ (371 faces), SC_01_umi_v_x (323 faces), SC_01_umi_v_x_2_ (57 faces), SC_01_umi_v (49 faces), SC_01_umi_v_2_ (49 faces), SC_01_umi_2_ (49 faces), SC_01_umi (2 faces), lambert114_v_x (1 faces); model3: lambert125_v (135 faces), lambert125_v_2_ (40 faces)
 
-THE SCRIPT STOPPED HERE:
-Traceback (most recent call last):
-  File "C:\Users\redla\Documents\Dye Shop.blend\export_dyer_props.py", line 494, in <module>
-  File "C:\Users\redla\Documents\Dye Shop.blend\export_dyer_props.py", line 160, in main
-UnboundLocalError: cannot access local variable 'under' where it is not associated with a value
+ie: in no group by name, so it goes in outset (materials A_ie_a_v, A_iehasira_a_v, A_ita3mai_a_v)
+Polygon0.002: in no group by name, so it goes in outset (materials SC_01_mizu_v)
+Polygon1: in no group by name, so it goes in outset (materials SC_01_mizu_v_x)
+water: Polygon0.002 (SC_01_mizu_v) in outset (collection Collection)
+water: Polygon1 (SC_01_mizu_v_x) in outset (collection Collection)
+water: Polygon4.035 (SC_01_mizu_v_x_2_) in outset (collection Collection)
+water: Polygon4.036 (SC_01_mizu_v_x_2_) in outset (collection Collection)
+water: Polygon7.001 (SC_01_mizu) in outset (collection Collection)
+water: Polygon7.002 (SC_01_mizu) in outset (collection Collection)
+windfall: 16 piece(s) drawn with Windfall's own materials: polySurface4323.001, polySurface4323.002, polySurface4323.003, polySurface4323.004, polySurface4323.005, polySurface4323.006, polySurface4323.008, polySurface4323.009, polySurface4323.010, polySurface4323.011, polySurface4323.012, polySurface4323.3564, polySurface4323.3567, polySurface4323.3568, polySurface4323.3569, polySurface4323.3570
+lamp: no pieces left in the scene, so the group is left out
+bowl: no pieces left in the scene, so the group is left out
+Groups: 5 of 8 models (pfigure0, obshop1, vfuku, outset, windfall)
+Left out on purpose: Cylinder, Cylinder.001, ie.1597
 
+WARNING: Fdai FFFFFF08 is not in the scene, not checked
+WARNING: KNOB00D 007FF0FF.001 is not in the scene, not checked
+WARNING: KNOB00D 002FF0FF.004 is not in the scene, not checked
+pfigure0: 80 objects, 80 primitives, 2565 vertices, 2356 triangles as drawn (double-sided, counted twice: U_bin_v)
+    bin.001, bin.002, bin.003, bin.004, bin.005, bin.008, bin.017, bin.021, bin.022, bin.023, bin.025, bin.027, bin.029, bin.030, bin.032, bin.033, bin.034, bin.035, bin.037, bin.038, bin.039, bin.040, bin.041, bin.042, bin.043, bin.046, bin.047, bin.050, bin.052, bin.053, bin.054, bin.055, bin.057, bin.058, bin.059, bin.060, bin.061, bin.062, hude, hude.001, hude.002, hude.003, hude.004, hude.005, hude.006, hude.007, hude.008, hude.009, hude.010, hude.011, hude.012, hude.013, hude.014, hude.015, hude.016, hude.017, hude.018, hude.019, hude.020, nuno1.001, palette, palette.001, palette.002, palette.003, palette.004, palette.006, palette.007, palette.008, palette.009, palette.010, palette.011, palette.012, palette.015, palette.016, palette.017, palette.018, palette.019, palette.020, pentate, toryou
+    GLB data: COLOR_0 in 80 of 80 primitives, COLOR_1 in 7 of 80 primitives, NORMAL in 80 of 80 primitives, POSITION in 80 of 80 primitives, TEXCOORD_0 in 80 of 80 primitives
+    UV maps per piece in Blender: 1
+    game shading (vertex colours): 80 of 80 pieces
+obshop1: 2 objects, 2 primitives, 87 vertices, 68 triangles as drawn
+    rope1, sentakumono
+    GLB data: COLOR_0 in 2 of 2 primitives, NORMAL in 2 of 2 primitives, POSITION in 2 of 2 primitives, TEXCOORD_0 in 2 of 2 primitives
+    UV maps per piece in Blender: 1
+    game shading (vertex colours): 2 of 2 pieces
+vfuku: 1 objects, 1 primitives, 1370 vertices, 628 triangles as drawn; textures from Vfuku
+    Polygon0.001
+    GLB data: COLOR_0 in 1 of 1 primitives, NORMAL in 1 of 1 primitives, POSITION in 1 of 1 primitives, TEXCOORD_0 in 1 of 1 primitives
+    UV maps per piece in Blender: 1
+    game shading (vertex colours): 1 of 1 pieces
+outset: 2 face(s) of SC_01_mizu_v_x_2_ left out
+outset: 7 objects, 6 primitives, 395 vertices, 214 triangles as drawn (double-sided, counted twice: SC_01_mizu_v.001, SC_01_mizu_v_x.001)
+    Polygon0.002, Polygon1, Polygon4.035, Polygon4.036, Polygon7.001, Polygon7.002, ie
+    GLB data: COLOR_0 in 6 of 6 primitives, COLOR_1 in 2 of 6 primitives, NORMAL in 6 of 6 primitives, POSITION in 6 of 6 primitives, TEXCOORD_0 in 6 of 6 primitives
+    UV maps per piece in Blender: 1
+    game shading (vertex colours): 7 of 7 pieces
+    ie: crosses A WALL of the island (58 edge(s); one at 30.60, 15.08, 5.13 in Blender): a hint, the game allows some of these
+    ie: sinks into the ground near the group's feet (16 point(s), up to 1.7 cm): fine
+    ie: near miss, villager route RPAT:1, 1.31 m from it (reach 1.10), 2.22 m above it
+    ie: near miss, villager route RPAT:1 closing stretch (only if it is a loop), 1.28 m from it (reach 1.10), 2.22 m above it
+polySurface4323.001: a flat piece (3 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.002: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.003: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.004: a flat piece (1 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.005: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.006: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.008: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.009: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.010: 3 face(s), not flat
+polySurface4323.011: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.012: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.3564: a flat piece (3 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.3567: a flat piece (3 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.3568: a flat piece (3 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.3569: a flat piece (3 face(s), facing one way): back side added so it shows from both sides
+polySurface4323.3570: a flat piece (2 face(s), facing one way): back side added so it shows from both sides
+windfall: 16 objects, 16 primitives, 173 vertices, 91 triangles as drawn (double-sided, counted twice: lambertaa_v_v_x.004, lambertaa_v_v_x.005)
+    polySurface4323.001, polySurface4323.002, polySurface4323.003, polySurface4323.004, polySurface4323.005, polySurface4323.006, polySurface4323.008, polySurface4323.009, polySurface4323.010, polySurface4323.011, polySurface4323.012, polySurface4323.3564, polySurface4323.3567, polySurface4323.3568, polySurface4323.3569, polySurface4323.3570
+    GLB data: COLOR_0 in 16 of 16 primitives, COLOR_1 in 5 of 16 primitives, NORMAL in 16 of 16 primitives, POSITION in 16 of 16 primitives, TEXCOORD_0 in 16 of 16 primitives
+    UV maps per piece in Blender: 1
+    game shading (vertex colours): 16 of 16 pieces
+    polySurface4323.001: sinks into the ground near the group's feet (1 point(s), up to 7.9 cm): fine
+    polySurface4323.002: sinks into the ground near the group's feet (2 point(s), up to 0.8 cm): fine
+    polySurface4323.003: sinks into the ground near the group's feet (2 point(s), up to 13.1 cm): fine
+    polySurface4323.005: sinks into the ground near the group's feet (1 point(s), up to 1.0 cm): fine
+    polySurface4323.006: sinks into the ground near the group's feet (2 point(s), up to 1.3 cm): fine
+    polySurface4323.008: sinks into the ground near the group's feet (2 point(s), up to 4.9 cm): fine
+    polySurface4323.009: sinks into the ground near the group's feet (2 point(s), up to 13.1 cm): fine
+    polySurface4323.010: crosses A WALL of the island (3 edge(s); one at 32.41, 15.59, 4.73 in Blender): a hint, the game allows some of these
+    polySurface4323.010: sinks into the ground near the group's feet (1 point(s), up to 2.5 cm): fine
+    polySurface4323.011: sinks into the ground near the group's feet (2 point(s), up to 1.3 cm): fine
+    polySurface4323.011: TOUCHES A WALL of the island: 1 point(s) within 1 cm of it: move it
+    polySurface4323.012: crosses A WALL of the island (2 edge(s); one at 32.41, 15.59, 4.64 in Blender): a hint, the game allows some of these
+    polySurface4323.012: sinks into the ground near the group's feet (1 point(s), up to 1.1 cm): fine
+    polySurface4323.012: TOUCHES A WALL of the island: 1 point(s) within 1 cm of it: move it
+    polySurface4323.3564: crosses A WALL of the island (3 edge(s); one at 29.94, 14.89, 4.47 in Blender): a hint, the game allows some of these
+    polySurface4323.3564: sinks into the ground near the group's feet (1 point(s), up to 22.0 cm): fine
+    polySurface4323.3567: sinks into the ground near the group's feet (2 point(s), up to 13.4 cm): fine
+    polySurface4323.3568: sinks into the ground near the group's feet (2 point(s), up to 23.3 cm): fine
+    polySurface4323.3569: sinks into the ground near the group's feet (2 point(s), up to 21.8 cm): fine
+    polySurface4323.3570: sinks into the ground near the group's feet (2 point(s), up to 3.3 cm): fine
+
+Old files in assets\props from groups no longer in the scene, deleted: bowl.glb, bowl.glb.textures.json
+
+manifest: model bowl removed (no longer in the scene)
+manifest: actor dyer-shop-bowl removed (its props are no longer in the scene)
+dyer: faces Cylinder.001 at (32.4129, 13.0209), 0.44 m from her feet: game rotation 300.3
+dyer: Cylinder's feet at (32.7914, 13.2417, 4.4560) -> game (3279.1, 445.6, -201324.2)
+dyer-lamp-flame-1: no flame holder in the scene (an object starting with VktSD or lamp) and no Empty LampFlame1, no flame
+sea room 11: 6 of 16 objects
+dyer-shop-outset: ignore_villagers on (RPAT:1, RPAT:1 closing stretch (only if it is a loop))
+dyer-shop-outset: ignore_walls on
+dyer-shop-windfall: ignore_walls on
+manifest.json updated

@@ -39,13 +39,13 @@
       "stage": "sea",
       "room": 11,
       "position": {
-        "x": 3256.4,
-        "y": 446.7,
-        "z": -201320.6
+        "x": 3279.1,
+        "y": 445.6,
+        "z": -201324.2
       },
       "rotation": {
         "x": 0,
-        "y": 13.8,
+        "y": 300.3,
         "z": 0
       },
       "talks": [
@@ -168,7 +168,31 @@
       "collision": {
         "mesh": "outset"
       },
+      "ignore_walls": true,
       "ignore_villagers": true
+    },
+    {
+      "id": "dyer-shop-windfall",
+      "kind": "mod",
+      "model": "windfall",
+      "behaviour": "static",
+      "group": "dyer-shop",
+      "stage": "sea",
+      "room": 11,
+      "position": {
+        "x": 3252.1,
+        "y": 447.2,
+        "z": -201336.4
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "collision": {
+        "mesh": "windfall"
+      },
+      "ignore_walls": true
     }
   ],
   "models": [
@@ -206,6 +230,15 @@
       "kit": {
         "stage": "sea",
         "room": 44
+      }
+    },
+    {
+      "id": "windfall",
+      "kind": "kit",
+      "source": "assets/props/windfall.glb",
+      "kit": {
+        "stage": "sea",
+        "room": 11
       }
     }
   ]
