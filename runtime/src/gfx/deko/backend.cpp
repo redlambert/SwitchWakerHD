@@ -43,6 +43,7 @@ extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into
 #include "input.h"
 #include "overlay/hostui.h"
 #include "overlay/overlay.h"
+#include "overlay/guest_hud.h"  // (Dec 6 2026) the mods' GamePad HUD layer over the GamePad picture
 #include "platform/debug_switch.h"
 #include "platform/host.h"
 #include "platform/input_switch.h"
@@ -1414,7 +1415,20 @@ void present() {
     draw_fps();
     // the settings overlay (Minus held, overlay/overlay.h), over the picture and the FPS counter
     // (the window's real size: the UI grows with it, overlay.cpp)
-    if (ImDrawData* ui = overlay::frame(float(g_winW), float(g_winH), overlay_renderer_init)) overlay_draw(ui, int(g_winW), int(g_winH));
+    {
+        ImDrawData* ui = overlay::frame(float(g_winW), float(g_winH), overlay_renderer_init);
+        // (Dec 6 2026) the mods' GamePad HUD layer (guest_hud.h screen 1: the story notebook's bag icons and captions, the
+        // item menu's pages) over the GamePad picture, wherever the window shows it (the whole window in Off-TV Play,
+        // or the corner): the Metal and Vulkan renderers drew it, deko3d did not, so nothing a mod put on the GamePad
+        // showed on the Switch (and its text was composed at 0 pixels per unit: nothing told the store the size).
+        // Under the settings overlay; overlay::frame built this frame's layer.
+        const int rw = g_padRect[2].load(std::memory_order_relaxed), rh = g_padRect[3].load(std::memory_order_relaxed);
+        if (rw > 0 && rh > 0)
+            if (ImDrawData* pad = overlay::guesthud::gamepad_region(float(g_winW), float(g_winH), float(g_padRect[0].load(std::memory_order_relaxed)),
+                                                                    float(g_padRect[1].load(std::memory_order_relaxed)), float(rw), float(rh), 1.0f))
+                overlay_draw(pad, int(g_winW), int(g_winH));
+        if (ui) overlay_draw(ui, int(g_winW), int(g_winH));
+    }
     gpuPasses.frame_end();
     frame_pacing::on_present(R.cmd, frame);  // (this fork, #23) the GPU writes the frame number when done
     frame_end();
