@@ -453,6 +453,16 @@ static void mixer() {
         CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
     }
     CHECK(rects >= 3 * 24 && hex && ok && red && put_back && title && area && tabs == 0);
+    // each bar's track: black to its own pure colour, whatever the colour mixed
+    {
+        bool black = false, full_red = false, full_green = false, full_blue = false;
+        for (const auto& c : p.draw()) {
+            if (c.kind != gsp::Command::Rect) continue;
+            black |= c.rgba == 0x050000FF || c.rgba == 0x000500FF || c.rgba == 0x000005FF;
+            full_red |= c.rgba == 0xFA0000FF, full_green |= c.rgba == 0x00FA00FF, full_blue |= c.rgba == 0x0000FAFF;
+        }
+        CHECK(black && full_red && full_green && full_blue);
+    }
     // B: the tunic's colour from before the mixer, the page still open on the rows
     a = press(gsp::kPadB);
     CHECK(!p.mixing() && p.is_open() && !a.closed && a.changed && p.look() == start);

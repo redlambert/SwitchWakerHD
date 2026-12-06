@@ -8,7 +8,13 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v35"
+VERSION = "v36"
+# v36, Dec 5 2026: (1) the lamp's glass lights up at night: a piece named Vbeso_ramp_glass (the glass faces separated
+# from the lamp) is drawn by day as it is (group beso_glass, the Apzl textures), and at night a copy of it drawn with
+# Windfall's lit-window material takes its place (group beso_glow, kit room sea 11, as Windfall's windows). (2) Port
+# lights are on at night only unless the light's custom property "time" says day or always (LIGHT_TIME). (3) The
+# dyer's yes/no is taken out again (Alec: the scene's pause felt worse than no question): her talks open the colour
+# page straight away as before v35, her last lines put back, the dyer-ask scenes removed.
 # v35, Dec 5 2026: (1) the lamp: Vbeso_ramp_model (from the game's Apzl archive) is a group of its own, "beso",
 # drawn with that archive's textures. (2) The port light matches the game's own lamps (the Dec 5 game log: Windfall's
 # lamps hold colour 600 400 120, power 120 to 168, flicker 250): a light left white in Blender gets that colour, any
@@ -103,6 +109,9 @@ GROUPS = {
     "bowl": {"prefixes": ("VktSD",), "archive": "Ep"},
     # (v35) the lamp on the stand's post: the game's Vbeso_ramp_model, drawn with the Apzl object's own textures
     "beso": {"prefixes": ("Vbeso_ramp_model",), "archive": "Apzl"},
+    # (v36) the lamp's glass, separated from it in Blender: dark by day (the Apzl texture); at night the script's lit
+    # copy (beso_glow) takes its place
+    "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl"},
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
@@ -136,6 +145,8 @@ TEST_FLAME_VARIANTS = ()   # (v31) off; v30 Dec 4: every variant burns the same 
 TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
+GLASS_GLOW_OBJECT = "beso_glass_glow"   # (v36) the lamp glass's lit copy, made for the export, removed afterwards
+GLASS_PREFIX = "Vbeso_ramp_glass"
 GLOW_MODEL = "model3"                    # Windfall's model of window glows (kit_materials.py: model3, "window glows")
 DYER_STAND_IN = "Cylinder"
 # (v19) she faces the small cylinder in front of her: any other object whose name starts with "Cylinder" (the
@@ -176,7 +187,9 @@ ALWAYS_IGNORE_VILLAGERS = {"lamp": "the villager Kk1 under the stall, who isn't 
                            "bowl": "the villager Kk1 under the stall, who isn't in the scene",
                            "flame": "the villager Kk1 under the stall, who isn't in the scene"}
 # groups there at night only
-NIGHT_ONLY = {"flame"}
+NIGHT_ONLY = {"flame", "beso_glow"}
+# (v36) groups there by day only (beso_glass, while its lit copy takes its place at night)
+DAY_ONLY = set()
 # faces drawn with these materials are left out of every group. (v18) SC_01_mizu_v_x_2_: Outset's shoreline shadow
 # strip (texture Txa_umi_kage_01, "sea shadow"), the black band around the vat's water. (v17 left out SC_01_mizu
 # instead: that was the blue water itself, so it is back)
@@ -198,11 +211,11 @@ LIGHT_PREFIX = "PortLight"
 LIGHT_POWER = 165.0     # the light's reach (the game's own unit; Windfall's lamps settle at 120 to 168, Dec 5 game log)
 # (v35) a light left white in Blender gets the game's own lamp colour (Windfall's lamps: 600 400 120, above 255 is brighter)
 LIGHT_GAME_COLOUR = (600, 400, 120)
-# (v35) the dyer's yes/no before the colour page: the question for a talk whose last line isn't one (by its "when"
-# time), and what she says on No
-ASK_QUESTIONS = {"day": "So... shall we pick today's look?"}
-ASK_NO_LINE = "Come back anytime, lovely!"
+# (v36) v35's yes/no taken out: a question v35 put in place of her own last line, and that line, to put it back
+ASK_REPLACED = {"So... shall we pick today's look?": "So... what's today's look?"}
 LIGHT_FLICKER = 250.0   # how much the game makes it flicker (0: steady)
+# (v36) when a port light is on unless the light has a custom property "time" (day, night or always): night, as a lamp
+LIGHT_TIME = "night"
 # (v20) Outset's water materials, and how near the dyer (metres) a piece with one is always exported
 WATER_PREFIX = "SC_01_mizu"
 WATER_REACH = 5.0
@@ -388,6 +401,48 @@ def make_glow_flame(spot, material_name, bounds):
 
 def remove_glow_flame():
     ob = bpy.data.objects.get(FLAME_GLOW_OBJECT)
+    if ob:
+        me = ob.data
+        mats = [m for m in me.materials if m]
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
+        for m in mats:
+            if m.users == 0:
+                bpy.data.materials.remove(m)
+
+
+def make_glass_glow(glass, material_name, bounds):
+    """(v36) the lamp glass's lit copy: the glass pieces' faces (as placed, in the Dye Stand collection), every UV at
+    the middle of the window glow's UV range (its lit colour), drawn with a texture-free material of the window glow's
+    name (the game draws its own texture)"""
+    me = bpy.data.meshes.new(GLASS_GLOW_OBJECT)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    u = (bounds[0] + bounds[2]) / 2
+    v = (bounds[1] + bounds[3]) / 2
+    for o in glass:
+        src = o.data
+        for poly in src.polygons:
+            verts = [bm.verts.new(o.matrix_world @ src.vertices[i].co) for i in poly.vertices]
+            try:
+                f = bm.faces.new(verts)
+            except ValueError:
+                continue
+            for loop in f.loops:
+                loop[uv_layer].uv = (u, v)
+    bm.to_mesh(me)
+    bm.free()
+    mat = bpy.data.materials.new(material_name)   # Blender names it <name>.001: the kit model ignores the suffix
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(GLASS_GLOW_OBJECT, me)
+    coll = bpy.data.collections.get("Dye Stand") or bpy.data.collections.get("Collection") or bpy.context.scene.collection
+    coll.objects.link(ob)
+    return ob
+
+
+def remove_glass_glow():
+    ob = bpy.data.objects.get(GLASS_GLOW_OBJECT)
     if ob:
         me = ob.data
         mats = [m for m in me.materials if m]
@@ -601,6 +656,24 @@ def main():
             say("flame: our own, %.0f x %.0f cm, at the %s, drawn with Windfall's window glow %s (UVs %.3f..%.3f, %.3f..%.3f), "
                 "night only; the game's game:flame is taken out" % (FLAME_GLOW_SIZE[0] * 100, FLAME_GLOW_SIZE[1] * 100, how, name,
                                                                     bounds[0], bounds[2], bounds[1], bounds[3]))
+    # (v36) the lamp's glass lit at night: Windfall's window glow over the glass's shape
+    GROUPS.pop("beso_glow", None)
+    DAY_ONLY.discard("beso_glass")
+    remove_glass_glow()
+    glass = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(GLASS_PREFIX)]
+    glows = wf.get(GLOW_MODEL, {})
+    if not glass:
+        say("lamp glass: no piece named %s (the glass faces separated from the lamp), so the glass stays as it is day and night" % GLASS_PREFIX)
+    elif not glows:
+        say("lamp glass: Windfall's %s (its window glows) is not in the scene, so the glass stays as it is day and night" % GLOW_MODEL)
+    else:
+        name = max(sorted(glows), key=lambda n: glows[n])
+        bounds = uv_bounds(name) or (0.0, 0.0, 1.0, 1.0)
+        made = make_glass_glow(glass, name, bounds)
+        GROUPS["beso_glow"] = {"names": (GLASS_GLOW_OBJECT,), "kit": ("sea", 11)}
+        DAY_ONLY.add("beso_glass")
+        say("lamp glass: %s (%d faces) by day; at night a copy drawn with Windfall's window glow %s takes its place" % (
+            ", ".join(o.name for o in glass), len(made.data.polygons), name))
     say("")
 
     # (v19) every Cylinder stand-in (the dyer's spot and the one she faces) is never exported
@@ -625,7 +698,7 @@ def main():
     # (v16) Windfall-only pieces: in no group, or put by a prefix in a group drawn with another kit room
     moved = []
     for o in candidates():
-        if o.name in LEFT_OUT or o.name == FLAME_GLOW_OBJECT:
+        if o.name in LEFT_OUT or o.name in (FLAME_GLOW_OBJECT, GLASS_GLOW_OBJECT):
             continue
         mats = material_names(o)
         if not mats or not mats <= windfall_names:
@@ -990,31 +1063,35 @@ def main():
                 lst.insert(at, new)
                 actors[aid] = new
                 say("manifest: actor %s added" % aid)
-        # (v35) the dyer asks before the colour page: a talk that opens it straight away goes through a yes/no scene
+        # (v36) no yes/no before the colour page: a talk that goes through v35's dyer-ask scene opens the page straight
+        # away again, the scene's question back as her last line (her own line where v35 replaced it), the scene removed
         if "dyer" in actors:
-            scenes = manifest.setdefault("scenes", [])
+            scenes = manifest.get("scenes", [])
+            by_id = {sc.get("id"): sc for sc in scenes}
             for talk in actors["dyer"].get("talks", []):
-                if talk.get("then") != [{"action": "appearance"}]:
+                then = talk.get("then", [])
+                if len(then) != 1 or then[0].get("action") != "scene" or not str(then[0].get("id", "")).startswith("dyer-ask-"):
                     continue
-                when = str(talk.get("when", {}).get("time", "any"))
-                sid = "dyer-ask-" + when
-                if not any(sc.get("id") == sid for sc in scenes):
-                    lines = talk.get("lines", [])
-                    question = ASK_QUESTIONS.get(when)
-                    if question is None and lines:
-                        question = lines[-1]
-                    if question is None:
-                        question = "Shall we change your look?"
-                    if len(lines) > 1:
-                        lines.pop()  # (its last line becomes the question, or gives way to it)
-                    scenes.append({"id": sid, "steps": [
-                        {"type": "choice", "text": [question],
-                         "options": [{"text": "Yes", "next": "yes"}, {"text": "No", "next": "no"}], "default": 0, "frames": 12000},
-                        {"id": "yes", "type": "end", "then": [{"action": "appearance"}]},
-                        {"id": "no", "type": "say", "actor": "dyer", "text": [ASK_NO_LINE], "seconds": 4},
-                        {"id": "no-end", "type": "end", "then": []}]})
-                    say("dyer: her %s talk asks first now (scene %s): \"%s\" Yes / No" % (when, sid, question))
-                talk["then"] = [{"action": "scene", "id": sid}]
+                sc = by_id.get(then[0]["id"])
+                question = None
+                if sc:
+                    for st in sc.get("steps", []):
+                        if st.get("type") == "choice" and st.get("text"):
+                            question = st["text"][0]
+                            break
+                line = ASK_REPLACED.get(question, question)
+                if line and line not in talk.get("lines", []):
+                    talk.setdefault("lines", []).append(line)
+                talk["then"] = [{"action": "appearance"}]
+                say("dyer: her %s talk opens the colour page straight away again (no yes/no)%s" % (
+                    talk.get("when", {}).get("time", "any"), ", last line \"%s\" back" % line if line else ""))
+            kept = [sc for sc in scenes if not str(sc.get("id", "")).startswith("dyer-ask-")]
+            if len(kept) != len(scenes):
+                say("manifest: the dyer's yes/no scenes removed (%d)" % (len(scenes) - len(kept)))
+                if kept:
+                    manifest["scenes"] = kept
+                else:
+                    manifest.pop("scenes", None)
         stand_in = bpy.data.objects.get(DYER_STAND_IN)
         if stand_in and "dyer" in actors:
             corners = [stand_in.matrix_world @ Vector(c) for c in stand_in.bound_box]
@@ -1075,7 +1152,7 @@ def main():
                     return default
                 power = float(prop("power", LIGHT_POWER))
                 flicker = float(prop("flicker", LIGHT_FLICKER))
-                when = str(prop("time", "")).strip().lower()
+                when = str(prop("time", LIGHT_TIME)).strip().lower()
                 one = {"color": rgb, "power": max(0.0, min(100000.0, power)), "flicker": max(0.0, min(100000.0, flicker)), "offset": off}
                 if when in ("day", "night"):
                     one["time"] = when
@@ -1231,6 +1308,11 @@ def main():
             if group in NIGHT_ONLY:
                 a["when"] = {"time": "night"}
                 say("dyer-shop-%s: night only" % group)
+            elif group in DAY_ONLY:
+                a["when"] = {"time": "day"}
+                say("dyer-shop-%s: day only" % group)
+            elif a.get("when") in ({"time": "night"}, {"time": "day"}):
+                a.pop("when", None)
         declared = {m["id"] for m in manifest.get("models", [])}
         for group in GROUPS:
             if group not in declared:
@@ -1250,6 +1332,10 @@ except Exception:
     say("THE SCRIPT STOPPED HERE:")
     say(traceback.format_exc())
 finally:
+    try:
+        remove_glass_glow()
+    except Exception as exc:  # noqa: BLE001
+        say("(the lamp glass's helper object %s could not be removed: %s; delete it by hand)" % (GLASS_GLOW_OBJECT, exc))
     try:
         remove_glow_flame()
     except Exception as exc:  # noqa: BLE001

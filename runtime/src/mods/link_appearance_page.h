@@ -21,7 +21,8 @@
 //   the colour and its hex code; three bars, red, green and blue, 0 to 255 each. Up / Down choose a bar (wrapping),
 //   Left / Right move it by 1, faster the longer it is held (5, then 17 a step); Link shows the colour at once.
 //   A (or +, or the OK button) keeps the colour and goes back to the rows, B (or Put back) puts back the area's
-//   colour from before the mixer. A tap on a bar sets it where it was tapped.
+//   colour from before the mixer. A tap on a bar sets it where it was tapped. Each bar's track runs from black to its
+//   own full colour (pure red, green or blue), the same whatever the colour being mixed.
 // Coordinates: a 1280 x 720 page.
 #pragma once
 #include <algorithm>
@@ -41,7 +42,7 @@ namespace gsp = game_settings_page;
 
 inline constexpr float kWinX = 800, kWinY = 30, kWinW = 450, kWinH = 660;
 inline constexpr float kRowX = kWinX + 30, kRowW = kWinW - 60, kRowH = 44;
-inline constexpr float kValueW = 220, kValueX = kRowX + kRowW - kValueW;
+inline constexpr float kValueW = 205, kValueX = kRowX + kRowW - kValueW;
 // (Dec 5 2026, the tabbed page) the header (title, prompts), the tabs, the list, the bottom buttons
 inline constexpr float kTitleY = kWinY + 22, kPromptY = kWinY + 20;
 inline constexpr float kTabY = kWinY + 74, kTabH = 46, kTabW = (kRowW - 12) / 2;
@@ -313,7 +314,7 @@ private:
             } else {
                 out.push_back(P::circle(kRowX + 22, cy, 10, gsp::kInkSoft, false, 2.5f));
             }
-            out.push_back(P::text(kRowX + 42, y + 12, 23, gsp::kInk, sel ? gsp::bold(name) : name));
+            out.push_back(P::text(kRowX + 42, y + 12, 22, gsp::kInk, sel ? gsp::bold(name) : name));
             out.push_back(P::box(set ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
             const std::string value = colour_name(s);
             const float vw = width(gsp::bold(value), 20);
@@ -343,8 +344,8 @@ private:
             for (int k = 0; k < kSlots; k++) {
                 const float cx = kValueX + 12 + step_x * (float(k) + 0.5f);
                 if (o.look.has(Slot(k))) {
-                    out.push_back(P::circle(cx, cy, 10, 0x00000060, true));
-                    out.push_back(P::circle(cx, cy, 8, (o.look.colour(Slot(k)) << 8) | 0xFF, true));
+                    out.push_back(P::circle(cx, cy, 9, 0x00000060, true));
+                    out.push_back(P::circle(cx, cy, 7, (o.look.colour(Slot(k)) << 8) | 0xFF, true));
                 } else {
                     out.push_back(P::circle(cx, cy, 7, gsp::kInkSoft, false, 2.0f));
                 }
@@ -439,13 +440,13 @@ private:
             const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
             const bool sel = b == mix_bar_;
             out.push_back(P::text(kRowX + 12, y + 18, 22, gsp::kInk, sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
-            // the track: the colour with this bar at each step, so the bar shows where it goes
+            // the track: black to the bar's own full colour (pure red, green or blue), the same whatever the colour
             constexpr int kSteps = 24;
             out.push_back(P::rect(kTrackX - 2, ty - 2, kTrackW + 4, kTrackH + 4, 0x000000A0));
             for (int i = 0; i < kSteps; i++) {
                 const int v = int(std::lround(255.0f * (float(i) + 0.5f) / float(kSteps)));
                 out.push_back(P::rect(kTrackX + kTrackW * float(i) / kSteps, ty, kTrackW / kSteps + 0.5f, kTrackH,
-                                      (with_channel(rgb, b, v) << 8) | 0xFF));
+                                      (with_channel(0, b, v) << 8) | 0xFF));
             }
             // the knob at the bar's value
             const float kx = kTrackX + kTrackW * float(channel(rgb, b)) / 255.0f;
