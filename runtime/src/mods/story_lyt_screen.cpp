@@ -1,5 +1,6 @@
 // Story UI layouts: our layout with the game's item screen (story_lyt_screen.h).
 #include "story_lyt_screen.h"
+#include "../draw_tag.h"  // (Dec 6 2026) where our draws go, traced (WWHD_NOTEBOOK_TRACE)
 
 #include <algorithm>
 #include <chrono>
@@ -327,13 +328,38 @@ void parts_draw(Cpu* c) {
     if (any_rebuild()) g_drawn_screen = self;
 }
 
+// (Dec 6 2026) WWHD_NOTEBOOK_TRACE: per pass, whether the item screen and our layouts were drawn in it, logged when
+// that changes (at most 400 lines); the renderer logs where the tagged draws went (draw_tag.h)
+bool pass_trace() {
+    static const bool on = [] {
+        const char* e = getenv("WWHD_NOTEBOOK_TRACE");
+        const bool t = e && *e == '1';
+        draw_tag::tracing = t;
+        return t;
+    }();
+    return on;
+}
+void trace_pass(const char* pass, bool item_screen, int ours) {
+    if (!pass_trace()) return;
+    static int lines = 0;
+    static std::string last[2];
+    const int k = pass[0] == 'G' ? 0 : 1;
+    char now[160];
+    snprintf(now, sizeof now, "item screen %s, mod layouts drawn %d", item_screen ? "drawn" : "not drawn", ours);
+    if (last[k] == now || lines >= 400) return;
+    last[k] = now, lines++;
+    LOG("[lyt] pass %llu, %s: %s", (unsigned long long)g_passes, pass, now);
+}
+
 // after a screen group was drawn: ours on top of it (in draw order), if the item screen was among it
-void draw_after(Cpu* c) {
+int draw_after(Cpu* c) {
     const uint32_t viewport = g_viewport;
     g_viewport = 0;
-    if (!viewport || (!any_built() && !g_check && !any_rebuild())) return;
+    if (!viewport || (!any_built() && !g_check && !any_rebuild())) return 0;
     Keep keep(c);
     check_all();
+    int drawn = 0;
+    const int tag_before = draw_tag::current.exchange(draw_tag::kOurLayout);
     for (int id : g_order) {
         Slot& s = g_slots[size_t(id)];
         if (!s.part) continue;
@@ -341,8 +367,11 @@ void draw_after(Cpu* c) {
         if (!s.part) continue;
         g_call(c, kCalcLayout, {s.part});
         g_call(c, kPartsDraw, {s.part, viewport});
+        drawn++;
         if (s.client.draw_hides_cursor) g_covered = g_passes;
     }
+    draw_tag::current = tag_before;
+    return drawn;
 }
 
 // The menus' selection cursor (four corner brackets) is drawn by a pass after ours on the TV: while one of
@@ -375,10 +404,15 @@ void draw_primary(Cpu* c) {
     ++g_passes;
     before_all();
     g_viewport = 0;
+    pass_trace();
+    draw_tag::current = draw_tag::kPrimaryPass;
     g_original(c, kDrawPrimary);
     after_all();
+    const bool item_screen = g_viewport != 0;
     if (input::pro_controller()) g_viewport = 0;  // the menu is the TV's
-    draw_after(c);
+    const int ours = draw_after(c);
+    draw_tag::current = draw_tag::kNone;
+    trace_pass("GamePad (drawPrimaryScreens)", item_screen, ours);
 }
 
 // With the Pro Controller the item menu is on the TV, drawn by drawHudScreens; ours right after it, in the
@@ -388,10 +422,15 @@ void draw_hud(Cpu* c) {
     ++g_passes;
     before_all();
     g_viewport = 0;
+    pass_trace();
+    draw_tag::current = draw_tag::kHudPass;
     g_original(c, kDrawHud);
     after_all();
+    const bool item_screen = g_viewport != 0;
     if (!input::pro_controller()) g_viewport = 0;  // the menu is the GamePad's
-    draw_after(c);
+    const int ours = draw_after(c);
+    draw_tag::current = draw_tag::kNone;
+    trace_pass("TV (drawHudScreens)", item_screen, ours);
 }
 
 void finalize_screens(Cpu* c) {

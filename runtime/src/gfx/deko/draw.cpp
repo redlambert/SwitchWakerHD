@@ -9,6 +9,7 @@
 // forget_state), the vertex streams and the draw itself.
 #include "dk_draw.h"
 #include "render_prof.h"
+#include "draw_tag.h"  // (Dec 6 2026) the mods' traced draw passes
 
 #include <algorithm>
 #include <array>
@@ -1681,6 +1682,25 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
     if (depth && depth->scale != g_drawScale)
         log_once(0x5CA1E000u ^ depth->addr, "[dk] draw with targets at different internal resolutions: %s",
                  trace_name(depth) + " at " + std::to_string(depth->scale) + ", color at " + std::to_string(g_drawScale));
+    // (Dec 6 2026) WWHD_NOTEBOOK_TRACE: where the item menu passes' and the mod layouts' draws go (draw_tag.h): a line
+    // when a tag's target or verdict changes, at most 600
+    if (draw_tag::tracing.load(std::memory_order_relaxed)) {
+        const int tag = draw_tag::current.load(std::memory_order_relaxed);
+        if (tag != draw_tag::kNone) {
+            static int lines = 0;
+            static std::string last[4];
+            bool tvOnly = target != depth, padOnly = target != depth;
+            for (auto* c : colors)
+                if (c) tvOnly &= tv_only(c), padOnly &= gamepad_only(c);
+            const char* verdict = tvOnly && skip_tv() ? "skipped (TV only)" : padOnly && skip_gamepad() ? "skipped (GamePad only)"
+                                                                                                         : "drawn";
+            const std::string now = trace_name(target) + (tvOnly ? " tv-only" : "") + (padOnly ? " gamepad-only" : "") + ": " + verdict;
+            if (lines < 600 && last[tag & 3] != now) {
+                last[tag & 3] = now, lines++;
+                LOG("[dk-tag] frame %llu, %s draws into %s", (unsigned long long)R.frame, draw_tag::name(tag), now.c_str());
+            }
+        }
+    }
     bool gamepadDraw = target != depth;  // (a draw without a color target is not classified)
     for (auto* c : colors)
         if (c && !gamepad_only(c)) gamepadDraw = false;
