@@ -219,7 +219,7 @@ def shaded_png(png, factor):
     return eg.png(w, h, bytes(px))
 
 
-def embed_object_textures(doc, binary, textures, brightness=None, log=None):
+def embed_object_textures(doc, binary, textures, brightness=None, log=None, files=None):
     """the materials named after an object material get its texture as their own; returns how many.
 
     An object's own textures are drawn as an object's (light 0, no vertex colours), so the game's vertex-colour
@@ -241,11 +241,24 @@ def embed_object_textures(doc, binary, textures, brightness=None, log=None):
             continue
         first[name] = i
         png, mode, double = source
+        # (Dec 5 2026) the sidecar's "files": {material: PNG path}: a texture painted by you, used as it is instead of the
+        # object's own (same size and layout as the game's texture it replaces)
+        own = (files or {}).get(plain(m.get("name")))
+        if own:
+            if not os.path.isfile(own):
+                raise Fail("%s: your texture %s is missing" % (plain(m.get("name")), own))
+            with open(own, "rb") as f:
+                png = f.read()
+            if log:
+                log("      %s: your texture %s, as painted" % (plain(m["name"]), os.path.basename(own)))
+            brightness_here = "off"
+        else:
+            brightness_here = brightness
         factor, why = None, ""
-        if isinstance(brightness, (int, float)) and not isinstance(brightness, bool):
-            b = max(0.2, min(1.5, float(brightness)))
+        if isinstance(brightness_here, (int, float)) and not isinstance(brightness_here, bool):
+            b = max(0.2, min(1.5, float(brightness_here)))
             factor, why = (b, b, b), "the sidecar's brightness %.2f" % b
-        elif brightness != "off" and i in shading:
+        elif brightness_here != "off" and i in shading:
             r, g, b, n = shading[i]
             if min(r, g, b) < 0.97:
                 factor = tuple(max(SHADING_FLOOR, min(1.0, x)) for x in (r, g, b))
@@ -259,7 +272,9 @@ def embed_object_textures(doc, binary, textures, brightness=None, log=None):
         if log:
             if factor is not None:
                 log("      %s: texture x %.2f %.2f %.2f (%s)" % (plain(m["name"]), factor[0], factor[1], factor[2], why))
-            elif brightness == "off":
+            elif own:
+                pass
+            elif brightness_here == "off":
                 log("      %s: texture as the game has it (brightness off)" % plain(m["name"]))
             elif i in shading:
                 log("      %s: texture as the game has it (%s)" % (plain(m["name"]), why or "its pieces' shading is about white"))
@@ -378,7 +393,7 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
             side = json.load(f)
         archive = side.get("archive", "")
         doc, binary = read_glb(source)
-        n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log)
+        n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log, side.get("files"))
         # (Dec 3 2026) "light": the own textures' light set: 1 to 4 lights them as the island's background is
         # (1: Windfall's ground), not as an object; absent or 0, as before
         if side.get("light") in (1, 2, 3, 4):

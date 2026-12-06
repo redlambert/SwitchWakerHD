@@ -478,37 +478,50 @@ void export_skins(const std::vector<Command>& cmds) {
     }
     if (g_exported_views.count(view) || !g_look.art_ok) return;
     g_exported_views.insert(view);
+    // (Dec 5 2026) composed and written on a worker thread, and only the pictures not on the card yet: the page opens
+    // without a pause (written on the game's thread, the first open of each view stalled the game)
     const std::string dir = host::config_dir() + "/ui-export/link-appearance";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    unsigned written = 0;
+    std::vector<ui_skin::Placed> jobs;
     bool cursor = false;
+    std::error_code ec;
     for (const ui_skin::Placed& b : placed) {
         if (b.name == "cursor" && cursor) continue;
         cursor |= b.name == "cursor";
         const std::string file = ui_skin::file_name(b.name, b.pw, b.ph);
         if (g_exported_files.count(file)) continue;
         g_exported_files.insert(file);
-        std::shared_ptr<guestmods::hud::Image> img;
-        if (b.name == "cursor") {
-            Command m;
-            m.kind = Command::Picture, m.text = "nb:cursor@" + std::to_string(int(b.w)) + "x" + std::to_string(int(b.h));
-            m.x = b.x, m.y = b.y, m.w = b.w, m.h = b.h, m.rgba = 0xFFFFFFFF;
-            std::vector<Command> shapes;
-            style::shapes(m, shapes);
-            img = ui_skin::paint_rects(shapes, b.x, b.y, kSkinScale, b.pw, b.ph);
-        } else {
-            img = style::compose(g_look.art, "nb:" + b.name, b.pw, b.ph);
-        }
-        if (!img) continue;
-        std::vector<uint8_t> png;
-        if (!screenshot::encode_png_rgba(img->width, img->height, img->rgba.data(), png)) continue;
-        std::ofstream f(dir + "/" + file, std::ios::binary);
-        f.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
-        written += f.good();
+        if (std::filesystem::exists(dir + "/" + file, ec)) continue;
+        jobs.push_back(b);
     }
-    std::ofstream(dir + "/layout-" + view + ".json") << ui_skin::layout_json(view, placed);
-    LOG("[appearance] the %s view's pictures: %u written to ui-export/link-appearance (and layout-%s.json)", view.c_str(), written, view.c_str());
+    auto art = std::make_shared<const story_notebook::style::Art>(g_look.art);
+    std::thread([jobs, placed, view, dir, art] {
+        namespace style = story_notebook::style;
+        std::error_code ec2;
+        std::filesystem::create_directories(dir, ec2);
+        unsigned written = 0;
+        for (const ui_skin::Placed& b : jobs) {
+            std::shared_ptr<guestmods::hud::Image> img;
+            if (b.name == "cursor") {
+                Command m;
+                m.kind = Command::Picture, m.text = "nb:cursor@" + std::to_string(int(b.w)) + "x" + std::to_string(int(b.h));
+                m.x = b.x, m.y = b.y, m.w = b.w, m.h = b.h, m.rgba = 0xFFFFFFFF;
+                std::vector<Command> shapes;
+                style::shapes(m, shapes);
+                img = ui_skin::paint_rects(shapes, b.x, b.y, kSkinScale, b.pw, b.ph);
+            } else {
+                img = style::compose(*art, "nb:" + b.name, b.pw, b.ph);
+            }
+            if (!img) continue;
+            std::vector<uint8_t> png;
+            if (!screenshot::encode_png_rgba(img->width, img->height, img->rgba.data(), png)) continue;
+            std::ofstream f(dir + "/" + ui_skin::file_name(b.name, b.pw, b.ph), std::ios::binary);
+            f.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+            written += f.good();
+        }
+        std::ofstream(dir + "/layout-" + view + ".json") << ui_skin::layout_json(view, placed);
+        LOG("[appearance] the %s view's pictures: %u new ones written to ui-export/link-appearance (and layout-%s.json)", view.c_str(), written,
+            view.c_str());
+    }).detach();
 }
 
 void publish(Cpu* c, std::vector<Command> cmds) {

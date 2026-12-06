@@ -10,8 +10,10 @@ from mathutils.bvhtree import BVHTree
 
 VERSION = "v36"
 # v36, Dec 5 2026: (1) the lamp's glass lights up at night: a piece named Vbeso_ramp_glass (the glass faces separated
-# from the lamp) is drawn by day as it is (group beso_glass, the Apzl textures), and at night a copy of it drawn with
-# Windfall's lit-window material takes its place (group beso_glow, kit room sea 11, as Windfall's windows). (2) Port
+# from the lamp) is drawn by day as it is (group beso_glass, the Apzl textures), and at night a copy of it takes its
+# place (group beso_glow) drawn with YOUR painted texture (GLASS_NIGHT_TEXTURE: a copy of the game's beso_light.0
+# with the glass painted lit; kit_models.py's sidecar "files"). Without that file the glass stays as it is day and
+# night. (Alec: game textures or his own, never generated ones.) (2) Port
 # lights are on at night only unless the light's custom property "time" says day or always (LIGHT_TIME). (3) The
 # dyer's yes/no is taken out again (Alec: the scene's pause felt worse than no question): her talks open the colour
 # page straight away as before v35, her last lines put back, the dyer-ask scenes removed. (4) Collision of your own:
@@ -149,6 +151,10 @@ TEST_GAME_LAMP_OFFSET = (0.8, 0.0, 0.0)
 FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
 GLASS_GLOW_OBJECT = "beso_glass_glow"   # (v36) the lamp glass's lit copy, made for the export, removed afterwards
+# (v36) your painting of the lamp's texture with its glass lit: the game's beso_light.0 (256 x 256, the frame on the
+# left half, the glass on the right), the glass painted as it should look at night. Kept on the PC only
+GLASS_NIGHT_TEXTURE = BASE + r"\dyer-textures\beso_light_night.png"
+GLASS_MATERIAL = "Vbeso_light_v"
 GLASS_PREFIX = "Vbeso_ramp_glass"
 # (v36) invisible collision placed by hand: meshes whose name starts with this, added to the outset model's collision
 BLOCKER_PREFIX = "Blocker"
@@ -418,46 +424,23 @@ def remove_glow_flame():
                 bpy.data.materials.remove(m)
 
 
-def make_glass_glow(glass, material_name, bounds):
-    """(v36) the lamp glass's lit copy: the glass pieces' faces (as placed, in the Dye Stand collection), every UV at
-    the middle of the window glow's UV range (its lit colour), drawn with a texture-free material of the window glow's
-    name (the game draws its own texture)"""
-    me = bpy.data.meshes.new(GLASS_GLOW_OBJECT)
-    bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.new("UVMap")
-    u = (bounds[0] + bounds[2]) / 2
-    v = (bounds[1] + bounds[3]) / 2
-    for o in glass:
-        src = o.data
-        for poly in src.polygons:
-            verts = [bm.verts.new(o.matrix_world @ src.vertices[i].co) for i in poly.vertices]
-            try:
-                f = bm.faces.new(verts)
-            except ValueError:
-                continue
-            for loop in f.loops:
-                loop[uv_layer].uv = (u, v)
-    bm.to_mesh(me)
-    bm.free()
-    mat = bpy.data.materials.new(material_name)   # Blender names it <name>.001: the kit model ignores the suffix
-    me.materials.append(mat)
-    ob = bpy.data.objects.new(GLASS_GLOW_OBJECT, me)
+def make_glass_glow(glass):
+    """(v36) the lamp glass's lit copy: one object per glass piece, sharing its mesh (same faces, materials and UVs) at
+    the same place, in the Dye Stand collection, named beso_glass_glow, beso_glass_glow.1 ..."""
     coll = bpy.data.collections.get("Dye Stand") or bpy.data.collections.get("Collection") or bpy.context.scene.collection
-    coll.objects.link(ob)
-    return ob
+    made = []
+    for i, o in enumerate(glass):
+        ob = bpy.data.objects.new(GLASS_GLOW_OBJECT if i == 0 else "%s.%d" % (GLASS_GLOW_OBJECT, i), o.data)
+        ob.matrix_world = o.matrix_world.copy()
+        coll.objects.link(ob)
+        made.append(ob)
+    return made
 
 
 def remove_glass_glow():
-    ob = bpy.data.objects.get(GLASS_GLOW_OBJECT)
-    if ob:
-        me = ob.data
-        mats = [m for m in me.materials if m]
+    """the lit copies only (their meshes are the glass pieces' own and stay)"""
+    for ob in [o for o in bpy.data.objects if o.name.startswith(GLASS_GLOW_OBJECT)]:
         bpy.data.objects.remove(ob, do_unlink=True)
-        if me.users == 0:
-            bpy.data.meshes.remove(me)
-        for m in mats:
-            if m.users == 0:
-                bpy.data.materials.remove(m)
 
 
 def collision_material(name):
@@ -673,24 +656,21 @@ def main():
             say("flame: our own, %.0f x %.0f cm, at the %s, drawn with Windfall's window glow %s (UVs %.3f..%.3f, %.3f..%.3f), "
                 "night only; the game's game:flame is taken out" % (FLAME_GLOW_SIZE[0] * 100, FLAME_GLOW_SIZE[1] * 100, how, name,
                                                                     bounds[0], bounds[2], bounds[1], bounds[3]))
-    # (v36) the lamp's glass lit at night: Windfall's window glow over the glass's shape
+    # (v36) the lamp's glass lit at night: a copy of it drawn with your painted night texture (GLASS_NIGHT_TEXTURE)
     GROUPS.pop("beso_glow", None)
     DAY_ONLY.discard("beso_glass")
     remove_glass_glow()
     glass = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(GLASS_PREFIX)]
-    glows = wf.get(GLOW_MODEL, {})
     if not glass:
         say("lamp glass: no piece named %s (the glass faces separated from the lamp), so the glass stays as it is day and night" % GLASS_PREFIX)
-    elif not glows:
-        say("lamp glass: Windfall's %s (its window glows) is not in the scene, so the glass stays as it is day and night" % GLOW_MODEL)
+    elif not os.path.isfile(GLASS_NIGHT_TEXTURE):
+        say("lamp glass: your night texture %s is not there yet, so the glass stays as it is day and night" % GLASS_NIGHT_TEXTURE)
     else:
-        name = max(sorted(glows), key=lambda n: glows[n])
-        bounds = uv_bounds(name) or (0.0, 0.0, 1.0, 1.0)
-        made = make_glass_glow(glass, name, bounds)
-        GROUPS["beso_glow"] = {"names": (GLASS_GLOW_OBJECT,), "kit": ("sea", 11)}
+        made = make_glass_glow(glass)
+        GROUPS["beso_glow"] = {"prefixes": (GLASS_GLOW_OBJECT,), "archive": "Apzl", "files": {GLASS_MATERIAL: GLASS_NIGHT_TEXTURE}}
         DAY_ONLY.add("beso_glass")
-        say("lamp glass: %s (%d faces) by day; at night a copy drawn with Windfall's window glow %s takes its place" % (
-            ", ".join(o.name for o in glass), len(made.data.polygons), name))
+        say("lamp glass: %s by day; at night a copy (%d piece(s)) drawn with your %s takes its place" % (
+            ", ".join(o.name for o in glass), len(made), os.path.basename(GLASS_NIGHT_TEXTURE)))
     say("")
 
     # (v19) every Cylinder stand-in (the dyer's spot and the one she faces) is never exported
@@ -904,7 +884,7 @@ def main():
             with open(side, "w") as f:
                 # "brightness" (optional): the group's own textures times this; without it kit_models.py darkens
                 # them by the pieces' own game shading (vertex colours)
-                json.dump(dict({"archive": spec["archive"]}, **{k: spec[k] for k in ("brightness", "light") if k in spec}), f)
+                json.dump(dict({"archive": spec["archive"]}, **{k: spec[k] for k in ("brightness", "light", "files") if k in spec}), f)
         elif os.path.exists(side):
             os.remove(side)
         v, t, doubled, prims = glb_counts(path)
