@@ -23,9 +23,10 @@
 //
 //   (Dec 5 2026) The colour mixer: the title says so and the tabs give way to the area being mixed; a swatch of
 //   the colour and its hex code; three bars, red, green and blue, 0 to 255 each. Up / Down choose a bar (wrapping),
-//   Left / Right move it by 1, faster the longer it is held (5, then 17 a step); Link shows the colour at once.
-//   A (or +, or the OK button) keeps the colour and goes back to the rows, B (or Put back) puts back the area's
-//   colour from before the mixer. A tap on a bar sets it where it was tapped. Each bar's track runs from black to its
+//   Left / Right move it by 1, faster the longer it is held (5, then 17 a step); (Dec 6 2026) L / R move it by 10.
+//   Link shows the colour at once. Below the blue bar Up / Down also reach the two buttons, Put back and OK
+//   (Left / Right choose one, A presses it). A on a bar (or +, or the OK button) keeps the colour and goes back to
+//   the rows, B (or Put back) puts back the area's colour from before the mixer. A tap on a bar sets it where it was tapped. Each bar's track runs from black to its
 //   own full colour (pure red, green or blue), the same whatever the colour being mixed.
 // Coordinates: a 1280 x 720 page.
 #pragma once
@@ -110,7 +111,7 @@ public:
     struct Texts {
         std::string title = "Link's look", original = "Original", custom = "Custom", reset = "Original look", done = "Done",
                     back = "Back", choose = "Change", turn = "Right stick: turn", no_outfit = "No outfits",
-                    mix = "Mix color", ok = "OK", mix_hint = "Left / Right: change (hold for faster)",
+                    mix = "Mix color", ok = "OK", mix_hint = "Left/Right: change   L/R: 10 at a time",
                     colors = "Colors", outfits = "Outfits", wear = "Wear", worn = "Wearing", put_back = "Put back",
                     new_outfit = "New outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
@@ -124,12 +125,15 @@ public:
     void open(const Look& now) {
         before_ = look_ = now, open_ = true, tab_ = kColorsTab, row_ = 0, button_ = kDoneButton, top_ = 0;
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
-        mixing_ = false, mix_bar_ = 0, accel_ = 0;
+        mixing_ = false, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
         menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
     }
-    // (Dec 5 2026) the colour mixer: open, which bar (0 red, 1 green, 2 blue)
+    // (Dec 5 2026) the colour mixer: open, which bar (0 red, 1 green, 2 blue; (Dec 6 2026) kMixButtons: the buttons
+    // below them) and which button there (kPutBackButton, kOkButton)
+    static constexpr int kMixButtons = 3, kPutBackButton = 0, kOkButton = 1;
     bool mixing() const { return mixing_; }
     int mix_bar() const { return mix_bar_; }
+    int mix_button() const { return mix_button_; }
     bool is_open() const { return open_; }
     const Look& look() const { return look_; }
     const Look& before() const { return before_; }
@@ -315,7 +319,7 @@ private:
     float down_x_ = 0, down_y_ = 0, at_x_ = 0, at_y_ = 0;
     // (Dec 5 2026) the colour mixer
     bool mixing_ = false;
-    int mix_bar_ = 0, accel_ = 0;
+    int mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
     Look mix_before_;
     // (Dec 6 2026) an outfit's options, the delete question, the name asked for (a new outfit, or a rename)
     static constexpr int kAskNone = 0, kAskNew = 1, kAskRename = 2;
@@ -566,7 +570,7 @@ private:
         return p.size() > 1 ? p[1].rgb : 0x808080;
     }
     void start_mix(Action& act) {
-        mix_before_ = look_, mixing_ = true, mix_bar_ = 0, accel_ = 0, act.sound = Sound::Decide;
+        mix_before_ = look_, mixing_ = true, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0, act.sound = Sound::Decide;
         if (!look_.has(mix_slot())) look_.put(mix_slot(), mix_colour()), act.changed = true;
     }
     Action& end_mix(Action& act, bool keep) {
@@ -584,15 +588,28 @@ private:
     }
     Action& mix_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire, bool again) {
         if (pressed & gsp::kPadB) return end_mix(act, false);
-        if (pressed & (gsp::kPadA | gsp::kPadPlus)) return end_mix(act, true);
+        if (pressed & gsp::kPadPlus) return end_mix(act, true);
+        if (pressed & gsp::kPadA) return end_mix(act, mix_bar_ != kMixButtons || mix_button_ == kOkButton);
         if (fire & (gsp::kPadUp | gsp::kPadDown)) {
-            const int next = (mix_bar_ + ((fire & gsp::kPadUp) ? 2 : 1)) % 3;  // wraps around
+            // (Dec 6 2026) red, green, blue, the buttons, wrapping around
+            const int next = (mix_bar_ + ((fire & gsp::kPadUp) ? 3 : 1)) % 4;
             if (next != mix_bar_) mix_bar_ = next, act.sound = Sound::Cursor;
+            if (mix_bar_ == kMixButtons) mix_button_ = kOkButton;
+            accel_ = 0;
+        } else if (pressed & (gsp::kPadL | gsp::kPadR)) {
+            // (Dec 6 2026) L / R: the bar by 10
+            if (mix_bar_ == kMixButtons) act.sound = Sound::Blocked;
+            else set_bar(act, mix_bar_, channel(mix_colour(), mix_bar_) + ((pressed & gsp::kPadL) ? -10 : 10), true);
             accel_ = 0;
         } else if (fire & (gsp::kPadLeft | gsp::kPadRight)) {
-            accel_ = again ? accel_ + 1 : 0;
-            const int by = accel_ < 8 ? 1 : accel_ < 20 ? 5 : 17;
-            set_bar(act, mix_bar_, channel(mix_colour(), mix_bar_) + ((fire & gsp::kPadLeft) ? -by : by), !again);
+            if (mix_bar_ == kMixButtons) {
+                const int next = (fire & gsp::kPadLeft) ? kPutBackButton : kOkButton;
+                if (next != mix_button_) mix_button_ = next, act.sound = Sound::Cursor;
+            } else {
+                accel_ = again ? accel_ + 1 : 0;
+                const int by = accel_ < 8 ? 1 : accel_ < 20 ? 5 : 17;
+                set_bar(act, mix_bar_, channel(mix_colour(), mix_bar_) + ((fire & gsp::kPadLeft) ? -by : by), !again);
+            }
         }
         // touch: a tap on a bar sets it there; the buttons and the prompts
         if (in.touch && !touch_) down_x_ = in.x, down_y_ = in.y;
@@ -652,15 +669,19 @@ private:
             const std::string value = std::to_string(channel(rgb, b));
             out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, gsp::kInk, gsp::bold(value)));
         }
-        {  // the cursor: the game's brackets around the bar chosen
+        {  // the cursor: the game's brackets around the bar or button chosen
             const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
-            out.push_back(P::box("nb:cursor", kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k));
+            if (mix_bar_ == kMixButtons)
+                out.push_back(P::box("nb:cursor", button_x(mix_button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k));
+            else
+                out.push_back(P::box("nb:cursor", kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k));
         }
         out.push_back(P::text(kRowX + (kRowW - width(texts.mix_hint, 18)) / 2, kHintY, 18, gsp::kInkSoft, texts.mix_hint));
-        // the bottom buttons: put the area's colour back, or keep it
+        // the bottom buttons: put the area's colour back, or keep it (the one A presses lit: OK on a bar)
+        const int lit = mix_bar_ == kMixButtons ? mix_button_ : kOkButton;
         for (int b = 0; b < 2; b++) {
-            const std::string& label = b == 0 ? texts.put_back : texts.ok;
-            out.push_back(P::box(b == 1 ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
+            const std::string& label = b == kPutBackButton ? texts.put_back : texts.ok;
+            out.push_back(P::box(b == lit ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
             const float w = width(gsp::bold(label), 23);
             out.push_back(P::text(button_x(b) + (kButtonW - w) / 2, kButtonY + 13, 23, gsp::kInk, gsp::bold(label)));
         }
@@ -693,7 +714,7 @@ private:
     }
     // (Dec 5 2026) the prompts at the top right, as the game's menus show them: B Back, A and what it does
     const std::string& action_text() const {
-        if (mixing_) return texts.ok;
+        if (mixing_) return mix_bar_ == kMixButtons && mix_button_ == kPutBackButton ? texts.put_back : texts.ok;
         if (row_ == kButtonsRow) return button_ == kResetButton ? texts.reset : texts.done;
         if (tab_ == kColorsTab) return texts.mix;
         if (menu_ >= 0) return texts.select;

@@ -204,8 +204,13 @@ public:
     // in a read that composed lines anyway, the current lines of the emptiest page under half used are
     // moved onto a new page and that page is dropped. So without a new line nothing is composed, and
     // the lines that are shown stay, however many bytes they need.
+    // (Dec 6 2026) `max_pages`: at most this many pages (the HUD store keeps at most 32 images an owner, boxes
+    // included). Lines that change every read (the colour mixer's numbers) each make a small page, and pages were
+    // dropped only over `budget`, so they piled up until a new page found no image left and its lines fell back to
+    // the overlay font. Over the cap the pages unused for the longest are dropped; when every page shows a line,
+    // all the shown lines are composed again onto as few new pages as they need.
     void update(const std::vector<std::string>& lines, const Face& main, const Face* fallback, const Face* icons, const Prompts& look,
-                uint64_t fonts, float scale = 1.0f, size_t budget = SIZE_MAX) {
+                uint64_t fonts, float scale = 1.0f, size_t budget = SIZE_MAX, size_t max_pages = SIZE_MAX) {
         if (look != look_ || fonts != fonts_ || scale != scale_) clear();
         look_ = look, fonts_ = fonts, scale_ = scale;
         reads_++;
@@ -260,6 +265,27 @@ public:
             moved[size_t(sparse)] = true;
             measure();
         }
+        if (live_pages() > max_pages) {
+            while (live_pages() > max_pages) {
+                int drop = -1;
+                for (size_t p = 0; p < pages_.size(); p++)
+                    if (pages_[p].image && !use[p] && (drop < 0 || pages_[p].last_used < pages_[size_t(drop)].last_used)) drop = int(p);
+                if (drop < 0) break;
+                drop_page(drop);
+            }
+            if (live_pages() > max_pages) {
+                cells_.clear();
+                pages_.clear();
+                place(shown, main, fallback, icons, look);
+                measure();
+            }
+        }
+    }
+    // the pages that hold an image
+    size_t live_pages() const {
+        size_t n = 0;
+        for (const Page& p : pages_) n += p.image != nullptr;
+        return n;
     }
     // the line's first cell (its only one unless it is wider than a page)
     const Cell* cell(const std::string& key) const {

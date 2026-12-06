@@ -1063,6 +1063,27 @@ void test_game_font() {
         // another look or fonts: composed again
         pages.update(more, main, nullptr, nullptr, {}, 2);
         assert(pages.holds(more, {}, 2) && !pages.holds(more, {}, 1));
+        // (Dec 6 2026) a page cap: a number that changes every read (the colour mixer's) makes a page each time;
+        // with a cap of 3 the pages unused the longest go, the shown lines stay, and there are never more than 3
+        {
+            font::Atlas capped;
+            const std::string label = font::line_key("Red", ink);
+            for (int v = 0; v < 40; v++) {
+                capped.update({label, font::line_key(std::to_string(v), ink)}, main, nullptr, nullptr, {}, 1, 1.0f, SIZE_MAX, 3);
+                assert(capped.live_pages() <= 3 && capped.cell(label) && capped.cell(font::line_key(std::to_string(v), ink)));
+            }
+            assert(!capped.cell(font::line_key("5", ink)));
+            // every page shows a line and the cap is lower: the shown lines onto as few new pages as they need
+            font::Atlas tight;
+            std::vector<std::string> shown;
+            for (int v = 0; v < 5; v++) {
+                shown.push_back(font::line_key("n" + std::to_string(v), ink));
+                tight.update(shown, main, nullptr, nullptr, {}, 1);
+            }
+            assert(tight.live_pages() == 5);
+            tight.update(shown, main, nullptr, nullptr, {}, 1, 1.0f, SIZE_MAX, 2);
+            assert(tight.live_pages() == 1 && tight.holds(shown, {}, 1));
+        }
         // a line taller than a page: at a page's height (drawn scaled up), counted for the log
         pages.build({font::sized_key("a", ink, 3000)}, main, nullptr, nullptr, {}, 1);
         assert(pages.too_tall() == 1 && pages.cell(font::sized_key("a", ink, 3000))->height == font::Atlas::kMaxHeight - 2 * font::Atlas::kPad);

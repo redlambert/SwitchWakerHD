@@ -89,7 +89,13 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
         LOG("[%s] text composed at %.2f screen pixels per page unit (screen %u)", tag.c_str(), traced = pixels, screen);
     if (have_font) {
         const std::vector<std::string> lines = font::lines_of(cmds, font_scale, pixels);
-        atlas.update(lines, main, &fallback, icons.ready() ? &icons : nullptr, prompts, fonts_key, atlas_scale, atlas_budget);
+        // (Dec 6 2026) the text pages share the owner's 32 images (guest_hud.h kMaxImages) with the boxes: the boxes
+        // made so far, room for a few new ones and for the pages just released that the screen still draws
+        size_t box_images = 0;
+        for (const auto& [key, box] : boxes) box_images += box.handle != 0;
+        const size_t reserve = box_images + 8;
+        const size_t max_pages = guestmods::hud::kMaxImages > reserve + 4 ? guestmods::hud::kMaxImages - reserve : 4;
+        atlas.update(lines, main, &fallback, icons.ready() ? &icons : nullptr, prompts, fonts_key, atlas_scale, atlas_budget, max_pages);
         if (atlas.too_tall() && !told_too_tall) {
             told_too_tall = true;
             LOG("[%s] a line is taller than a text page (%d pixels): it is drawn scaled up", tag.c_str(), font::Atlas::kMaxHeight);
@@ -151,6 +157,7 @@ void Look::sync_pages(uint64_t generation) {
         PageImage& p = page_images[i];
         if (!p.image || p.handle) continue;
         p.handle = store.create_image(owner, p.image->width, p.image->height, p.image->width * 4, p.image->rgba.data(), p.image->rgba.size());
+        if (p.handle) told_quota = false;  // (Dec 6 2026) said again if it happens again
         if (!p.handle && !told_quota) {
             told_quota = true;
             LOG("[%s] text page %zu (%ux%u) doesn't fit the HUD image quota now: its lines use the overlay font until it does", tag.c_str(), i,

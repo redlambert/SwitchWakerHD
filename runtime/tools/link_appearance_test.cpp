@@ -525,12 +525,58 @@ static void mixer() {
     CHECK(p.mix_bar() == 1);
     press(gsp::kPadLeft), press(gsp::kPadLeft), press(gsp::kPadLeft);
     CHECK(p.look().colour(Slot::kTunic) == 0x111D30);
-    // Up twice from green wraps: red, then blue
-    press(gsp::kPadUp), press(gsp::kPadUp);
+    // Up from green wraps: red, the buttons (Dec 6 2026), then blue
+    press(gsp::kPadUp), press(gsp::kPadUp), press(gsp::kPadUp);
     CHECK(p.mix_bar() == 2);
-    // L / R do nothing in the mixer
-    press(gsp::kPadR);
-    CHECK(p.mixing() && p.tab() == pg::kColorsTab);
+    // (Dec 6 2026) L / R move the bar by 10 (blue 0x30 -> 0x3A -> 0x30), the tab stays
+    a = press(gsp::kPadR);
+    CHECK(p.mixing() && p.tab() == pg::kColorsTab && a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x3A);
+    a = press(gsp::kPadL);
+    CHECK(a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x30);
+    // L at 5 stops at 0, then refused; red stays where it was
+    {
+        pg::Page q;
+        Look l;
+        l.put(Slot::kHair, 0x050505);
+        q.open(l);
+        q.input(in);
+        auto qpress = [&](uint32_t b) { in.buttons = b; pg::Action r = q.input(in); in.buttons = 0; q.input(in); return r; };
+        qpress(gsp::kPadA);
+        CHECK(q.mixing());
+        qpress(gsp::kPadL);
+        CHECK(q.look().colour(Slot::kHair) == 0x000505);
+        CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);
+        // (Dec 6 2026) the buttons: Down past blue reaches them with OK chosen; Left chooses Put back, A presses it
+        qpress(gsp::kPadDown), qpress(gsp::kPadDown), qpress(gsp::kPadDown);
+        CHECK(q.mix_bar() == pg::Page::kMixButtons && q.mix_button() == pg::Page::kOkButton);
+        bool cursor_on_ok = false, prompt_ok = false;
+        for (const auto& c : q.draw()) {
+            cursor_on_ok |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor", 0) == 0 && c.y < pg::kButtonY && c.y > pg::kButtonY - 12 &&
+                            c.x < pg::button_x(1) && c.x > pg::button_x(1) - 12;
+            prompt_ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos && c.y < pg::kTabY;
+        }
+        CHECK(cursor_on_ok && prompt_ok);
+        CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);  // L / R on the buttons: nothing to move
+        qpress(gsp::kPadLeft);
+        CHECK(q.mix_button() == pg::Page::kPutBackButton);
+        bool prompt_put_back = false;
+        for (const auto& c : q.draw()) prompt_put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos && c.y < pg::kTabY;
+        CHECK(prompt_put_back);
+        pg::Action r = qpress(gsp::kPadA);
+        CHECK(!q.mixing() && q.is_open() && r.changed && q.look() == l);
+        // again: Up from red wraps to the buttons, Right then A on OK keeps the colour
+        qpress(gsp::kPadA);
+        qpress(gsp::kPadL);
+        qpress(gsp::kPadUp);
+        CHECK(q.mix_bar() == pg::Page::kMixButtons);
+        qpress(gsp::kPadLeft), qpress(gsp::kPadRight);
+        r = qpress(gsp::kPadA);
+        CHECK(!q.mixing() && q.is_open() && !r.closed && q.look().colour(Slot::kHair) == 0x000505);
+        // Down from the buttons goes back to red
+        qpress(gsp::kPadA);
+        qpress(gsp::kPadUp), qpress(gsp::kPadDown);
+        CHECK(q.mix_bar() == 0);
+    }
     // blue held Right: the step grows, and it stops at 255
     in.buttons = gsp::kPadRight;
     int before = 0x30, biggest = 0;
