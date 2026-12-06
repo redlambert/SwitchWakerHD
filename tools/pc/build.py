@@ -11,16 +11,15 @@
   4. the game build (make_sd.py), only when something that goes into wwhd.nro changed since the last one
   5. the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
-  6. (Dec 5 2026) packs it all for the card into one zip in your Downloads folder, SwitchWakerHD_<mon><day>_<nnn>.zip
-     (dec5_001, dec5_002 ...: the next free number), holding switch\\wwhd\\...: wwhd.nro, dyer_look.bin, the mod's
-     manifest.json, props, your pictures (assets\\ui) and the .kit-models files. Copy its switch folder onto the SD
-     card's root, replacing files. Nothing is written to the card by this script any more
+  6. copies it all to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json, props, your pictures (assets\\ui)
+     and the .kit-models files. The card must be in the PC (--card E:)
 Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<date>.txt: that file is what to send when anything fails.
 
-options: --card E:      the SD card (a drive letter or a folder), read only: the last game log and the colour page's
-                        pictures are saved from it before the build (step 1). Without it the build runs the same
+options: --card E:      the SD card (a drive letter or a folder): needed. The last game log and the colour page's
+                        pictures are saved from it first (step 1), then the build is copied onto it (step 6)
          --rebuild      run the game build even if nothing in the code changed
-         --zip-only     only pack what is already built into a new zip (--card-only: the same, kept for older commands)
+         --card-only    only copy what is already built onto the card
+         --zip-only     only pack what is already built into a zip in Downloads (no card needed)
          --no-wait      (kept so older commands still work; it never waits now)
          --force        bring GitHub's files over newer, never-uploaded PC files (they still go to backups first)
 """
@@ -314,26 +313,30 @@ def main():
     sys.stdout = Tee(os.path.join(LOGS, "build-%s.txt" % STAMP))
     if not os.path.isfile(os.path.join(g.ROOT, "tools", "switch", "make_sd.py")):
         g.fail("this script must stay in SwitchWakerHD\\tools\\pc")
-    wwhd = card_root(a.card) if a.card else None
-    if a.card_only or a.zip_only:
+    # (Dec 5 2026, later) back to copying straight onto the card: --card is needed again (only --zip-only runs
+    # without it, packing what is already built into a zip in Downloads)
+    if a.zip_only:
         make_zip()
         print("\nDone. Packed what was already built.")
         return
-    if wwhd:
-        save_card_log(wwhd)
-        save_ui_export(wwhd)
+    if not a.card:
+        g.fail("say where the SD card is: build.py --card E:")
+    wwhd = card_root(a.card)
+    if a.card_only:
+        copy_to_card(wwhd)
+        print("\nDone. Copied what was already built to the card.")
+        return
+    save_card_log(wwhd)
+    save_ui_export(wwhd)
 
     sha, msg, when = g.latest_commit()
     print("GitHub's latest commit: %s \"%s\"" % (sha[:7], msg))
     wait_for_check(sha, a.no_wait)
     bring_from_github(sha, when, a.force)
     game_built = build(a.rebuild)
-    path = make_zip()
-    if not wwhd:
-        print("\n(No --card: the last game log and the colour page's pictures were not saved from the card this time.)")
-    print("\nDone: commit %s, game build %s. For the card: %s. This run's log: %s" %
-          (sha[:7], "made" if game_built else "skipped (no code changes)", os.path.basename(path), sys.stdout.f.name))
-
+    copy_to_card(wwhd)
+    print("\nDone: commit %s, game build %s, copied to the card. This run's log: %s" %
+          (sha[:7], "made" if game_built else "skipped (no code changes)", sys.stdout.f.name))
 
 if __name__ == "__main__":
     main()
