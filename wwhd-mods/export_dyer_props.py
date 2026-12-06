@@ -14,7 +14,10 @@ VERSION = "v36"
 # Windfall's lit-window material takes its place (group beso_glow, kit room sea 11, as Windfall's windows). (2) Port
 # lights are on at night only unless the light's custom property "time" says day or always (LIGHT_TIME). (3) The
 # dyer's yes/no is taken out again (Alec: the scene's pause felt worse than no question): her talks open the colour
-# page straight away as before v35, her last lines put back, the dyer-ask scenes removed.
+# page straight away as before v35, her last lines put back, the dyer-ask scenes removed. (4) Collision of your own:
+# any mesh whose name starts with "Blocker" (a cube scaled and placed where Link shouldn't go) is never drawn, and its
+# faces are added to the outset model's collision (col_wood, or a custom property "surface" of stone or wood), so
+# Link can't get behind the rope and the boards.
 # v35, Dec 5 2026: (1) the lamp: Vbeso_ramp_model (from the game's Apzl archive) is a group of its own, "beso",
 # drawn with that archive's textures. (2) The port light matches the game's own lamps (the Dec 5 game log: Windfall's
 # lamps hold colour 600 400 120, power 120 to 168, flicker 250): a light left white in Blender gets that colour, any
@@ -147,6 +150,9 @@ FLAME_GLOW_SIZE = (0.04, 0.10)
 FLAME_GLOW_OBJECT = "dyer_flame_glow"   # made by the script for the export, removed again afterwards
 GLASS_GLOW_OBJECT = "beso_glass_glow"   # (v36) the lamp glass's lit copy, made for the export, removed afterwards
 GLASS_PREFIX = "Vbeso_ramp_glass"
+# (v36) invisible collision placed by hand: meshes whose name starts with this, added to the outset model's collision
+BLOCKER_PREFIX = "Blocker"
+BLOCKER_SURFACES = {"wood": "col_wood", "stone": "col_stone"}
 GLOW_MODEL = "model3"                    # Windfall's model of window glows (kit_materials.py: model3, "window glows")
 DYER_STAND_IN = "Cylinder"
 # (v19) she faces the small cylinder in front of her: any other object whose name starts with "Cylinder" (the
@@ -252,7 +258,7 @@ def candidates():
     still parented under its export but put in the "Dye Stand" collection (when the export itself isn't in it)"""
     root = next((o for o in bpy.data.objects if o.name.startswith(ROOM_ROOT) and o.parent is None), None)
     root_in_stand = root is not None and any(c.name == STAND_COLLECTION for c in root.users_collection)
-    return [o for o in bpy.data.objects if o.type == "MESH"
+    return [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith(BLOCKER_PREFIX)
             and any(c.name in COLLECTIONS for c in o.users_collection)
             and (not in_room(o) or (not root_in_stand and not o.name.startswith(ROOM_GROUND)
                                     and any(c.name == STAND_COLLECTION for c in o.users_collection)))]
@@ -551,6 +557,17 @@ def build_collision(group, copies, origin, room_tree):
                 t[1], t[2] = t[2], t[1]
     elif water:
         say("    water: none of the water materials is in the group")
+    # (v36) the blockers placed by hand (never drawn): their faces as they sit in the scene, modifiers left out
+    for o in sorted((o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(BLOCKER_PREFIX)), key=lambda o: o.name):
+        surface = str(o.get("surface", "wood")).strip().lower() if hasattr(o, "get") else "wood"
+        kind_b = BLOCKER_SURFACES.get(surface, "col_wood")
+        bme = o.data
+        bme.calc_loop_triangles()
+        n = 0
+        for lt in bme.loop_triangles:
+            solid[kind_b].append([o.matrix_world @ bme.vertices[i].co - ANCHOR for i in lt.vertices])
+            n += 1
+        say("    collision: %s, placed by hand: %d triangles of %s" % (o.name, n, kind_b))
     bm = bmesh.new()
     names = []
     made = []

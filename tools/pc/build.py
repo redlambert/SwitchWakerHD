@@ -11,12 +11,16 @@
   4. the game build (make_sd.py), only when something that goes into wwhd.nro changed since the last one
   5. the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
-  6. copies to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json and props, and the .kit-models files
+  6. (Dec 5 2026) packs it all for the card into one zip in your Downloads folder, SwitchWakerHD_<mon><day>_<nnn>.zip
+     (dec5_001, dec5_002 ...: the next free number), holding switch\\wwhd\\...: wwhd.nro, dyer_look.bin, the mod's
+     manifest.json, props, your pictures (assets\\ui) and the .kit-models files. Copy its switch folder onto the SD
+     card's root, replacing files. Nothing is written to the card by this script any more
 Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<date>.txt: that file is what to send when anything fails.
 
-options: --card E:      the SD card (a drive letter or a folder); without it nothing is copied to the card
+options: --card E:      the SD card (a drive letter or a folder), read only: the last game log and the colour page's
+                        pictures are saved from it before the build (step 1). Without it the build runs the same
          --rebuild      run the game build even if nothing in the code changed
-         --card-only    only copy what is already built to the card
+         --zip-only     only pack what is already built into a new zip (--card-only: the same, kept for older commands)
          --no-wait      (kept so older commands still work; it never waits now)
          --force        bring GitHub's files over newer, never-uploaded PC files (they still go to backups first)
 """
@@ -29,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import github_copy as g  # noqa: E402
@@ -240,11 +245,69 @@ def copy_to_card(wwhd):
         print("  mods\\%s\\edit\\assets\\ui: removed (no pictures of yours on the PC)" % g.MOD_ID)
 
 
+def zip_name():
+    """the next free SwitchWakerHD_<mon><day>_<nnn>.zip in the Downloads folder (dec5_001, dec5_002 ...)"""
+    downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+    os.makedirs(downloads, exist_ok=True)
+    now = datetime.datetime.now()
+    day = "%s%d" % (now.strftime("%b").lower(), now.day)
+    n = 1
+    while True:
+        path = os.path.join(downloads, "SwitchWakerHD_%s_%03d.zip" % (day, n))
+        if not os.path.exists(path):
+            return path
+        n += 1
+
+
+def make_zip():
+    """(Dec 5 2026) everything copy_to_card puts on the card, packed as switch/wwhd/... into a zip in Downloads"""
+    print("\n=== Packing for the card ===")
+    nro = os.path.join(SD_OUT, "wwhd.nro")
+    if not os.path.isfile(nro):
+        g.fail("there is no built wwhd.nro yet (%s)" % nro)
+    if not os.path.isdir(os.path.join(g.EDIT, "assets", "props")):
+        g.fail("%s is missing" % os.path.join(g.EDIT, "assets", "props"))
+    mod = "switch/wwhd/mods/%s" % g.MOD_ID
+    entries = [(nro, "switch/wwhd/wwhd.nro")]
+    look = os.path.join(SD_OUT, "dyer_look.bin")
+    if os.path.isdir(PAINT) and os.path.isfile(look):
+        entries.append((look, "switch/wwhd/dyer_look.bin"))
+    entries.append((os.path.join(g.EDIT, "manifest.json"), mod + "/edit/manifest.json"))
+
+    def folder(src, arc):
+        if not os.path.isdir(src):
+            return 0
+        n = 0
+        for root, _, files in os.walk(src):
+            for f in sorted(files):
+                full = os.path.join(root, f)
+                rel = os.path.relpath(full, src).replace(os.sep, "/")
+                entries.append((full, arc + "/" + rel))
+                n += 1
+        return n
+    props = folder(os.path.join(g.EDIT, "assets", "props"), mod + "/edit/assets/props")
+    ui = folder(os.path.join(g.EDIT, "assets", "ui"), mod + "/edit/assets/ui")
+    kit = folder(KIT_OUT, mod + "/.kit-models")
+    path = zip_name()
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for full, arc in entries:
+            z.write(full, arc)
+    print("  wwhd.nro, %smanifest.json, %d props file(s), %d picture(s) of yours, %d .kit-models file(s)" % (
+        "dyer_look.bin, " if any(a.endswith("dyer_look.bin") for _, a in entries) else "", props, ui, kit))
+    print("  -> %s (%.1f MB)" % (path, os.path.getsize(path) / 1e6))
+    print("  Copy its switch folder onto the SD card's root and let it replace the files.")
+    if not ui:
+        print("  (No pictures of yours: if the card still has mods\\%s\\edit\\assets\\ui from before, delete that folder"
+              " to see the game's pieces again)" % g.MOD_ID)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--card")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--card-only", action="store_true")
+    ap.add_argument("--zip-only", action="store_true")
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
@@ -252,11 +315,9 @@ def main():
     if not os.path.isfile(os.path.join(g.ROOT, "tools", "switch", "make_sd.py")):
         g.fail("this script must stay in SwitchWakerHD\\tools\\pc")
     wwhd = card_root(a.card) if a.card else None
-    if a.card_only:
-        if not wwhd:
-            g.fail("--card-only needs --card, for example --card E:")
-        copy_to_card(wwhd)
-        print("\nDone. Copied to the card.")
+    if a.card_only or a.zip_only:
+        make_zip()
+        print("\nDone. Packed what was already built.")
         return
     if wwhd:
         save_card_log(wwhd)
@@ -267,13 +328,11 @@ def main():
     wait_for_check(sha, a.no_wait)
     bring_from_github(sha, when, a.force)
     game_built = build(a.rebuild)
-    if wwhd:
-        copy_to_card(wwhd)
-    else:
-        print("\nNot copied to the card (no --card). To copy what was just built:\n"
-              "  py %s --card E: --card-only" % os.path.abspath(__file__))
-    print("\nDone: commit %s, game build %s. This run's log: %s" %
-          (sha[:7], "made" if game_built else "skipped (no code changes)", sys.stdout.f.name))
+    path = make_zip()
+    if not wwhd:
+        print("\n(No --card: the last game log and the colour page's pictures were not saved from the card this time.)")
+    print("\nDone: commit %s, game build %s. For the card: %s. This run's log: %s" %
+          (sha[:7], "made" if game_built else "skipped (no code changes)", os.path.basename(path), sys.stdout.f.name))
 
 
 if __name__ == "__main__":
