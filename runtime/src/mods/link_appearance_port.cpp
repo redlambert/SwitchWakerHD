@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -344,21 +345,25 @@ std::string tr(const std::string& english) { return game_settings_text::tr(engli
 //   {"outfits": [{"name": "Teal Hero", "colours": {"hair": "FFB45A", "skin": "FCC49C", "tunic": "4A8C6E", ...}}, ...]}
 // Colours are RRGGBB for the areas' ids (hair, skin, eyes, tunic, undershirt, pants, boots, buckle); an area left
 // out keeps the game's own colour. Up to 16 outfits, names up to 24 characters; a bad entry is left out with a line.
-std::vector<page::Outfit> read_outfits() {
+// (Dec 6 2026) Outfits made, saved over, renamed or deleted on the page are the player's own list, kept on the card
+// as mods/link-appearance/my-outfits.json (the same format): once it is there it is read instead of outfits.json
+// (outfits.json's outfits are its first entries, so every one can be changed). Written whole after each change
+// (a temporary file, then renamed over the old one).
+std::string my_outfits_path() { return host::config_dir() + "/mods/link-appearance/my-outfits.json"; }
+
+std::vector<page::Outfit> parse_outfits(const std::string& text, const char* source) {
     std::vector<page::Outfit> out;
-    std::span<const uint8_t> bytes;
-    if (!guestbuiltin::package_file("builtin:link-appearance", "assets/outfits.json", bytes)) return out;
     mods::json::Value v;
     try {
-        v = mods::json::parse(std::string(bytes.begin(), bytes.end()));
+        v = mods::json::parse(text);
     } catch (const std::exception& e) {
-        LOG("[appearance] outfits.json is not read: %s", e.what());
+        LOG("[appearance] %s is not read: %s", source, e.what());
         return out;
     }
     for (const auto& o : v.get("outfits").array) {
         page::Outfit outfit;
         outfit.name = o.get("name").string();
-        bool ok = !outfit.name.empty() && outfit.name.size() <= 24;
+        bool ok = !outfit.name.empty() && page::utf8_length(outfit.name) <= page::kNameMax;
         for (const auto& [id, colour] : o.get("colours").object) {
             Slot s;
             const std::string hex = colour.string();
@@ -369,15 +374,111 @@ std::vector<page::Outfit> read_outfits() {
             outfit.look.put(s, uint32_t(strtoul(hex.c_str(), nullptr, 16)));
         }
         if (!ok || outfit.look.empty()) {
-            LOG("[appearance] outfits.json: outfit \"%s\" is left out (a name of 1 to 24 characters and RRGGBB colours of the areas)",
-                outfit.name.c_str());
+            LOG("[appearance] %s: outfit \"%s\" is left out (a name of 1 to 24 characters and RRGGBB colours of the areas)",
+                source, outfit.name.c_str());
             continue;
         }
-        if (out.size() == 16) break;
+        if (int(out.size()) == page::kMaxOutfits) break;
         out.push_back(std::move(outfit));
     }
-    LOG("[appearance] %zu outfit(s) from outfits.json", out.size());
+    LOG("[appearance] %zu outfit(s) from %s", out.size(), source);
     return out;
+}
+
+std::vector<page::Outfit> read_outfits() {
+    {
+        std::ifstream f(my_outfits_path(), std::ios::binary);
+        if (f) {
+            const std::string text{std::istreambuf_iterator<char>(f), {}};
+            return parse_outfits(text, "my-outfits.json");
+        }
+    }
+    std::span<const uint8_t> bytes;
+    if (!guestbuiltin::package_file("builtin:link-appearance", "assets/outfits.json", bytes)) return {};
+    return parse_outfits(std::string(bytes.begin(), bytes.end()), "outfits.json");
+}
+
+void save_outfits(const std::vector<page::Outfit>& outfits) {
+    std::string text = "{\n  \"outfits\": [";
+    for (size_t i = 0; i < outfits.size(); i++) {
+        text += i ? ",\n    {" : "\n    {";
+        text += "\"name\": " + mods::json::quote(outfits[i].name) + ", \"colours\": {";
+        bool first = true;
+        for (int k = 0; k < kSlots; k++) {
+            if (!outfits[i].look.has(Slot(k))) continue;
+            char hex[8];
+            snprintf(hex, sizeof hex, "%06X", unsigned(outfits[i].look.colour(Slot(k)) & 0xFFFFFF));
+            text += std::string(first ? "" : ", ") + "\"" + slot_id(Slot(k)) + "\": \"" + hex + "\"";
+            first = false;
+        }
+        text += "}}";
+    }
+    text += outfits.empty() ? "]\n}\n" : "\n  ]\n}\n";
+    const std::string path = my_outfits_path(), temporary = path + ".new";
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+    {
+        std::ofstream f(temporary, std::ios::binary | std::ios::trunc);
+        f << text;
+        if (!f) {
+            LOG("[appearance] my-outfits.json could not be written (%s)", temporary.c_str());
+            return;
+        }
+    }
+    std::filesystem::rename(temporary, path, ec);
+    if (ec) {
+        // (a rename over an existing file can fail on the card: the old one goes first)
+        std::filesystem::remove(path, ec);
+        std::filesystem::rename(temporary, path, ec);
+    }
+    if (ec) LOG("[appearance] my-outfits.json could not be saved: %s", ec.message().c_str());
+    else LOG("[appearance] my-outfits.json saved: %zu outfit(s)", outfits.size());
+}
+
+// (Dec 6 2026) the name for a new or renamed outfit: the console's own keyboard (input::prompt_text: the Switch's
+// software keyboard; a cancel or a keyboard that can't open answers "not given"), its answer kept here until the
+// page's next read gives it to the page
+std::mutex g_name_mu;
+bool g_name_ready = false, g_name_ok = false;
+std::string g_name_text;
+std::u16string to_utf16(const std::string& s) {
+    std::u16string out;
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = (unsigned char)s[i];
+        uint32_t cp = c;
+        int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+        if (n > 1 && i + size_t(n) <= s.size()) {
+            cp = c & (0x7F >> n);
+            for (int k = 1; k < n; k++) cp = (cp << 6) | ((unsigned char)s[i + size_t(k)] & 0x3F);
+        }
+        i += size_t(n);
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            out.push_back(char16_t(0xD800 + (cp >> 10))), out.push_back(char16_t(0xDC00 + (cp & 0x3FF)));
+        } else {
+            out.push_back(char16_t(cp));
+        }
+    }
+    return out;
+}
+std::string to_utf8(const std::u16string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++) {
+        uint32_t cp = s[i];
+        if (cp >= 0xD800 && cp < 0xDC00 && i + 1 < s.size()) cp = 0x10000 + ((cp - 0xD800) << 10) + (s[++i] - 0xDC00);
+        if (cp < 0x80) out += char(cp);
+        else if (cp < 0x800) out += char(0xC0 | (cp >> 6)), out += char(0x80 | (cp & 0x3F));
+        else if (cp < 0x10000) out += char(0xE0 | (cp >> 12)), out += char(0x80 | ((cp >> 6) & 0x3F)), out += char(0x80 | (cp & 0x3F));
+        else out += char(0xF0 | (cp >> 18)), out += char(0x80 | ((cp >> 12) & 0x3F)), out += char(0x80 | ((cp >> 6) & 0x3F)), out += char(0x80 | (cp & 0x3F));
+    }
+    return out;
+}
+void ask_name(const std::string& initial) {
+    input::prompt_text(to_utf16(initial), int(page::kNameMax), [](bool ok, std::u16string text) {
+        std::lock_guard lock(g_name_mu);
+        g_name_ok = ok, g_name_text = to_utf8(text), g_name_ready = true;
+    });
+    LOG("[appearance] outfit name asked for (\"%s\")", initial.c_str());
 }
 
 void texts() {
@@ -385,6 +486,8 @@ void texts() {
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
     t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left / Right: change (hold for faster)");
     t.channels[0] = tr("Red"), t.channels[1] = tr("Green"), t.channels[2] = tr("Blue");
+    t.new_outfit = tr("New outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
+    t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();
     t.title = tr("Link's look"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Original look"), t.done = tr("Done");
     t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Right stick: turn");
@@ -854,16 +957,26 @@ void pad(input::PadState& p, Cpu* c) {
     in.x = p.tx * 1280.0f, in.y = p.ty * 720.0f;
     page::Action act;
     std::vector<Command> cmds;
+    std::vector<page::Outfit> outfits;
     Look look;
     {
         std::lock_guard<std::mutex> pk(g_page_mu);
         g_page.measure = g_look.font_ready() ? measure : nullptr;
         g_page.set_right_stick(p.rx);
         g_page.tick(dt);
-        act = g_page.input(in);
+        bool answered = false, answer_ok = false;
+        std::string answer;
+        {
+            std::lock_guard nl(g_name_mu);
+            if (g_name_ready) answered = true, answer_ok = g_name_ok, answer = g_name_text, g_name_ready = false;
+        }
+        act = answered ? g_page.named(answer_ok, answer) : g_page.input(in);
         look = g_page.look();
         cmds = g_page.draw();
+        if (act.outfits_changed) outfits = g_page.outfits;
     }
+    if (act.outfits_changed) save_outfits(outfits);
+    if (act.ask_name) ask_name(act.name_initial);
     g_stage.turn = act.turn;
     if (trace() && (act.sound != Sound::None || act.closed))
         LOG("[appearance] page read %d: buttons %04X, row %d, %s%s", g_test_reads, unsigned(in.buttons), g_page.selected(), to_text(look).c_str(),

@@ -187,6 +187,7 @@ static void save_files() {
 }
 
 static void mixer();
+static void outfit_edits();
 static void skins();
 static void page() {
     namespace gsp = game_settings_page;
@@ -307,13 +308,21 @@ static void page() {
     p.open(Look{});
     in.buttons = 0, p.input(in);
     press(gsp::kPadR);
-    CHECK(p.tab() == pg::kOutfitsTab && p.row() == 0 && p.rows() == 2);
+    CHECK(p.tab() == pg::kOutfitsTab && p.row() == 0 && p.rows() == 3 && p.new_row() == 2);
+    // (Dec 6 2026) A opens the outfit's options (Wear first); A again wears it and goes back to the list
     a = press(gsp::kPadA);
-    CHECK(a.changed && p.look() == teal.look && p.outfit_index() == 0);
+    CHECK(p.menu() == 0 && p.option() == pg::kWearOption && !a.changed);
     a = press(gsp::kPadA);
-    CHECK(!a.changed && a.sound == Sound::Blocked);
-    press(gsp::kPadDown), press(gsp::kPadA);
+    CHECK(a.changed && p.look() == teal.look && p.outfit_index() == 0 && p.menu() == -1);
+    press(gsp::kPadA);
+    a = press(gsp::kPadA);
+    CHECK(!a.changed && a.sound == Sound::Blocked && p.menu() == 0);
+    a = press(gsp::kPadB);
+    CHECK(p.menu() == -1 && a.sound == Sound::Cancel && !a.closed);
+    press(gsp::kPadDown), press(gsp::kPadA), press(gsp::kPadA);
     CHECK(p.look() == shadow.look && p.outfit_index() == 1);
+    press(gsp::kPadDown);
+    CHECK(p.row() == p.new_row());
     press(gsp::kPadDown);
     CHECK(p.row() == pg::kButtonsRow);
     press(gsp::kPadDown);
@@ -346,9 +355,15 @@ static void page() {
     p.input(in);
     in.touch = false;
     a = p.input(in);
-    CHECK(a.changed && p.look() == teal.look);
+    CHECK(p.menu() == 0);
+    in.touch = true, in.x = pg::kRowX + pg::kRowW / 2, in.y = pg::list_y(1) + 20;  // the Wear option
+    p.input(in);
+    in.touch = false;
+    a = p.input(in);
+    CHECK(a.changed && p.look() == teal.look && p.menu() == -1);
     a = press(gsp::kPadB);
     CHECK(a.closed && p.look().empty());
+    outfit_edits();
     // many outfits scroll: the 10th is reachable and drawn, the 1st no longer
     p.outfits.clear();
     for (int i = 0; i < 10; i++) {
@@ -360,7 +375,7 @@ static void page() {
     in.buttons = 0, p.input(in);
     press(gsp::kPadR);
     for (int i = 0; i < 9; i++) press(gsp::kPadDown);
-    CHECK(p.row() == 9);
+    CHECK(p.row() == 9 && p.rows() == 11);
     {
         bool tenth = false, first = false;
         for (const auto& c : p.draw()) {
@@ -370,19 +385,111 @@ static void page() {
         }
         CHECK(tenth && !first);
     }
-    // no outfits: the tab says so, A is refused
+    // no outfits: only "New outfit"; with the game's own look (nothing to keep) A is refused
     p.outfits.clear();
     p.open(Look{});
     in.buttons = 0, p.input(in);
     press(gsp::kPadR);
-    CHECK(press(gsp::kPadA).sound == Sound::Blocked);
+    CHECK(p.rows() == 1 && p.new_row() == 0);
+    a = press(gsp::kPadA);
+    CHECK(a.sound == Sound::Blocked && !a.ask_name);
     {
-        bool none = false;
-        for (const auto& c : p.draw()) none |= c.kind == gsp::Command::Text && c.text.find("No outfits") != std::string::npos;
-        CHECK(none);
+        bool row = false;
+        for (const auto& c : p.draw()) row |= c.kind == gsp::Command::Text && c.text.find("New outfit") != std::string::npos;
+        CHECK(row);
     }
     mixer();
     skins();
+}
+
+// (Dec 6 2026) outfits made, saved over, renamed and deleted on the page
+static void outfit_edits() {
+    namespace gsp = game_settings_page;
+    namespace pg = la::page;
+    pg::Page p;
+    gsp::Input in;
+    in.dt = 1.0f / 60;
+    auto press = [&](uint32_t b) {
+        in.buttons = b;
+        pg::Action a = p.input(in);
+        in.buttons = 0;
+        p.input(in);
+        return a;
+    };
+    Look red, blue;
+    red.put(Slot::kTunic, 0xC03030), blue.put(Slot::kTunic, 0x3030C0);
+    p.outfits = {{"Outfit 1", red}};
+    p.open(blue);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadR);
+    // New outfit: asks for a name ("Outfit 2": the first free one); the page waits for the answer
+    press(gsp::kPadDown);
+    CHECK(p.row() == 1 && p.row() == p.new_row());
+    pg::Action a = press(gsp::kPadA);
+    CHECK(a.ask_name && a.name_initial == "Outfit 2" && p.asking());
+    a = press(gsp::kPadDown);
+    CHECK(a.sound == Sound::None && p.row() == 1);  // nothing while asking
+    a = p.named(true, "  Blue Hero  ");
+    CHECK(a.outfits_changed && !p.asking() && p.outfits.size() == 2 && p.outfits[1].name == "Blue Hero" && p.outfits[1].look == blue);
+    CHECK(p.row() == 1 && p.outfit_index() == 1);
+    // a cancelled or empty name changes nothing
+    press(gsp::kPadDown), a = press(gsp::kPadA);
+    CHECK(a.ask_name && a.name_initial == "Outfit 2");
+    a = p.named(false, "x");
+    CHECK(!a.outfits_changed && p.outfits.size() == 2 && !p.asking());
+    press(gsp::kPadA), a = p.named(true, "   ");
+    CHECK(!a.outfits_changed && p.outfits.size() == 2);
+    // a long name is cut to 24 characters (UTF-8 counted as characters)
+    press(gsp::kPadA), a = p.named(true, "\xC3\xA9" + std::string(30, 'a'));
+    CHECK(a.outfits_changed && p.outfits.size() == 3 && pg::utf8_length(p.outfits[2].name) == pg::kNameMax);
+    // Save current look onto "Outfit 1": the look on Link becomes its colours
+    CHECK(p.row() == 2);
+    press(gsp::kPadUp), press(gsp::kPadUp);
+    CHECK(p.row() == 0);
+    press(gsp::kPadA), press(gsp::kPadDown);
+    CHECK(p.menu() == 0 && p.option() == pg::kSaveOption);
+    a = press(gsp::kPadA);
+    CHECK(a.outfits_changed && p.outfits[0].look == blue && p.menu() == -1);
+    press(gsp::kPadA), press(gsp::kPadDown);
+    a = press(gsp::kPadA);
+    CHECK(a.sound == Sound::Blocked && !a.outfits_changed);  // already this look
+    press(gsp::kPadB);
+    // Rename: asks with its name in the field
+    press(gsp::kPadA), press(gsp::kPadDown), press(gsp::kPadDown);
+    CHECK(p.option() == pg::kRenameOption);
+    a = press(gsp::kPadA);
+    CHECK(a.ask_name && a.name_initial == "Outfit 1" && p.menu() == -1);
+    a = p.named(true, "Navy");
+    CHECK(a.outfits_changed && p.outfits[0].name == "Navy" && p.outfits.size() == 3);
+    // Delete: asks first, Keep chosen; Keep changes nothing, Delete removes it
+    press(gsp::kPadA), press(gsp::kPadUp);
+    CHECK(p.option() == pg::kDeleteOption);
+    a = press(gsp::kPadA);
+    CHECK(p.confirming() && p.option() == pg::kConfirmKeep && !a.outfits_changed);
+    {
+        bool ask = false;
+        for (const auto& c : p.draw()) ask |= c.kind == gsp::Command::Text && c.text.find("Delete this outfit?") != std::string::npos;
+        CHECK(ask);
+    }
+    a = press(gsp::kPadA);
+    CHECK(!p.confirming() && p.outfits.size() == 3 && !a.outfits_changed && p.menu() == 0);
+    press(gsp::kPadA), press(gsp::kPadUp);
+    CHECK(p.confirming() && p.option() == pg::kConfirmDelete);
+    a = press(gsp::kPadA);
+    CHECK(a.outfits_changed && p.outfits.size() == 2 && p.outfits[0].name == "Blue Hero" && p.menu() == -1);
+    // the list is full at kMaxOutfits: no "New outfit" row
+    while (int(p.outfits.size()) < pg::kMaxOutfits) p.outfits.push_back({"More", red});
+    CHECK(p.new_row() == -1 && p.rows() == pg::kMaxOutfits);
+    CHECK(p.named(true, "x").sound == Sound::Cancel);  // (nothing asked)
+    // B on the delete question goes back to the options, B again to the list; the page itself stays open
+    p.open(blue);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadR), press(gsp::kPadA), press(gsp::kPadUp), press(gsp::kPadA);
+    CHECK(p.confirming());
+    a = press(gsp::kPadB);
+    CHECK(!p.confirming() && p.menu() == 0 && !a.closed);
+    a = press(gsp::kPadB);
+    CHECK(p.menu() == -1 && !a.closed && p.is_open());
 }
 
 // (Dec 5 2026) the colour mixer: A on an area opens it; red, green, blue bars 0..255; hold speeds up; B puts back

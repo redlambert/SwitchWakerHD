@@ -11,8 +11,12 @@
 //   Colors: one row per area (hair, skin, eyes, tunic and hat, undershirt, trousers, boots, belt buckle): its
 //   colour chip, its name and its colour's name on a plate; Left / Right step through the area's colours (the
 //   first is "Original": the game's own colour), A opens the colour mixer (below).
-//   Outfits: one row per outfit of the mod (outfits): its name and its colours as chips; A wears it (the plate of
-//   the one worn is lit). An area changed after an outfit makes the look the outfit's no more.
+//   Outfits: one row per outfit of the mod (outfits): its name and its colours as chips (the plate of the one worn
+//   is lit). An area changed after an outfit makes the look the outfit's no more. (Dec 6 2026) A on an outfit opens
+//   its options in the list's place: Wear, Save current look (the look on Link becomes the outfit's), Rename and
+//   Delete (asks first, Keep chosen); B goes back. The last row, "New outfit" (up to kMaxOutfits), saves the look on
+//   Link as a new outfit. A name is asked for (Action::ask_name: the driver shows the keyboard and gives the answer
+//   to named()); every change says so (Action::outfits_changed: the driver saves the list).
 //   Up / Down move through the list and the buttons, wrapping around (the last row goes to the buttons, the
 //   buttons to the first row); Left / Right choose a button there. B closes and puts back the look the page was
 //   opened with; Done (or +) closes and keeps it. Touch: the tabs, rows, plates' halves, buttons and Back.
@@ -57,6 +61,28 @@ inline float list_y(int shown) { return kListY + kRowH * float(shown); }
 inline constexpr int kColorsTab = 0, kOutfitsTab = 1, kButtonsRow = -1, kResetButton = 0, kDoneButton = 1;
 // (kept for the driver's log and older callers) the area rows of the Colors tab: slot = row
 inline constexpr int kFirstArea = 0;
+// (Dec 6 2026) the outfits a player may keep, and an outfit name's length (characters)
+inline constexpr int kMaxOutfits = 16;
+inline constexpr size_t kNameMax = 24;
+// an outfit's options (the order they are listed in), and the delete question's two answers
+inline constexpr int kWearOption = 0, kSaveOption = 1, kRenameOption = 2, kDeleteOption = 3, kOptions = 4;
+inline constexpr int kConfirmDelete = 0, kConfirmKeep = 1;
+// characters in UTF-8 text, and the text cut to at most `n` of them
+inline size_t utf8_length(const std::string& s) {
+    size_t n = 0;
+    for (char c : s) n += (c & 0xC0) != 0x80;
+    return n;
+}
+inline std::string utf8_prefix(const std::string& s, size_t n) {
+    size_t seen = 0, i = 0;
+    for (; i < s.size(); i++) {
+        if ((s[i] & 0xC0) != 0x80) {
+            if (seen == n) break;
+            seen++;
+        }
+    }
+    return s.substr(0, i);
+}
 
 // (this fork) an outfit: a name and a colour for each area it sets (link_appearance_port.cpp reads them from the
 // mod's assets/outfits.json)
@@ -71,6 +97,11 @@ struct Action {
     bool closed = false;
     bool keep = false;     // closed with Done: the look is kept (else the opening look is back)
     float turn = 0;        // camera turn this read, -1..1 (left / right)
+    // (Dec 6 2026) the outfits changed (the driver saves them); a name is wanted (the driver shows the keyboard
+    // with name_initial in it and gives the answer to named())
+    bool outfits_changed = false;
+    bool ask_name = false;
+    std::string name_initial;
 };
 
 class Page {
@@ -80,7 +111,9 @@ public:
         std::string title = "Link's look", original = "Original", custom = "Custom", reset = "Original look", done = "Done",
                     back = "Back", choose = "Change", turn = "Right stick: turn", no_outfit = "No outfits",
                     mix = "Mix color", ok = "OK", mix_hint = "Left / Right: change (hold for faster)",
-                    colors = "Colors", outfits = "Outfits", wear = "Wear", worn = "Wearing", put_back = "Put back";
+                    colors = "Colors", outfits = "Outfits", wear = "Wear", worn = "Wearing", put_back = "Put back",
+                    new_outfit = "New outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
+                    keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
         std::string channels[3] = {"Red", "Green", "Blue"};
     } texts;
     std::vector<Outfit> outfits;  // (this fork) the Outfits tab's rows, in order
@@ -92,6 +125,7 @@ public:
         before_ = look_ = now, open_ = true, tab_ = kColorsTab, row_ = 0, button_ = kDoneButton, top_ = 0;
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
         mixing_ = false, mix_bar_ = 0, accel_ = 0;
+        menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
     }
     // (Dec 5 2026) the colour mixer: open, which bar (0 red, 1 green, 2 blue)
     bool mixing() const { return mixing_; }
@@ -105,7 +139,39 @@ public:
     int button() const { return button_; }
     // (for the driver's log) one number: the list row, or 100 + the button
     int selected() const { return row_ == kButtonsRow ? 100 + button_ : row_; }
-    int rows() const { return tab_ == kColorsTab ? kSlots : std::max(1, int(outfits.size())); }
+    int rows() const { return tab_ == kColorsTab ? kSlots : std::max(1, int(outfits.size()) + (can_add() ? 1 : 0)); }
+    // (Dec 6 2026) the outfit whose options show (-1: the list), the option chosen, the delete question, a name asked for
+    int menu() const { return menu_; }
+    int option() const { return option_; }
+    bool confirming() const { return confirm_; }
+    bool asking() const { return asking_ != kAskNone; }
+    bool can_add() const { return int(outfits.size()) < kMaxOutfits; }
+    // the row of "New outfit" (-1: the list is full)
+    int new_row() const { return can_add() ? int(outfits.size()) : -1; }
+    // the keyboard's answer to ask_name: the name (spaces around it dropped, at most kNameMax characters); a
+    // cancel or an empty name changes nothing
+    Action named(bool ok, const std::string& text) {
+        Action act;
+        const int asked = asking_, index = ask_index_;
+        asking_ = kAskNone, ask_index_ = -1;
+        const size_t a = text.find_first_not_of(' '), b = text.find_last_not_of(' ');
+        const std::string name = a == std::string::npos ? std::string() : utf8_prefix(text.substr(a, b - a + 1), kNameMax);
+        if (!open_ || !ok || name.empty() || asked == kAskNone) {
+            act.sound = Sound::Cancel;
+            return act;
+        }
+        if (asked == kAskNew) {
+            if (!can_add() || look_.empty()) { act.sound = Sound::Blocked; return act; }
+            outfits.push_back({name, look_});
+            tab_ = kOutfitsTab, row_ = int(outfits.size()) - 1, menu_ = -1;
+            scroll();
+        } else {
+            if (index < 0 || size_t(index) >= outfits.size()) { act.sound = Sound::Blocked; return act; }
+            outfits[size_t(index)].name = name;
+        }
+        act.outfits_changed = true, act.sound = Sound::Decide;
+        return act;
+    }
 
     void tick(float dt) { time_ += dt; }
 
@@ -133,7 +199,9 @@ public:
         dirs_ = dirs;
         // (Dec 5 2026) turning: the right stick only (L / R switch the tabs)
         act.turn = rx_;
+        if (asking_ != kAskNone) return act;  // (Dec 6 2026) the keyboard shows: nothing else until its answer
         if (mixing_) return mix_input(act, in, pressed, fire, again);
+        if (menu_ >= 0) return menu_input(act, in, pressed, fire);
         if (pressed & gsp::kPadB) return close(act, false);
         if (pressed & gsp::kPadPlus) return close(act, true);
         if (pressed & (gsp::kPadL | gsp::kPadR)) {
@@ -157,7 +225,7 @@ public:
             } else if (tab_ == kColorsTab) {
                 start_mix(act);
             } else {
-                wear(act, row_);
+                choose_outfit(act, row_);
             }
         }
         // touch: a tap (released near where it began)
@@ -222,7 +290,9 @@ public:
         }
         // the cursor: the game's brackets around the row or button chosen
         const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
-        if (row_ == kButtonsRow)
+        if (tab_ == kOutfitsTab && menu_ >= 0)
+            out.push_back(P::box("nb:cursor", kRowX + 40 - k, option_y(option_ + (confirm_ ? 1 : 0)) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k));
+        else if (row_ == kButtonsRow)
             out.push_back(P::box("nb:cursor", button_x(button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k));
         else
             out.push_back(P::box("nb:cursor", kRowX - k, list_y(row_ - top_) - k, kRowW + 2 * k, kRowH + 2 * k));
@@ -247,6 +317,97 @@ private:
     bool mixing_ = false;
     int mix_bar_ = 0, accel_ = 0;
     Look mix_before_;
+    // (Dec 6 2026) an outfit's options, the delete question, the name asked for (a new outfit, or a rename)
+    static constexpr int kAskNone = 0, kAskNew = 1, kAskRename = 2;
+    int menu_ = -1, option_ = 0, asking_ = kAskNone, ask_index_ = -1;
+    bool confirm_ = false;
+
+    // A on an Outfits row: the outfit's options, or "New outfit"
+    void choose_outfit(Action& act, int r) {
+        if (r >= 0 && size_t(r) < outfits.size()) {
+            menu_ = r, option_ = kWearOption, confirm_ = false, act.sound = Sound::Decide;
+        } else if (r == new_row()) {
+            new_outfit(act);
+        } else {
+            act.sound = Sound::Blocked;
+        }
+    }
+    // "New outfit": the look on Link, under a name the player gives (an "Original" look has nothing to keep)
+    void new_outfit(Action& act) {
+        if (!can_add() || look_.empty()) { act.sound = Sound::Blocked; return; }
+        asking_ = kAskNew, ask_index_ = -1;
+        act.ask_name = true, act.name_initial = free_name(), act.sound = Sound::Decide;
+    }
+    std::string free_name() const {
+        for (int n = 1;; n++) {
+            const std::string name = texts.outfit + " " + std::to_string(n);
+            if (std::none_of(outfits.begin(), outfits.end(), [&](const Outfit& o) { return o.name == name; })) return name;
+        }
+    }
+    int options() const { return confirm_ ? 2 : kOptions; }
+    void close_menu(Action& act, Sound s) { menu_ = -1, confirm_ = false, act.sound = s; }
+    void pick_option(Action& act) {
+        const size_t i = size_t(menu_);
+        if (confirm_) {
+            if (option_ == kConfirmKeep) {
+                confirm_ = false, option_ = kDeleteOption, act.sound = Sound::Cancel;
+                return;
+            }
+            outfits.erase(outfits.begin() + std::ptrdiff_t(i));
+            row_ = std::min(row_, rows() - 1), top_ = std::min(top_, std::max(0, rows() - kListRows));
+            scroll(), close_menu(act, Sound::Decide), act.outfits_changed = true;
+            return;
+        }
+        switch (option_) {
+        case kWearOption:
+            wear(act, menu_);
+            if (act.changed) close_menu(act, Sound::Decide);
+            break;
+        case kSaveOption:
+            if (look_.empty() || look_ == outfits[i].look) { act.sound = Sound::Blocked; break; }
+            outfits[i].look = look_, act.outfits_changed = true;
+            close_menu(act, Sound::Decide);
+            break;
+        case kRenameOption:
+            asking_ = kAskRename, ask_index_ = menu_;
+            act.ask_name = true, act.name_initial = outfits[i].name;
+            close_menu(act, Sound::Decide);
+            break;
+        default:
+            confirm_ = true, option_ = kConfirmKeep, act.sound = Sound::Decide;
+            break;
+        }
+    }
+    // the options' rows: the outfit itself first (its name and chips), then one row per option
+    static float option_y(int k) { return list_y(1 + k); }
+    Action& menu_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire) {
+        if (pressed & gsp::kPadB) {
+            if (confirm_) confirm_ = false, option_ = kDeleteOption, act.sound = Sound::Cancel;
+            else close_menu(act, Sound::Cancel);
+        } else if (pressed & gsp::kPadA) {
+            pick_option(act);
+        } else if (fire & (gsp::kPadUp | gsp::kPadDown)) {
+            const int n = options();
+            option_ = (option_ + ((fire & gsp::kPadUp) ? n - 1 : 1)) % n, act.sound = Sound::Cursor;
+        }
+        if (in.touch && !touch_) down_x_ = in.x, down_y_ = in.y;
+        if (in.touch) at_x_ = in.x, at_y_ = in.y;
+        const bool tap = !in.touch && touch_ && gsp::near(at_x_, at_y_, down_x_, down_y_, gsp::kTapSlop);
+        touch_ = in.touch;
+        if (tap) {
+            if (on_back(at_x_, at_y_)) {
+                close_menu(act, Sound::Cancel);
+                return act;
+            }
+            for (int k = 0; k < options(); k++)
+                if (gsp::inside(at_x_, at_y_, kRowX, option_y(k + (confirm_ ? 1 : 0)), kRowW, kRowH)) {
+                    option_ = k;
+                    pick_option(act);
+                    break;
+                }
+        }
+        return act;
+    }
 
     void switch_tab(Action& act, int t) {
         if (t == tab_) { act.sound = Sound::Blocked; return; }
@@ -293,7 +454,7 @@ private:
             const int r = top_ + i;
             if (r != row_) row_ = r, act.sound = Sound::Cursor;
             if (tab_ == kColorsTab && at_x_ >= kValueX) step(act, at_x_ < kValueX + kValueW / 2 ? -1 : +1);
-            else if (tab_ == kOutfitsTab) wear(act, r);
+            else if (tab_ == kOutfitsTab) choose_outfit(act, r);
         }
         return act;
     }
@@ -323,36 +484,72 @@ private:
             chevron(out, kValueX + kValueW - 16, cy, 7, true);
         }
     }
+    // one outfit's row at y: its name and its colours as a row of chips on a plate (lit when it is worn)
+    void outfit_row(std::vector<Command>& out, const Outfit& o, float y, bool bold, bool worn) const {
+        using P = gsp::Page;
+        out.push_back(P::text(kRowX + 12, y + 12, 23, gsp::kInk, bold ? gsp::bold(o.name) : o.name));
+        out.push_back(P::box(worn ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
+        const float cy = y + kRowH / 2, step_x = (kValueW - 24) / float(kSlots);
+        for (int k = 0; k < kSlots; k++) {
+            const float cx = kValueX + 12 + step_x * (float(k) + 0.5f);
+            if (o.look.has(Slot(k))) {
+                out.push_back(P::circle(cx, cy, 9, 0x00000060, true));
+                out.push_back(P::circle(cx, cy, 7, (o.look.colour(Slot(k)) << 8) | 0xFF, true));
+            } else {
+                out.push_back(P::circle(cx, cy, 7, gsp::kInkSoft, false, 2.0f));
+            }
+        }
+    }
     void draw_outfits(std::vector<Command>& out) const {
         using P = gsp::Page;
-        if (outfits.empty()) {
+        if (menu_ >= 0 && size_t(menu_) < outfits.size()) return draw_menu(out);
+        const int worn = outfit_index(), n = rows();
+        if (outfits.empty() && !can_add()) {
             const float w = width(texts.no_outfit, 22);
             out.push_back(P::text(kRowX + (kRowW - w) / 2, list_y(0) + 12, 22, gsp::kInkSoft, texts.no_outfit));
             return;
         }
-        const int worn = outfit_index();
-        for (int i = 0; i < kListRows && top_ + i < int(outfits.size()); i++) {
+        for (int i = 0; i < kListRows && top_ + i < n; i++) {
             const int r = top_ + i;
             const float y = list_y(i);
             const bool sel = r == row_;
             if (i && !sel && r != row_ + 1) out.push_back(P::line(kRowX + 8, y, kRowX + kRowW - 8, y, gsp::kRule, 2));
-            const Outfit& o = outfits[size_t(r)];
-            out.push_back(P::text(kRowX + 12, y + 12, 23, gsp::kInk, sel ? gsp::bold(o.name) : o.name));
-            // its colours as a row of chips (the areas it sets), on a plate that is lit when it is worn
-            out.push_back(P::box(r == worn ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
-            const float cy = y + kRowH / 2, step_x = (kValueW - 24) / float(kSlots);
-            for (int k = 0; k < kSlots; k++) {
-                const float cx = kValueX + 12 + step_x * (float(k) + 0.5f);
-                if (o.look.has(Slot(k))) {
-                    out.push_back(P::circle(cx, cy, 9, 0x00000060, true));
-                    out.push_back(P::circle(cx, cy, 7, (o.look.colour(Slot(k)) << 8) | 0xFF, true));
-                } else {
-                    out.push_back(P::circle(cx, cy, 7, gsp::kInkSoft, false, 2.0f));
-                }
+            if (r == new_row()) {
+                // (Dec 6 2026) "New outfit": a plus, then its name
+                const float cx = kRowX + 22, cy = y + kRowH / 2;
+                out.push_back(P::line(cx - 8, cy, cx + 8, cy, gsp::kInk, 3.5f));
+                out.push_back(P::line(cx, cy - 8, cx, cy + 8, gsp::kInk, 3.5f));
+                out.push_back(P::text(kRowX + 42, y + 12, 23, look_.empty() ? gsp::kInkSoft : gsp::kInk,
+                                      sel ? gsp::bold(texts.new_outfit) : texts.new_outfit));
+                continue;
             }
+            outfit_row(out, outfits[size_t(r)], y, sel, r == worn);
         }
         if (top_ > 0) chevron_up(out, kRowX + kRowW / 2, kListY - 4, false);
-        if (top_ + kListRows < int(outfits.size())) chevron_up(out, kRowX + kRowW / 2, list_y(kListRows) + 4, true);
+        if (top_ + kListRows < n) chevron_up(out, kRowX + kRowW / 2, list_y(kListRows) + 4, true);
+    }
+    // (Dec 6 2026) an outfit's options in the list's place: the outfit, then its options (or the delete question)
+    void draw_menu(std::vector<Command>& out) const {
+        using P = gsp::Page;
+        const Outfit& o = outfits[size_t(menu_)];
+        outfit_row(out, o, list_y(0), true, outfit_index() == menu_);
+        out.push_back(P::line(kRowX + 8, list_y(1), kRowX + kRowW - 8, list_y(1), gsp::kRule, 2));
+        int first = 0;
+        if (confirm_) {
+            out.push_back(P::text(kRowX + 12, option_y(0) + 12, 22, gsp::kInk, texts.delete_ask));
+            first = 1;
+        }
+        for (int k = 0; k < options(); k++) {
+            const std::string& label = confirm_ ? (k == kConfirmDelete ? texts.remove : texts.keep)
+                                                : (k == kWearOption ? texts.wear : k == kSaveOption ? texts.save_look
+                                                   : k == kRenameOption ? texts.rename : texts.remove);
+            const bool sel = k == option_;
+            const float y = option_y(first + k);
+            const bool dim = !confirm_ && ((k == kWearOption && look_ == o.look) || (k == kSaveOption && (look_.empty() || look_ == o.look)));
+            out.push_back(P::box(sel ? "nb:plate-on" : "nb:plate", kRowX + 40, y + 4, kRowW - 80, kRowH - 8));
+            const float w = width(gsp::bold(label), 21);
+            out.push_back(P::text(kRowX + (kRowW - w) / 2, y + 11, 21, dim ? gsp::kInkSoft : gsp::kInk, gsp::bold(label)));
+        }
     }
 
     Slot mix_slot() const { return Slot(row_); }
@@ -498,7 +695,9 @@ private:
     const std::string& action_text() const {
         if (mixing_) return texts.ok;
         if (row_ == kButtonsRow) return button_ == kResetButton ? texts.reset : texts.done;
-        return tab_ == kColorsTab ? texts.mix : texts.wear;
+        if (tab_ == kColorsTab) return texts.mix;
+        if (menu_ >= 0) return texts.select;
+        return row_ == new_row() ? texts.new_outfit : texts.select;
     }
     float a_prompt_x() const { return kWinX + kWinW - 26 - width(gsp::bold(action_text()), 20) - 32; }
     float b_prompt_x() const { return a_prompt_x() - 16 - width(gsp::bold(texts.back), 20) - 32; }
