@@ -75,6 +75,11 @@ bool Look::load_glyphs(Cpu* c, const std::vector<std::string>& lines) {
 std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>& images, uint32_t screen) {
     auto& store = guestmods::hud::store();
     const uint64_t generation = store.state_generation();
+    // (Dec 5 2026) a box with a picture of the page's own: drawn as a picture whatever the game's art (resolve()
+    // passes "art:" commands on as they are)
+    if (has_custom)
+        for (Command& c : cmds)
+            if (style::marker(c) && has_custom(style::box_name(c.text))) c.text = "art:" + c.text.substr(3);
     cmds = style::resolve(cmds, &art);  // each box uses its art when that piece was read
     const bool have_font = main.ready();
     // screen pixels per page unit (the page is laid out in TV units; the GamePad shows 854 / 1280 of them)
@@ -114,7 +119,7 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
         const int w = int(std::lround(bw * res)), h = int(std::lround(bh * res));
         const std::string key = name + ":" + std::to_string(w) + "x" + std::to_string(h);
         Box& box = boxes[key];
-        if (!box.image) box.image = style::compose(art, name, w, h);
+        if (!box.image) box.image = has_custom && has_custom(name) && custom ? custom(name, w, h) : style::compose(art, name, w, h);
         if (box.image && (!box.handle || box.store_generation != generation)) {
             box.handle = store.create_image(owner, box.image->width, box.image->height, box.image->width * 4, box.image->rgba.data(),
                                             box.image->rgba.size());

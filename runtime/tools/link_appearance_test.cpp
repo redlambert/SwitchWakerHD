@@ -12,6 +12,7 @@
 
 #include "link_appearance.h"
 #include "link_appearance_page.h"
+#include "ui_skin.h"
 #include "link_masks.h"
 #include "story_block.h"
 #include "story_mail_book.h"
@@ -186,6 +187,7 @@ static void save_files() {
 }
 
 static void mixer();
+static void skins();
 static void page() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
@@ -207,11 +209,8 @@ static void page() {
     p.open(start);
     CHECK(p.is_open() && p.input(in).sound == Sound::None && p.look() == start);
     in.buttons = 0, p.input(in);
-    // (this fork) the outfit row first, with no outfits: Right is refused; Down to hair
-    CHECK(p.selected() == pg::kOutfitRow);
-    CHECK(press(gsp::kPadRight).sound == Sound::Blocked && p.look() == start);
-    press(gsp::kPadDown);
-    CHECK(p.selected() == pg::kFirstArea + int(Slot::kHair));
+    // (Dec 5 2026) the Colors tab first, on hair
+    CHECK(p.tab() == pg::kColorsTab && p.row() == int(Slot::kHair));
     // Right on hair: the first preset; Left twice: Original, then the last preset
     pg::Action a = press(gsp::kPadRight);
     CHECK(a.changed && p.look().colour(Slot::kHair) == la::presets(Slot::kHair)[1].rgb);
@@ -219,77 +218,171 @@ static void page() {
     CHECK(!p.look().has(Slot::kHair));
     press(gsp::kPadLeft);
     CHECK(p.look().colour(Slot::kHair) == la::presets(Slot::kHair).back().rgb);
-    // down to the tunic (row 3): Right steps it from Red to the next preset
-    press(gsp::kPadDown), press(gsp::kPadDown), press(gsp::kPadDown);
-    CHECK(p.selected() == pg::kFirstArea + int(Slot::kTunic));
+    // down to the tunic: Right steps it from Red to the next preset
+    while (p.row() != int(Slot::kTunic)) press(gsp::kPadDown);
     press(gsp::kPadRight);
     CHECK(la::preset_index(p.look(), Slot::kTunic) == 2);
     // B: back to the look the page was opened with
     a = press(gsp::kPadB);
     CHECK(a.closed && !a.keep && a.changed && p.look() == start && !p.is_open());
-    // reset row then Done: kept, and nothing set
+    // wrapping: Up from the first row goes to the buttons (Done chosen), Down from there to the first row; the last
+    // area's Down goes to the buttons
     p.open(start);
     in.buttons = 0, p.input(in);
-    for (int i = 0; i < pg::kResetRow; i++) press(gsp::kPadDown);
-    CHECK(p.selected() == pg::kResetRow);
+    press(gsp::kPadUp);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kDoneButton);
+    press(gsp::kPadDown);
+    CHECK(p.row() == 0);
+    for (int i = 0; i < la::kSlots; i++) press(gsp::kPadDown);
+    CHECK(p.row() == pg::kButtonsRow);
+    // Left: Original look; A resets; again: refused; Right, A: Done closes and keeps
+    press(gsp::kPadLeft);
+    CHECK(p.button() == pg::kResetButton);
     a = press(gsp::kPadA);
     CHECK(a.changed && p.look().empty());
     a = press(gsp::kPadA);
-    CHECK(a.sound == Sound::Blocked);  // (nothing left to reset)
-    press(gsp::kPadDown), press(gsp::kPadDown);  // (stops at Done)
-    CHECK(p.selected() == pg::kDoneRow);
+    CHECK(a.sound == Sound::Blocked);
+    press(gsp::kPadRight);
     a = press(gsp::kPadA);
     CHECK(a.closed && a.keep && p.look().empty());
-    // turning: the right stick and L / R
+    // turning: the right stick only (L / R are the tabs)
     p.open(Look{});
     in.buttons = 0, p.input(in);
     p.set_right_stick(-0.9f);
     CHECK(p.input(in).turn < -0.8f);
     p.set_right_stick(0.1f);  // (dead zone)
     in.buttons = gsp::kPadR;
-    CHECK(p.input(in).turn == 1.0f);
-    in.buttons = 0;
-    // touch: a tap on hair's colour, right half, steps it
-    in.touch = true, in.x = pg::kValueX + pg::kValueW - 10, in.y = pg::Page::row_y(pg::kFirstArea) + 10;
+    a = p.input(in);
+    CHECK(a.turn == 0.0f && p.tab() == pg::kOutfitsTab);
+    in.buttons = 0, p.input(in);
+    in.buttons = gsp::kPadL, p.input(in);
+    in.buttons = 0, p.input(in);
+    CHECK(p.tab() == pg::kColorsTab);
+    // touch: a tap on hair's plate, right half, steps it
+    in.touch = true, in.x = pg::kValueX + pg::kValueW - 10, in.y = pg::list_y(0) + 10;
     p.input(in);
     in.touch = false;
     a = p.input(in);
     CHECK(a.changed && p.look().has(Slot::kHair));
-    // drawing: the window, a row per area, colour names, the cursor
-    const auto cmds = p.draw();
-    unsigned texts = 0;
-    bool window = false;
-    for (const auto& c : cmds) {
-        texts += c.kind == gsp::Command::Text;
-        window |= c.kind == gsp::Command::Picture && c.text.rfind("nb:window@", 0) == 0;
-        CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);  // all on the right side
+    // drawing: the window, the tabs, a row per area, the buttons, the prompts at the top right, the cursor
+    {
+        const auto cmds = p.draw();
+        unsigned texts = 0, tabs = 0, plates = 0;
+        bool window = false, cursor = false, colors = false, outfits_tab = false, done = false, back_right = false;
+        for (const auto& c : cmds) {
+            texts += c.kind == gsp::Command::Text;
+            window |= c.kind == gsp::Command::Picture && c.text.rfind("nb:window@", 0) == 0;
+            cursor |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor@", 0) == 0;
+            tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab", 0) == 0 && c.y < pg::kListY;
+            plates += c.kind == gsp::Command::Picture && c.text.rfind("nb:plate", 0) == 0 && c.y >= pg::kButtonY;
+            colors |= c.kind == gsp::Command::Text && c.text.find("Colors") != std::string::npos;
+            outfits_tab |= c.kind == gsp::Command::Text && c.text.find("Outfits") != std::string::npos;
+            done |= c.kind == gsp::Command::Text && c.text.find("Done") != std::string::npos && c.y >= pg::kButtonY;
+            back_right |= c.kind == gsp::Command::Text && c.text.find("Back") != std::string::npos && c.x > pg::kWinX + pg::kWinW / 2 && c.y < pg::kTabY;
+            CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);  // all on the right side
+            CHECK(c.y >= pg::kWinY - 10 && c.y <= pg::kWinY + pg::kWinH + 10);
+        }
+        CHECK(window && cursor && tabs == 2 && plates == 2 && colors && outfits_tab && done && back_right);
+        CHECK(texts >= unsigned(la::kSlots) * 2 + 6);
     }
-    CHECK(window && texts >= unsigned(pg::kRows) + 3);
-    // (this fork) outfits: Right sets every area of the first, again the second, Left from the first wraps to the last;
-    // a changed area makes the look no outfit's (Custom), and Right then starts from the first again
+    // a tap on Back closes and puts back
+    {
+        bool found = false;
+        for (const auto& c : p.draw())
+            if (c.kind == gsp::Command::Text && c.text.find("Back") != std::string::npos) {
+                in.touch = true, in.x = c.x + 4, in.y = c.y + 8, found = true;
+                break;
+            }
+        CHECK(found);
+        p.input(in);
+        in.touch = false;
+        a = p.input(in);
+        CHECK(a.closed && !a.keep);
+    }
+    // (this fork) outfits on their own tab: A wears one (refused when already worn), its plate lit; the tab opens on
+    // the outfit worn; a changed area makes the look no outfit's
     pg::Outfit teal{"Teal", {}}, shadow{"Shadow", {}};
     for (int i = 0; i < la::kSlots; i++) teal.look.put(Slot(i), 0x4A8C6E), shadow.look.put(Slot(i), 0x3A3A3A);
     p.outfits = {teal, shadow};
     p.open(Look{});
     in.buttons = 0, p.input(in);
-    a = press(gsp::kPadRight);
+    press(gsp::kPadR);
+    CHECK(p.tab() == pg::kOutfitsTab && p.row() == 0 && p.rows() == 2);
+    a = press(gsp::kPadA);
     CHECK(a.changed && p.look() == teal.look && p.outfit_index() == 0);
-    press(gsp::kPadRight);
+    a = press(gsp::kPadA);
+    CHECK(!a.changed && a.sound == Sound::Blocked);
+    press(gsp::kPadDown), press(gsp::kPadA);
     CHECK(p.look() == shadow.look && p.outfit_index() == 1);
-    press(gsp::kPadRight);
-    CHECK(p.look() == teal.look);
-    press(gsp::kPadLeft);
-    CHECK(p.look() == shadow.look);
-    press(gsp::kPadDown), press(gsp::kPadRight);  // hair stepped: Custom
+    press(gsp::kPadDown);
+    CHECK(p.row() == pg::kButtonsRow);
+    press(gsp::kPadDown);
+    CHECK(p.row() == 0);
+    // Left / Right do nothing on an outfit row
+    a = press(gsp::kPadRight);
+    CHECK(!a.changed && p.look() == shadow.look);
+    {
+        bool named = false, lit = false;
+        unsigned chips = 0;
+        for (const auto& c : p.draw()) {
+            named |= c.kind == gsp::Command::Text && c.text.find("Teal") != std::string::npos;
+            lit |= c.kind == gsp::Command::Picture && c.text.rfind("nb:plate-on@", 0) == 0 && c.y > pg::list_y(1) && c.y < pg::list_y(2);
+            chips += c.kind == gsp::Command::Circle;
+        }
+        CHECK(named && lit && chips >= unsigned(la::kSlots) * 4);
+    }
+    press(gsp::kPadL);
+    press(gsp::kPadRight);  // hair stepped: Custom
     CHECK(p.outfit_index() == -1 && p.look().colour(Slot::kTunic) == 0x3A3A3A);
-    press(gsp::kPadUp), press(gsp::kPadA);
-    CHECK(p.look() == teal.look);
-    bool named = false;
-    for (const auto& c : p.draw()) named |= c.kind == gsp::Command::Text && c.text.find("Teal") != std::string::npos;
-    CHECK(named);
+    press(gsp::kPadR);
+    CHECK(p.row() == 0);  // (no outfit worn: the first)
+    // a tap on the Outfits tab's first row wears it
+    press(gsp::kPadL);
+    in.touch = true, in.x = pg::tab_x(1) + 20, in.y = pg::kTabY + 20;
+    p.input(in);
+    in.touch = false, p.input(in);
+    CHECK(p.tab() == pg::kOutfitsTab);
+    in.touch = true, in.x = pg::kRowX + 30, in.y = pg::list_y(0) + 20;
+    p.input(in);
+    in.touch = false;
+    a = p.input(in);
+    CHECK(a.changed && p.look() == teal.look);
     a = press(gsp::kPadB);
     CHECK(a.closed && p.look().empty());
+    // many outfits scroll: the 10th is reachable and drawn, the 1st no longer
+    p.outfits.clear();
+    for (int i = 0; i < 10; i++) {
+        pg::Outfit o{"Outfit " + std::to_string(i + 1), {}};
+        o.look.put(Slot::kHair, uint32_t(0x101010 * (i + 1)));
+        p.outfits.push_back(o);
+    }
+    p.open(Look{});
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadR);
+    for (int i = 0; i < 9; i++) press(gsp::kPadDown);
+    CHECK(p.row() == 9);
+    {
+        bool tenth = false, first = false;
+        for (const auto& c : p.draw()) {
+            tenth |= c.kind == gsp::Command::Text && c.text.find("Outfit 10") != std::string::npos;
+            first |= c.kind == gsp::Command::Text && c.text.find("Outfit 1") != std::string::npos && c.text.find("Outfit 10") == std::string::npos;
+            CHECK(c.y <= pg::kWinY + pg::kWinH + 10);
+        }
+        CHECK(tenth && !first);
+    }
+    // no outfits: the tab says so, A is refused
+    p.outfits.clear();
+    p.open(Look{});
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadR);
+    CHECK(press(gsp::kPadA).sound == Sound::Blocked);
+    {
+        bool none = false;
+        for (const auto& c : p.draw()) none |= c.kind == gsp::Command::Text && c.text.find("No outfits") != std::string::npos;
+        CHECK(none);
+    }
     mixer();
+    skins();
 }
 
 // (Dec 5 2026) the colour mixer: A on an area opens it; red, green, blue bars 0..255; hold speeds up; B puts back
@@ -310,9 +403,8 @@ static void mixer() {
     };
     p.open(start);
     in.buttons = 0, p.input(in);
-    for (int i = 0; i <= int(Slot::kTunic); i++) press(gsp::kPadDown);
-    CHECK(p.selected() == pg::kFirstArea + int(Slot::kTunic));
-    // the prompt says Mix colour on an area row
+    while (p.row() != int(Slot::kTunic)) press(gsp::kPadDown);
+    // the prompt says Mix color on an area row
     bool mix_prompt = false;
     for (const auto& c : p.draw()) mix_prompt |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos;
     CHECK(mix_prompt);
@@ -326,9 +418,13 @@ static void mixer() {
     CHECK(p.mix_bar() == 1);
     press(gsp::kPadLeft), press(gsp::kPadLeft), press(gsp::kPadLeft);
     CHECK(p.look().colour(Slot::kTunic) == 0x111D30);
-    // blue held Right: the step grows, and it stops at 255
-    press(gsp::kPadDown), press(gsp::kPadDown);
+    // Up twice from green wraps: red, then blue
+    press(gsp::kPadUp), press(gsp::kPadUp);
     CHECK(p.mix_bar() == 2);
+    // L / R do nothing in the mixer
+    press(gsp::kPadR);
+    CHECK(p.mixing() && p.tab() == pg::kColorsTab);
+    // blue held Right: the step grows, and it stops at 255
     in.buttons = gsp::kPadRight;
     int before = 0x30, biggest = 0;
     for (int f = 0; f < 600; f++) {
@@ -341,40 +437,86 @@ static void mixer() {
     // at 255 a fresh Right is refused
     a = press(gsp::kPadRight);
     CHECK(!a.changed && a.sound == Sound::Blocked);
-    // drawing: three bars with their numbers, the hex code, OK and Back
-    unsigned rects = 0;
-    bool hex = false, ok = false, red = false;
+    // drawing: the mixer's title, the area in the tabs' place, three bars with their numbers, the hex code, OK and
+    // Put back, no tabs
+    unsigned rects = 0, tabs = 0;
+    bool hex = false, ok = false, red = false, put_back = false, title = false, area = false;
     for (const auto& c : p.draw()) {
         rects += c.kind == gsp::Command::Rect;
+        tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab@", 0) == 0;
         hex |= c.kind == gsp::Command::Text && c.text == "#111DFF";
         ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
         red |= c.kind == gsp::Command::Text && c.text.find("Red") != std::string::npos;
+        put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
+        title |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos && c.y < pg::kTabY;
+        area |= c.kind == gsp::Command::Text && c.text.find(la::slot_label(Slot::kTunic)) != std::string::npos && c.y >= pg::kTabY && c.y < pg::kListY;
         CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
     }
-    CHECK(rects >= 3 * 24 && hex && ok && red);
+    CHECK(rects >= 3 * 24 && hex && ok && red && put_back && title && area && tabs == 0);
     // B: the tunic's colour from before the mixer, the page still open on the rows
     a = press(gsp::kPadB);
     CHECK(!p.mixing() && p.is_open() && !a.closed && a.changed && p.look() == start);
-    // again, a tap on the red bar's track at its middle, then A keeps it
+    // again, a tap on the red bar's track at its middle, then the OK button keeps it
     press(gsp::kPadA);
     in.touch = true, in.x = pg::Page::kTrackX + pg::Page::kTrackW / 2, in.y = pg::Page::bar_y(0) + pg::Page::kBarH / 2;
     p.input(in);
     in.touch = false;
     a = p.input(in);
     CHECK(a.changed && (p.look().colour(Slot::kTunic) >> 16) == 128);
-    a = press(gsp::kPadA);
+    in.touch = true, in.x = pg::button_x(1) + 20, in.y = pg::kButtonY + 20;
+    p.input(in);
+    in.touch = false;
+    a = p.input(in);
     CHECK(!p.mixing() && p.is_open() && (p.look().colour(Slot::kTunic) >> 16) == 128);
     // an area with no colour starts from its first preset; B takes it off again
     press(gsp::kPadUp);
-    CHECK(p.selected() == pg::kFirstArea + int(Slot::kEyes));
+    CHECK(p.row() == int(Slot::kEyes));
     press(gsp::kPadA);
     CHECK(p.mixing() && p.look().colour(Slot::kEyes) == la::presets(Slot::kEyes)[1].rgb);
     press(gsp::kPadB);
     CHECK(!p.look().has(Slot::kEyes));
     // Done keeps the mixed tunic
-    for (int i = 0; i < pg::kRows; i++) press(gsp::kPadDown);
+    while (p.row() != pg::kButtonsRow) press(gsp::kPadDown);
+    press(gsp::kPadRight);
     a = press(gsp::kPadA);
     CHECK(a.closed && a.keep && (p.look().colour(Slot::kTunic) >> 16) == 128);
+}
+
+// (Dec 5 2026) the page's own pictures: nine pieces, the cursor's shapes painted, the layout file
+static void skins() {
+    using game_settings_page::Command;
+    // a 30 x 30 picture: a red 10-pixel border, blue inside
+    std::vector<uint8_t> src(30 * 30 * 4);
+    for (int y = 0; y < 30; y++)
+        for (int x = 0; x < 30; x++) {
+            const bool edge = x < 10 || y < 10 || x >= 20 || y >= 20;
+            uint8_t* p = &src[(size_t(y) * 30 + x) * 4];
+            p[0] = edge ? 255 : 0, p[1] = 0, p[2] = edge ? 0 : 255, p[3] = 255;
+        }
+    auto same = ui_skin::nine_slice(src.data(), 30, 30, 30, 30);
+    CHECK(same->width == 30 && same->rgba == src);
+    // stretched to 120 x 60: the corners keep their 10 pixels, the middle is blue
+    auto big = ui_skin::nine_slice(src.data(), 30, 30, 120, 60);
+    auto px = [&](int x, int y, int c) { return int(big->rgba[(size_t(y) * 120 + x) * 4 + c]); };
+    CHECK(big->width == 120 && big->height == 60);
+    CHECK(px(2, 2, 0) == 255 && px(8, 8, 0) == 255 && px(117, 57, 0) == 255);
+    CHECK(px(60, 30, 2) == 255 && px(60, 30, 0) == 0);
+    CHECK(px(60, 4, 0) == 255 && px(4, 30, 0) == 255);  // the edges stretch along
+    // the cursor's shapes painted at 1.5 pixels a unit
+    std::vector<Command> shapes;
+    Command r;
+    r.kind = Command::Rect, r.x = 100, r.y = 50, r.w = 10, r.h = 4, r.rgba = 0x5A3A1CFF;
+    shapes.push_back(r);
+    auto cur = ui_skin::paint_rects(shapes, 100, 50, 1.5f, 30, 30);
+    CHECK(cur->rgba[3] == 255 && cur->rgba[0] == 0x5A && cur->rgba[(size_t(10) * 30 + 10) * 4 + 3] == 0);
+    CHECK(ui_skin::skinnable("plate-on") && !ui_skin::skinnable("frame") && ui_skin::file_name("plate", 330, 78) == "plate_330x78.png");
+    const std::string j = ui_skin::layout_json("colors", {{"window", 800, 30, 450, 660, 675, 990}});
+    CHECK(j.find("\"window_675x990.png\"") != std::string::npos && j.find("\"view\": \"colors\"") != std::string::npos);
+    // every box the page draws can be painted over
+    la::page::Page p;
+    p.open(Look{});
+    for (const auto& c : p.draw())
+        if (c.kind == Command::Picture && c.text.rfind("nb:", 0) == 0) CHECK(ui_skin::skinnable(c.text.substr(3, c.text.find('@') - 3)));
 }
 
 static void irises() {

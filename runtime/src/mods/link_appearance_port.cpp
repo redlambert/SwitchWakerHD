@@ -23,6 +23,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,6 +44,9 @@
 #include "link_appearance.h"
 #include "link_appearance_page.h"
 #include "link_masks.h"
+#include "guest_png.h"
+#include "ui_skin.h"
+#include "../platform/host.h"
 #include "../screenshot.h"
 #include "../gfx/renderer.h"
 #include "../aspect.h"
@@ -377,10 +382,12 @@ std::vector<page::Outfit> read_outfits() {
 
 void texts() {
     auto& t = g_page.texts;
-    t.outfit = tr("Outfit"), t.no_outfit = tr("None");
+    t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
+    t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left / Right: change (hold for faster)");
+    t.channels[0] = tr("Red"), t.channels[1] = tr("Green"), t.channels[2] = tr("Blue");
     g_page.outfits = read_outfits();
     t.title = tr("Link's look"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Original look"), t.done = tr("Done");
-    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Right stick or L / R: turn");
+    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Right stick: turn");
     g_page.area_names.clear(), g_page.colour_names.clear();
     for (int i = 0; i < kSlots; i++) {
         g_page.area_names.push_back(tr(slot_label(Slot(i))));
@@ -404,6 +411,106 @@ void sound(Cpu* c, Sound s) {
     if (label && c && ui.sound) ui.sound(c, label);
 }
 
+// ---- (Dec 5 2026) the page's pictures: exported for painting, and the player's own drawn instead (ui_skin.h) ----
+// Every box the page draws is written once a session to the card's ui-export/link-appearance folder as
+// <name>_<w>x<h>.png at kSkinScale picture pixels per page unit, with layout-<view>.json (colors, outfits, mixer);
+// build.py copies the folder to the PC. A picture in the mod's assets/ui (the edit folder on the card) named <name>.png,
+// or <name>_<w>x<h>.png for that size only, is drawn instead of the game's piece, at the same scale. Read once a session.
+constexpr float kSkinScale = 1.5f;  // a 1080p screen's pixels per page unit
+std::map<std::string, std::shared_ptr<guestmods::hud::Pixels>> g_skin_files;  // by file name (null: none)
+std::map<std::string, std::set<std::pair<int, int>>> g_skin_sizes;              // the sizes each box was drawn at
+std::set<std::string> g_exported_views, g_exported_files;
+std::shared_ptr<guestmods::hud::Pixels> skin_file(const std::string& file) {
+    auto it = g_skin_files.find(file);
+    if (it != g_skin_files.end()) return it->second;
+    std::shared_ptr<guestmods::hud::Pixels> px;
+    std::span<const uint8_t> bytes;
+    if (guestbuiltin::package_file("builtin:link-appearance", "assets/ui/" + file, bytes)) {
+        try {
+            px = std::make_shared<guestmods::hud::Pixels>(guestmods::hud::decode_png(bytes));
+            LOG("[appearance] your picture assets/ui/%s (%ux%u) is drawn instead of the game's", file.c_str(), px->width, px->height);
+        } catch (const std::exception& e) {
+            LOG("[appearance] assets/ui/%s is not used: %s", file.c_str(), e.what());
+            px.reset();
+        }
+    }
+    g_skin_files[file] = px;
+    return px;
+}
+// the player's picture for a box drawn at w x h picture pixels: the one of that size first
+std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w, int h) {
+    if (!ui_skin::skinnable(name)) return nullptr;
+    if (auto p = skin_file(ui_skin::file_name(name, w, h))) return p;
+    return skin_file(name + ".png");
+}
+bool has_skin(const std::string& box) {
+    const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+    if (!ui_skin::skinnable(name)) return false;
+    if (skin_file(name + ".png")) return true;
+    for (const auto& [w, h] : g_skin_sizes[name])
+        if (skin_file(ui_skin::file_name(name, w, h))) return true;
+    return false;
+}
+void hook_skins() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    g_look.has_custom = has_skin;
+    g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
+    g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
+        const auto p = skin_for(box.rfind("nb:", 0) == 0 ? box.substr(3) : box, w, h);
+        if (!p) return nullptr;
+        return ui_skin::nine_slice(p->rgba.data(), int(p->width), int(p->height), w, h);
+    };
+}
+// the boxes of this view, written once a session (the cursor once a view: it pulses)
+void export_skins(const std::vector<Command>& cmds) {
+    namespace style = story_notebook::style;
+    const std::string view = g_page.mixing() ? "mixer" : g_page.tab() == page::kColorsTab ? "colors" : "outfits";
+    std::vector<ui_skin::Placed> placed;
+    for (const Command& c : cmds) {
+        if (!style::marker(c)) continue;
+        const std::string name = style::box_name(c.text).substr(3);
+        if (!ui_skin::skinnable(name)) continue;
+        const int pw = int(std::lround(c.w * kSkinScale)), ph = int(std::lround(c.h * kSkinScale));
+        if (name != "cursor") g_skin_sizes[name].insert({pw, ph});
+        placed.push_back({name, c.x, c.y, c.w, c.h, pw, ph});
+    }
+    if (g_exported_views.count(view) || !g_look.art_ok) return;
+    g_exported_views.insert(view);
+    const std::string dir = host::config_dir() + "/ui-export/link-appearance";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    unsigned written = 0;
+    bool cursor = false;
+    for (const ui_skin::Placed& b : placed) {
+        if (b.name == "cursor" && cursor) continue;
+        cursor |= b.name == "cursor";
+        const std::string file = ui_skin::file_name(b.name, b.pw, b.ph);
+        if (g_exported_files.count(file)) continue;
+        g_exported_files.insert(file);
+        std::shared_ptr<guestmods::hud::Image> img;
+        if (b.name == "cursor") {
+            Command m;
+            m.kind = Command::Picture, m.text = "nb:cursor@" + std::to_string(int(b.w)) + "x" + std::to_string(int(b.h));
+            m.x = b.x, m.y = b.y, m.w = b.w, m.h = b.h, m.rgba = 0xFFFFFFFF;
+            std::vector<Command> shapes;
+            style::shapes(m, shapes);
+            img = ui_skin::paint_rects(shapes, b.x, b.y, kSkinScale, b.pw, b.ph);
+        } else {
+            img = style::compose(g_look.art, "nb:" + b.name, b.pw, b.ph);
+        }
+        if (!img) continue;
+        std::vector<uint8_t> png;
+        if (!screenshot::encode_png_rgba(img->width, img->height, img->rgba.data(), png)) continue;
+        std::ofstream f(dir + "/" + file, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+        written += f.good();
+    }
+    std::ofstream(dir + "/layout-" + view + ".json") << ui_skin::layout_json(view, placed);
+    LOG("[appearance] the %s view's pictures: %u written to ui-export/link-appearance (and layout-%s.json)", view.c_str(), written, view.c_str());
+}
+
 void publish(Cpu* c, std::vector<Command> cmds) {
     auto& store = guestmods::hud::store();
     if (cmds.empty()) {
@@ -424,6 +531,8 @@ void publish(Cpu* c, std::vector<Command> cmds) {
         LOG("[appearance] menu art %s%s%s", g_look.art_ok ? "read" : "not read (plain boxes)", why.empty() ? "" : ": ", why.c_str());
     }
     if (ui.prompts) g_look.prompts = ui.prompts();
+    hook_skins();
+    export_skins(cmds);
     g_look.load_glyphs(c, story_notebook::font::texts_of(cmds));
     const uint32_t screen = 0;  // the TV: the page goes with Link in play
     const guestmods::hud::Handle list = store.begin(kOwner, screen);

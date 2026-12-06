@@ -3,7 +3,8 @@
 
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\build.py --card E:
 
-  1. saves the newest game log from the card into D:\\SwitchWaking\\SwitchWakerHD\\logs (the last playthrough's)
+  1. saves the newest game log from the card into D:\\SwitchWaking\\SwitchWakerHD\\logs (the last playthrough's), and
+     the colour page's pictures the game wrote into D:\\SwitchWaking\\SwitchWakerHD\\ui-export\\link-appearance
   2. stops if GitHub's Switch check already failed on the latest commit (never waits for it)
   3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\SwitchWakerHD\\backups
      first. It stops instead if a PC file is newer than GitHub and was never uploaded (sync_to_github.py sends it)
@@ -78,6 +79,22 @@ def save_card_log(wwhd):
     dst = os.path.join(LOGS, os.path.basename(newest))
     shutil.copy2(newest, dst)
     print("Last playthrough's game log saved: %s" % dst)
+
+
+def save_ui_export(wwhd):
+    """(Dec 5 2026) the colour page's pictures the game wrote to the card (ui-export\\link-appearance: one PNG per box
+    and layout-<view>.json) copied to SwitchWakerHD\\ui-export\\link-appearance, to paint over"""
+    src = os.path.join(wwhd, "ui-export", "link-appearance")
+    if not os.path.isdir(src):
+        return
+    dst = os.path.join(g.ROOT, "ui-export", "link-appearance")
+    os.makedirs(dst, exist_ok=True)
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if os.path.isfile(os.path.join(src, f)):
+            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+            n += 1
+    print("The colour page's pictures (%d files) saved: %s" % (n, dst))
 
 
 def wait_for_check(sha, no_wait):
@@ -212,6 +229,15 @@ def copy_to_card(wwhd):
     replace_folder(os.path.join(g.EDIT, "assets", "props"), os.path.join(edit, "assets", "props"),
                    "mods\\%s\\edit\\assets\\props" % g.MOD_ID)
     replace_folder(KIT_OUT, os.path.join(wwhd, "mods", g.MOD_ID, ".kit-models"), "mods\\%s\\.kit-models" % g.MOD_ID)
+    # (Dec 5 2026) your own pictures for the colour page (wwhd-mods\\link-appearance-edit\\assets\\ui): on the card as
+    # they are on the PC (none on the PC: none on the card, the game's pieces again)
+    ui_src = os.path.join(g.EDIT, "assets", "ui")
+    ui_dst = os.path.join(edit, "assets", "ui")
+    if os.path.isdir(ui_src) and os.listdir(ui_src):
+        replace_folder(ui_src, ui_dst, "mods\\%s\\edit\\assets\\ui" % g.MOD_ID)
+    elif os.path.isdir(ui_dst):
+        shutil.rmtree(ui_dst)
+        print("  mods\\%s\\edit\\assets\\ui: removed (no pictures of yours on the PC)" % g.MOD_ID)
 
 
 def main():
@@ -234,6 +260,7 @@ def main():
         return
     if wwhd:
         save_card_log(wwhd)
+        save_ui_export(wwhd)
 
     sha, msg, when = g.latest_commit()
     print("GitHub's latest commit: %s \"%s\"" % (sha[:7], msg))

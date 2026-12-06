@@ -8,7 +8,13 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v34"
+VERSION = "v35"
+# v35, Dec 5 2026: (1) the lamp: Vbeso_ramp_model (from the game's Apzl archive) is a group of its own, "beso",
+# drawn with that archive's textures. (2) The port light matches the game's own lamps (the Dec 5 game log: Windfall's
+# lamps hold colour 600 400 120, power 120 to 168, flicker 250): a light left white in Blender gets that colour, any
+# other Blender colour is used as before (x 255); LIGHT_POWER 165. (3) The dyer asks first: each of her talks that
+# opens the colour page straight away gets a yes/no instead (a scene "dyer-ask-<time>": its last line becomes the
+# question, Yes opens the page, No ends with ASK_NO_LINE). Done once; scenes already in the manifest are kept as they are.
 # v34, Dec 5 2026: (1) Link can go into the water. The outset model gets collision of its own (a mesh "outset_col"):
 # every piece's faces as before (the house wood as col_wood, the rest col_stone), but the water no longer as stone:
 # deep water (WATER_SWIM_DEPTH or more over the floor under it) is col_water at its surface, so Link swims; shallow
@@ -95,6 +101,8 @@ GROUPS = {
     "lamp": {"prefixes": ("lamp",), "parents": ("l_ga",), "archive": "Lamp"},
     # (v32) the mini torch bowl, cut from the top of the Ep torch: drawn with the Ep object's own texture (VktSD_v)
     "bowl": {"prefixes": ("VktSD",), "archive": "Ep"},
+    # (v35) the lamp on the stand's post: the game's Vbeso_ramp_model, drawn with the Apzl object's own textures
+    "beso": {"prefixes": ("Vbeso_ramp_model",), "archive": "Apzl"},
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
@@ -187,7 +195,13 @@ SHALLOW_LIFT = 0.01   # col_shallow lies this far above the floor under the wate
 WOOD_PARTS = ("_ie_", "iehasira", "hasira", "_ita", "taru", "hako", "wood", "ki_")
 # (v34) port lights: Blender Point Lights whose name starts with this, written to the dyer's entry (at most 4)
 LIGHT_PREFIX = "PortLight"
-LIGHT_POWER = 500.0     # the light's reach (the game's own unit; the game log's "[lights] the game's" lines show its lamps')
+LIGHT_POWER = 165.0     # the light's reach (the game's own unit; Windfall's lamps settle at 120 to 168, Dec 5 game log)
+# (v35) a light left white in Blender gets the game's own lamp colour (Windfall's lamps: 600 400 120, above 255 is brighter)
+LIGHT_GAME_COLOUR = (600, 400, 120)
+# (v35) the dyer's yes/no before the colour page: the question for a talk whose last line isn't one (by its "when"
+# time), and what she says on No
+ASK_QUESTIONS = {"day": "So... shall we pick today's look?"}
+ASK_NO_LINE = "Come back anytime, lovely!"
 LIGHT_FLICKER = 250.0   # how much the game makes it flicker (0: steady)
 # (v20) Outset's water materials, and how near the dyer (metres) a piece with one is always exported
 WATER_PREFIX = "SC_01_mizu"
@@ -976,6 +990,31 @@ def main():
                 lst.insert(at, new)
                 actors[aid] = new
                 say("manifest: actor %s added" % aid)
+        # (v35) the dyer asks before the colour page: a talk that opens it straight away goes through a yes/no scene
+        if "dyer" in actors:
+            scenes = manifest.setdefault("scenes", [])
+            for talk in actors["dyer"].get("talks", []):
+                if talk.get("then") != [{"action": "appearance"}]:
+                    continue
+                when = str(talk.get("when", {}).get("time", "any"))
+                sid = "dyer-ask-" + when
+                if not any(sc.get("id") == sid for sc in scenes):
+                    lines = talk.get("lines", [])
+                    question = ASK_QUESTIONS.get(when)
+                    if question is None and lines:
+                        question = lines[-1]
+                    if question is None:
+                        question = "Shall we change your look?"
+                    if len(lines) > 1:
+                        lines.pop()  # (its last line becomes the question, or gives way to it)
+                    scenes.append({"id": sid, "steps": [
+                        {"type": "choice", "text": [question],
+                         "options": [{"text": "Yes", "next": "yes"}, {"text": "No", "next": "no"}], "default": 0, "frames": 12000},
+                        {"id": "yes", "type": "end", "then": [{"action": "appearance"}]},
+                        {"id": "no", "type": "say", "actor": "dyer", "text": [ASK_NO_LINE], "seconds": 4},
+                        {"id": "no-end", "type": "end", "then": []}]})
+                    say("dyer: her %s talk asks first now (scene %s): \"%s\" Yes / No" % (when, sid, question))
+                talk["then"] = [{"action": "scene", "id": sid}]
         stand_in = bpy.data.objects.get(DYER_STAND_IN)
         if stand_in and "dyer" in actors:
             corners = [stand_in.matrix_world @ Vector(c) for c in stand_in.bound_box]
@@ -1024,7 +1063,10 @@ def main():
                 if max(abs(off[k]) for k in off) > 5000:
                     say("%s: more than 50 m from the dyer: left out" % o.name)
                     continue
-                rgb = [max(0, min(1023, int(round(ch * 255)))) for ch in o.data.color[:3]]
+                if all(ch >= 0.999 for ch in o.data.color[:3]):
+                    rgb = list(LIGHT_GAME_COLOUR)  # (v35) left white: the game's own lamp colour
+                else:
+                    rgb = [max(0, min(1023, int(round(ch * 255)))) for ch in o.data.color[:3]]
 
                 def prop(key, default):
                     for holder in (o, o.data):

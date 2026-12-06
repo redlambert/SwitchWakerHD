@@ -80,6 +80,10 @@ struct Look {
     float font_scale = 1.05f, atlas_scale = 0.62f;
     // pixels per page unit a box is composed at (default: the game's art at 75 %)
     std::function<float(const std::string& name)> box_resolution;
+    // (Dec 5 2026) a page's own pictures for its boxes (ui_skin.h): when has_custom says there is one for a box
+    // ("nb:plate"), custom(name, w, h) is drawn instead of the game's piece (or the shapes of a box with no art)
+    std::function<bool(const std::string& name)> has_custom;
+    std::function<std::shared_ptr<guestmods::hud::Image>(const std::string& name, int w, int h)> custom;
 
     Look(std::string owner_, std::string tag_) : owner(std::move(owner_)), tag(std::move(tag_)) {}
     bool font_ready() const { return main.ready(); }
