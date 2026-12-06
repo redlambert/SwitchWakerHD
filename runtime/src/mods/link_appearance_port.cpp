@@ -554,12 +554,38 @@ bool has_skin(const std::string& box) {
         if (skin_file(ui_skin::file_name(name, w, h))) return true;
     return false;
 }
+// (Dec 6 2026) the fill picture's first and last column that isn't transparent, as parts of its width (the bar's
+// value runs between them: the fill sits inside the track's frame)
+bool fill_span(const std::string& box, float& from, float& to) {
+    const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+    static std::map<std::string, std::pair<float, float>> spans;
+    auto it = spans.find(name);
+    if (it == spans.end()) {
+        std::pair<float, float> span{0.0f, 1.0f};
+        if (const auto p = skin_file(name + ".png"); p && p->width) {
+            int first = -1, last = -1;
+            for (uint32_t x = 0; x < p->width; x++)
+                for (uint32_t y = 0; y < p->height; y++)
+                    if (p->rgba[(size_t(y) * p->width + x) * 4 + 3]) {
+                        if (first < 0) first = int(x);
+                        last = int(x);
+                        break;
+                    }
+            if (first >= 0) span = {float(first) / float(p->width), float(last + 1) / float(p->width)};
+            LOG("[appearance] %s.png: the fill runs from %.1f%% to %.1f%% of its width", name.c_str(), 100 * span.first, 100 * span.second);
+        }
+        it = spans.emplace(name, span).first;
+    }
+    from = it->second.first, to = it->second.second;
+    return true;
+}
 void hook_skins() {
     static bool done = false;
     if (done) return;
     done = true;
     g_look.has_custom = has_skin;
     page::Page::has_picture = has_skin;  // (Dec 6 2026) the mixer's bars
+    page::Page::fill_span = fill_span;
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const auto p = skin_for(box.rfind("nb:", 0) == 0 ? box.substr(3) : box, w, h);

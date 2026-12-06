@@ -32,7 +32,8 @@ using guestmods::hud::Image;
 inline const std::vector<std::string>& names() {
     // (Dec 6 2026) the mixer's bars: drawn only when the player has their pictures, never exported (no game piece)
     static const std::vector<std::string> n = {"window", "panel",     "plate",     "plate-on",   "tab",     "tab-on",
-                                               "cursor", "bar-track", "bar-red",   "bar-green",  "bar-blue"};
+                                               "cursor", "bar-track", "bar-red",   "bar-green",  "bar-blue",
+                                               "bar-track-red", "bar-track-green", "bar-track-blue"};
     return n;
 }
 inline bool skinnable(const std::string& name) {

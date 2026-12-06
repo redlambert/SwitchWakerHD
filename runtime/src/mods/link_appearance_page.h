@@ -313,7 +313,12 @@ public:
     // from the left to the bar's value (the picture isn't squeezed: the part past the value is cut off)
     static constexpr float kArtTrackH = 28;
     static constexpr const char* kFillBoxes[3] = {"nb:bar-red", "nb:bar-green", "nb:bar-blue"};
+    // (Dec 6 2026) a track of each bar's own ("nb:bar-track-red" ...), else the shared one
+    static constexpr const char* kTrackBoxes[3] = {"nb:bar-track-red", "nb:bar-track-green", "nb:bar-track-blue"};
     static inline bool (*has_picture)(const std::string& box) = nullptr;
+    // (Dec 6 2026) where a fill picture's fill is, as parts of its width (its first and last column that isn't
+    // transparent): the value runs from one to the other. Unset or false: the whole width
+    static inline bool (*fill_span)(const std::string& box, float& from, float& to) = nullptr;
 
 private:
     bool open_ = false;
@@ -661,17 +666,21 @@ private:
             const bool sel = b == mix_bar_;
             out.push_back(P::text(kRowX + 12, y + 18, 22, gsp::kInk, sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
             // (Dec 6 2026) the player's pictures: the track, then the fill up to the value
-            const bool art_track = has_picture && has_picture("nb:bar-track");
+            const bool own_track = has_picture && has_picture(kTrackBoxes[b]);
+            const bool art_track = own_track || (has_picture && has_picture("nb:bar-track"));
             const bool art_fill = has_picture && has_picture(kFillBoxes[b]);
             if (art_track || art_fill) {
                 const float ay = y + (kBarH - kArtTrackH) / 2;
-                if (art_track) out.push_back(P::box("nb:bar-track", kTrackX, ay, kTrackW, kArtTrackH));
+                if (art_track) out.push_back(P::box(own_track ? kTrackBoxes[b] : "nb:bar-track", kTrackX, ay, kTrackW, kArtTrackH));
                 else out.push_back(P::rect(kTrackX, ay, kTrackW, kArtTrackH, 0x000000A0));
                 const int v = channel(rgb, b);
                 if (art_fill && v > 0) {
                     Command clip;
                     clip.kind = Command::ClipPush;
-                    clip.x = kTrackX, clip.y = ay, clip.w = kTrackW * float(v) / 255.0f, clip.h = kArtTrackH;
+                    float from = 0, to = 1;
+                    if (!fill_span || !fill_span(kFillBoxes[b], from, to) || !(to > from)) from = 0, to = 1;
+                    clip.x = kTrackX, clip.y = ay, clip.h = kArtTrackH;
+                    clip.w = v >= 255 ? kTrackW : kTrackW * (from + (to - from) * float(v) / 255.0f);
                     out.push_back(clip);
                     out.push_back(P::box(kFillBoxes[b], kTrackX, ay, kTrackW, kArtTrackH));
                     Command pop;

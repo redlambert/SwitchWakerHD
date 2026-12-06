@@ -557,8 +557,24 @@ static void mixer() {
             clips += c.kind == gsp::Command::ClipPush;
         }
         CHECK(knobs == 3 && clips == 0);
+        // a frame of the green bar's own; the fill between 10% and 90% of its picture (green 0x1D)
+        pg::Page::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0 && box != "nb:bar-track-red" && box != "nb:bar-track-blue"; };
+        pg::Page::fill_span = [](const std::string&, float& from, float& to) { from = 0.1f, to = 0.9f; return true; };
+        int shared = 0, own = 0;
+        clips = 0;
+        widths = true;
+        for (const auto& c : p.draw()) {
+            shared += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track@", 0) == 0;
+            own += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track-green", 0) == 0;
+            if (c.kind == gsp::Command::ClipPush) {
+                widths &= std::fabs(c.w - pg::Page::kTrackW * (0.1f + 0.8f * float(values[clips]) / 255.0f)) < 0.01f;
+                clips++;
+            }
+        }
+        CHECK(shared == 2 && own == 1 && clips == 3 && widths);
         pg::Page::has_picture = nullptr;
-        CHECK(ui_skin::skinnable("bar-red") && ui_skin::player_only("bar-track") && !ui_skin::player_only("plate"));
+        pg::Page::fill_span = nullptr;
+        CHECK(ui_skin::skinnable("bar-red") && ui_skin::skinnable("bar-track-blue") && ui_skin::player_only("bar-track") && !ui_skin::player_only("plate"));
     }
     // L at 5 stops at 0, then refused; red stays where it was
     {

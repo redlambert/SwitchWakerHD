@@ -122,10 +122,15 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
         style::box_size(c.text, bw, bh);
         const std::string name = "nb:" + style::box_name(c.text).substr(4);
         const float res = box_resolution ? box_resolution(name) : 0.75f;
-        const int w = int(std::lround(bw * res)), h = int(std::lround(bh * res));
+        int w = int(std::lround(bw * res)), h = int(std::lround(bh * res));
+        const bool own = has_custom && has_custom(name) && custom;
+        // (Dec 6 2026) the player's cursor picture: the cursor pulses (a new size every frame) and each size
+        // made a new image, kept until the page's look is forgotten (the owner's 32 HUD images ran out). Made
+        // at sizes 16 pixels apart and drawn stretched to the box
+        if (own && name == "nb:cursor") w = (w + 15) / 16 * 16, h = (h + 15) / 16 * 16;
         const std::string key = name + ":" + std::to_string(w) + "x" + std::to_string(h);
         Box& box = boxes[key];
-        if (!box.image) box.image = has_custom && has_custom(name) && custom ? custom(name, w, h) : style::compose(art, name, w, h);
+        if (!box.image) box.image = own ? custom(name, w, h) : style::compose(art, name, w, h);
         if (box.image && (!box.handle || box.store_generation != generation)) {
             box.handle = store.create_image(owner, box.image->width, box.image->height, box.image->width * 4, box.image->rgba.data(),
                                             box.image->rgba.size());
