@@ -231,7 +231,40 @@ def own_parts(prims, kinds):
     return am.Parts(parts, materials, images), total
 
 
-def build_set(game, recipe, identity, own_light=0):
+def own_game_texture(w, texture, png):
+    """(Dec 6 2026) a copy of a game texture's header holding the player's own picture (`png`: 8-bit RGB/RGBA) as one
+    linear RGBA8 level (unorm, as the game's own single-channel textures are: the picture's values as painted), the
+    game texture's channel selectors kept (a texture the material reads as one channel reads the picture's red channel
+    the same way). Only in the player's model cache."""
+    width, height, rgba = base.decode_png(png)
+    require(0 < width <= 1024 and 0 < height <= 1024, 'your picture for a game material must be 1 to 1024 pixels a side')
+    src, out = w.src, w.out
+    dst = w.block(texture, 0xC0)
+    for offset in (0xA8, 0xAC):
+        target = src.rel(texture + offset)
+        out.set_rel(dst + offset, w.text(target)) if target else out.put('i', dst + offset, 0)
+    at = out.append(rgba, 0x2000)
+    s = dst + 4
+    for offset, value in ((0x04, width), (0x08, height), (0x10, 1), (0x14, FMT_RGBA8_UNORM), (0x20, len(rgba)),
+                          (0x28, 0), (0x30, base.TILE_LINEAR_ALIGNED), (0x34, 0), (0x38, 0x100), (0x3C, width)):
+        out.put('I', s + offset, value)
+    for k in range(13):
+        out.put('I', s + 0x40 + 4 * k, 0)
+    out.put('I', dst + 0x7C, 1)
+    for k in range(5):
+        out.put('I', dst + 0x8C + 4 * k, 0)
+    out.set_rel(dst + 0xB0, at)
+    out.put('i', dst + 0xB4, 0)
+    out.put('II', dst + 0xB8, 0, 0)
+    return dst, len(rgba)
+
+
+FMT_RGBA8_UNORM = 0x1A
+
+
+def build_set(game, recipe, identity, own_light=0, kit_files=None):
+    """(kit_files, Dec 6 2026: {kit material: PNG bytes}: that game material drawn with the player's own picture in
+    place of its texture, in this model only, the material itself (shader, light, blending) the game's)"""
     check_recipe(recipe)
     require(re.fullmatch(r'gk[0-9a-f]{29}', identity) is not None, 'invalid kit model identity')
     prims = sb.read_glb(recipe['glb'])
@@ -280,11 +313,18 @@ def build_set(game, recipe, identity, own_light=0):
         own_at, own_names, colour = mm.write_textures(wo, own)
         entries += [(t, own_at[t]) for t in own_names]
     used_kit = sorted({kinds[p['material']][1] for p in kit_prims})
+    replaced = {}
+    for kit_name, png in sorted((kit_files or {}).items()):
+        require(kit_name in used_kit, 'your picture is for the game material %s, which the model does not use' % kit_name)
+        for t in kmat.texture_names(src, mats, [kit_name]):
+            replaced[t] = png
     textures, texture_bytes = {}, 0
     for t in kmat.texture_names(src, mats, used_kit):
         require(t in all_textures, 'a kit material names a missing texture')
         require(t not in dict(entries), 'a game texture has the name of one of the model\'s own textures: ' + t)
-        if recipe.get('far') and max(src.u32(all_textures[t] + 8), src.u32(all_textures[t] + 12)) > FAR_TEXTURE:
+        if t in replaced:
+            textures[t], size = own_game_texture(w, all_textures[t], replaced[t])
+        elif recipe.get('far') and max(src.u32(all_textures[t] + 8), src.u32(all_textures[t] + 12)) > FAR_TEXTURE:
             # a distant view (seen from the squares around): the game's own distant views have small textures too
             try:
                 textures[t], size = gp.smaller_texture(w, all_textures[t], FAR_TEXTURE // 2)
@@ -351,9 +391,9 @@ def build_set(game, recipe, identity, own_light=0):
     return packed, collision, meta
 
 
-def build(game, recipe_path, identity, out, own_light=0):
+def build(game, recipe_path, identity, out, own_light=0, kit_files=None):
     """(own_light, Dec 3 2026: the light set of the model's own-texture part: 0, an object's light, as before; 1 to 4,
-    a background light set, the part then lit as the island's ground is)"""
+    a background light set, the part then lit as the island's ground is. kit_files, Dec 6 2026: build_set's)"""
     with open(recipe_path, 'rb') as f:
         recipe_bytes = f.read(64 * 1024 + 1)
     require(len(recipe_bytes) <= 64 * 1024, 'recipe too large')
@@ -369,6 +409,8 @@ def build(game, recipe_path, identity, out, own_light=0):
             digest.update(f.read())
     require(own_light in (0, 1, 2, 3, 4), 'the own-texture part\'s light set must be 0 to 4')
     digest.update(identity.encode() + b'\0' + recipe_bytes + b'\0light%d' % own_light)
+    for kit_name, png in sorted((kit_files or {}).items()):
+        digest.update(b'kit_file\0' + kit_name.encode() + b'\0' + hashlib.sha256(png).digest())
     with open(recipe['glb'], 'rb') as f:
         digest.update(hashlib.sha256(f.read()).digest())
     kit = recipe['kit']
@@ -383,7 +425,7 @@ def build(game, recipe_path, identity, out, own_light=0):
     cached = gp.cached_meta(out, digest.hexdigest())
     if cached and cached.get('converter_version') == gp.VERSION and cached.get('kit_converter_version') == VERSION:
         return cached
-    packed, collision, meta = build_set(game, recipe, identity, own_light)
+    packed, collision, meta = build_set(game, recipe, identity, own_light, kit_files)
     archive = base.yaz0_stored(packed)
     meta.update(converter_version=gp.VERSION, kit_converter_version=VERSION, cache_key=digest.hexdigest(),
                 archive_sha256=hashlib.sha256(archive).hexdigest())

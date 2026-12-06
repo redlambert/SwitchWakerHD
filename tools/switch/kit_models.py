@@ -387,10 +387,19 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
     ident = identity(mod_id, model["id"], recipe_text(model, model["source"], distant_only) + file_sha256(source))
     glb = source
     own_light = 0
+    kit_files = {}
     sidecar = source + SIDECAR
     if os.path.isfile(sidecar):
         with open(sidecar, encoding="utf-8") as f:
             side = json.load(f)
+        # (Dec 6 2026) "kit_files": {game material: PNG path}: that game material (its shader, light and blending the
+        # game's) drawn with a picture painted by you in place of its texture, in this model only
+        for kit_name, path in sorted((side.get("kit_files") or {}).items()):
+            if not os.path.isfile(path):
+                raise Fail("model %s: your picture %s for %s is missing" % (model["id"], path, kit_name))
+            with open(path, "rb") as f:
+                kit_files[kit_name] = f.read()
+            log("      %s (a game material): your picture %s in place of its texture" % (kit_name, os.path.basename(path)))
         archive = side.get("archive", "")
         doc, binary = read_glb(source)
         n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log, side.get("files"))
@@ -409,7 +418,7 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
         f.write(recipe_text(model, os.path.abspath(glb), distant_only))
     out = os.path.join(cache_dir, ident + ".szs")
     try:
-        meta = kit_model.build(game, recipe_path, ident, out, own_light)
+        meta = kit_model.build(game, recipe_path, ident, out, own_light, kit_files)
     except kit_model.BuildError as exc:
         error = Fail("model %s: %s" % (model["id"], exc))
         error.parts = str(exc).startswith("the model is drawn in")
