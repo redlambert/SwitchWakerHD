@@ -522,6 +522,8 @@ std::string pack_for(const std::string& guest, const std::string& host_path) {
             if (!host::replace_file(tmp.string(), out.string())) fail("can't write the cache (it couldn't be put in place)");
             LOG("[items] item icons: %zu mod icons and %u spare frames added to %s (%.1f MB)", g_items.size(), g_spares,
                 std::filesystem::path(guest).filename().string().c_str(), built.size() / 1048576.0);
+        } else {
+            LOG("[items] item icons: %zu mod icons served from the cache (%s)", g_items.size(), out.filename().string().c_str());
         }
         result = out.string();
         g_served = true;

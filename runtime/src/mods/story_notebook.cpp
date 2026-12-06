@@ -470,29 +470,8 @@ IconPlace letter_place() {
     return at;
 }
 
-// The carried letter's placeholder icon: a cream envelope with its flap and a red wax seal.
-std::vector<Command> envelope(float cx, float cy, float size, float alpha) {
-    std::vector<Command> out;
-    const uint32_t a = uint32_t(alpha * 255.0f + 0.5f);
-    const float w = size * 0.80f, h = size * 0.54f, x = cx - w / 2, y = cy - h / 2;
-    Command c;
-    c.kind = Command::Rect, c.x = x + 2, c.y = y + 3, c.w = w, c.h = h, c.rgba = 0x00000000u | (a * 2 / 5);
-    out.push_back(c);
-    c.x = x, c.y = y, c.rgba = 0xF4E6C4FFu & (0xFFFFFF00u | a);
-    out.push_back(c);
-    c.kind = Command::RectOutline, c.rgba = 0x8B6A3E00u | a, c.thickness = std::max(1.0f, size / 40);
-    out.push_back(c);
-    Command l;
-    l.kind = Command::Line, l.rgba = 0x8B6A3E00u | a, l.thickness = std::max(1.0f, size / 45);
-    l.x = x, l.y = y, l.w = w / 2, l.h = h * 0.55f;
-    out.push_back(l);
-    l.x = x + w, l.y = y, l.w = -w / 2, l.h = h * 0.55f;
-    out.push_back(l);
-    Command seal;
-    seal.kind = Command::Circle, seal.x = cx, seal.y = y + h * 0.55f, seal.size = size * 0.09f, seal.rgba = 0xB2392B00u | a;
-    out.push_back(seal);
-    return out;
-}
+// (Dec 6 2026) the game draws the notebook itself when its icon frame is served (story_notebook.cpp hide_icon)
+bool game_draws_notebook() { return story_items::frame(0) >= 0; }
 
 // Every frame (game thread): the notebook's icon over its bag place, or nothing.
 void bag_icon() {
@@ -514,7 +493,18 @@ void bag_icon() {
     }
     // the page drawn as a game layout covers the bag (the HUD's page did by being drawn later)
     const bool open_book = story_notebook_layout::animating() && !icon_open_png().empty();
-    if ((story_notebook_layout::drawing() && !open_book) || (!at.shown && !letter.shown)) {
+    // (Dec 6 2026) the game draws the notebook from its own icon frame: no HUD copy (game_draws_notebook)
+    (void)letter;
+    {
+        static int said = -1;
+        const int now = game_draws_notebook() ? 1 : 0;
+        if (said != now) {
+            said = now;
+            LOG("[notebook] bag icons: %s", now ? "the game draws the notebook's own icon frame and the letter's card"
+                                                : "no notebook icon frame: the port draws the notebook over its stand-in");
+        }
+    }
+    if (game_draws_notebook() || (story_notebook_layout::drawing() && !open_book) || !at.shown) {
         if (published) store.drop(kIconOwner);
         published = false;
         return;
@@ -550,8 +540,6 @@ void bag_icon() {
         c.rgba = 0xFFFFFF00u | uint32_t(at.alpha * 255.0f + 0.5f);
         store.picture(kIconOwner, list, open_book && open_image ? open_image : image, c);
     }
-    if (letter.shown)  // placeholder art: a sealed envelope
-        for (Command& c : envelope(letter.x * k, letter.y * k, letter.size * k, letter.alpha)) store.append(kIconOwner, list, std::move(c));
     store.commit(kIconOwner, list);
     published = true;
 }
@@ -1371,8 +1359,11 @@ int32_t talk(const std::string& mod, const std::string& quest, uint32_t step, co
 // the game; a persistent visibility write can otherwise follow the object to another item.
 namespace {
 std::vector<std::pair<uint32_t, uint8_t>> g_hidden_icons;
+// (Dec 6 2026) Only the notebook's stand-in, and only when the extended icon archive has no frame of the notebook's
+// own (item_icons.h): with one the game draws the notebook itself, steady, and no HUD copy is needed. The letter's
+// stand-in is the game's own letter card (frame 0x25), shown as it is (the port's drawn envelope is gone).
 void hide_icon(uint32_t item) {
-    if (!item || !port_item(ld32(item + kItemNumber))) return;
+    if (!item || ld32(item + kItemNumber) != kNotebookItem || game_draws_notebook()) return;
     const uint32_t pane = icon_pane(item);
     if (!pane) return;
     for (const auto& hidden : g_hidden_icons) if (hidden.first == pane) return;
@@ -1385,7 +1376,6 @@ void hide_floating_notebook_icon() {
     static const bool show = [] { const char* e = getenv("WWHD_NOTEBOOK_SHOW_SENTINEL"); return e && *e == '1'; }();
     if (show) return;
     hide_icon(g_bag_item);
-    hide_icon(g_letter_item);
     hide_icon(ld32(GD(0x101F5578)));
 }
 void restore_notebook_icons() {

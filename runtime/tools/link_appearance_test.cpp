@@ -533,6 +533,33 @@ static void mixer() {
     CHECK(p.mixing() && p.tab() == pg::kColorsTab && a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x3A);
     a = press(gsp::kPadL);
     CHECK(a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x30);
+    // (Dec 6 2026) the player's bar pictures: the track, and each fill cut off at its value (0x11, 0x1D, 0x30)
+    {
+        pg::Page::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0; };
+        int clips = 0, fills = 0, tracks = 0, knobs = 0;
+        bool widths = true;
+        const int values[3] = {0x11, 0x1D, 0x30};
+        for (const auto& c : p.draw()) {
+            if (c.kind == gsp::Command::ClipPush) {
+                widths &= std::fabs(c.w - pg::Page::kTrackW * float(values[clips]) / 255.0f) < 0.01f && c.x == pg::Page::kTrackX;
+                clips++;
+            }
+            fills += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-", 0) == 0 && c.text.rfind("nb:bar-track", 0) != 0;
+            tracks += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track", 0) == 0;
+            knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
+        }
+        CHECK(clips == 3 && fills == 3 && tracks == 3 && knobs == 0 && widths);
+        // only a track picture: the knobs stay; no pictures: the old gradient bars
+        pg::Page::has_picture = [](const std::string& box) { return box == "nb:bar-track"; };
+        knobs = 0, clips = 0;
+        for (const auto& c : p.draw()) {
+            knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
+            clips += c.kind == gsp::Command::ClipPush;
+        }
+        CHECK(knobs == 3 && clips == 0);
+        pg::Page::has_picture = nullptr;
+        CHECK(ui_skin::skinnable("bar-red") && ui_skin::player_only("bar-track") && !ui_skin::player_only("plate"));
+    }
     // L at 5 stops at 0, then refused; red stays where it was
     {
         pg::Page q;

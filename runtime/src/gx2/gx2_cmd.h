@@ -59,6 +59,12 @@ enum Op : uint32_t {
     // (this fork, issue #58) a layout's root pane is drawn (aspect.cpp Pane::Draw) while edge smoothing is on: the
     // game begins its HUD / 2D layer in the target bound now (backend hud_mark); no payload. OP_LAYOUT_ROOT counts too
     OP_HUD_MARK,
+    // (this fork, Dec 6 2026) a mod layout drawn after a screen group, into the target that group's item screen used
+    // (story_lyt_screen.cpp): SAVE notes the bound color target 0, depth target, viewport and scissors; USE binds
+    // the noted ones (keeping the bound ones); BACK binds the kept ones again. No payload
+    OP_TARGET_SAVE,
+    OP_TARGET_USE,
+    OP_TARGET_BACK,
     OP_COUNT
 };
 

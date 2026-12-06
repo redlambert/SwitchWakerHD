@@ -30,7 +30,9 @@ using guestmods::hud::Image;
 
 // the boxes the page may draw (their names without "nb:")
 inline const std::vector<std::string>& names() {
-    static const std::vector<std::string> n = {"window", "panel", "plate", "plate-on", "tab", "tab-on", "cursor"};
+    // (Dec 6 2026) the mixer's bars: drawn only when the player has their pictures, never exported (no game piece)
+    static const std::vector<std::string> n = {"window", "panel",     "plate",     "plate-on",   "tab",     "tab-on",
+                                               "cursor", "bar-track", "bar-red",   "bar-green",  "bar-blue"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -38,6 +40,8 @@ inline bool skinnable(const std::string& name) {
         if (n == name) return true;
     return false;
 }
+// (Dec 6 2026) the player's own pictures only: nothing of the game's to export
+inline bool player_only(const std::string& name) { return name.rfind("bar-", 0) == 0; }
 // the file name of a box's picture at one size
 inline std::string file_name(const std::string& name, int w, int h) {
     return name + "_" + std::to_string(w) + "x" + std::to_string(h) + ".png";

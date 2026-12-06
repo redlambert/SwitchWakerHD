@@ -559,6 +559,7 @@ void hook_skins() {
     if (done) return;
     done = true;
     g_look.has_custom = has_skin;
+    page::Page::has_picture = has_skin;  // (Dec 6 2026) the mixer's bars
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const auto p = skin_for(box.rfind("nb:", 0) == 0 ? box.substr(3) : box, w, h);
@@ -574,7 +575,7 @@ void export_skins(const std::vector<Command>& cmds) {
     for (const Command& c : cmds) {
         if (!style::marker(c)) continue;
         const std::string name = style::box_name(c.text).substr(3);
-        if (!ui_skin::skinnable(name)) continue;
+        if (!ui_skin::skinnable(name) || ui_skin::player_only(name)) continue;
         const int pw = int(std::lround(c.w * kSkinScale)), ph = int(std::lround(c.h * kSkinScale));
         if (name != "cursor") g_skin_sizes[name].insert({pw, ph});
         placed.push_back({name, c.x, c.y, c.w, c.h, pw, ph});

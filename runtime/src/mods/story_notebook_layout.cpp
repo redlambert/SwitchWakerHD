@@ -353,6 +353,11 @@ bool same(const View& a, const View& b) {
 }  // namespace
 
 bool configure() {
+    // (Dec 6 2026) WWHD_NOTEBOOK_PAGE=hud in settings.ini [dev]: the page drawn on the HUD instead of as a game layout
+    if (const char* e = getenv("WWHD_NOTEBOOK_PAGE"); e && std::string(e) == "hud") {
+        LOG("[notebook] WWHD_NOTEBOOK_PAGE=hud: the page is drawn on the HUD");
+        return false;
+    }
     if (const char* e = getenv("WWHD_NOTEBOOK_LAYOUT"); e && *e) {
         g_description = e;
         g_data_dir.clear();

@@ -1036,6 +1036,38 @@ static void set_context(uint32 ctx) {
     rprof::g_reg_dirty |= 2;  // draw classifier: a context load counts as a full state change
 }
 
+// (this fork, Dec 6 2026) OP_TARGET_SAVE / USE / BACK (gx2_cmd.h): the registers that say where draws go. Render
+// thread only. Written through apply_regs, so the current context's shadow and the dirty tracking follow; BACK
+// writes the kept values again, the shadow ends as it was.
+static const uint32 kTargetRegs[] = {
+    mmCB_COLOR0_BASE, mmCB_COLOR0_SIZE, mmCB_COLOR0_VIEW, mmCB_COLOR0_INFO, mmCB_COLOR0_TILE, mmCB_COLOR0_FRAG,
+    mmDB_DEPTH_BASE, mmDB_DEPTH_SIZE, mmDB_DEPTH_VIEW, mmDB_DEPTH_INFO, mmDB_HTILE_DATA_BASE, kDepthSlicesReg,
+    uint32(REGADDR::PA_CL_VPORT_XSCALE), uint32(REGADDR::PA_CL_VPORT_XOFFSET), uint32(REGADDR::PA_CL_VPORT_YSCALE),
+    uint32(REGADDR::PA_CL_VPORT_YOFFSET), uint32(REGADDR::PA_CL_VPORT_ZSCALE), uint32(REGADDR::PA_CL_VPORT_ZOFFSET),
+    uint32(REGADDR::PA_SC_GENERIC_SCISSOR_TL), uint32(REGADDR::PA_SC_GENERIC_SCISSOR_BR), mmPA_SC_WINDOW_SCISSOR_TL, mmPA_SC_WINDOW_SCISSOR_BR,
+    mmPA_SC_SCREEN_SCISSOR_TL, mmPA_SC_SCREEN_SCISSOR_BR, mmPA_SC_WINDOW_OFFSET};
+constexpr size_t kTargetRegCount = sizeof kTargetRegs / sizeof kTargetRegs[0];
+static uint32 g_target_saved[kTargetRegCount], g_target_kept[kTargetRegCount];
+static bool g_target_noted = false, g_target_in_use = false;
+static void target_save() {
+    for (size_t i = 0; i < kTargetRegCount; i++) g_target_saved[i] = g_regs[kTargetRegs[i]];
+    g_target_noted = true;
+}
+static void target_use() {
+    if (!g_target_noted || g_target_in_use) return;
+    for (size_t i = 0; i < kTargetRegCount; i++) {
+        g_target_kept[i] = g_regs[kTargetRegs[i]];
+        if (g_target_kept[i] != g_target_saved[i]) apply_regs(kTargetRegs[i], &g_target_saved[i], 1);
+    }
+    g_target_in_use = true;
+}
+static void target_back() {
+    if (!g_target_in_use) return;
+    for (size_t i = 0; i < kTargetRegCount; i++)
+        if (g_regs[kTargetRegs[i]] != g_target_kept[i]) apply_regs(kTargetRegs[i], &g_target_kept[i], 1);
+    g_target_in_use = false;
+}
+
 constexpr uint32 kColorBufferWords = 0x9C / 4, kDepthBufferWords = 0xAC / 4, kSurfaceWords = 0x74 / 4;
 // struct copies carried in a command, placed back in guest memory for the renderer (commands run
 // one at a time, so a couple of fixed slots suffice)
@@ -1220,6 +1252,9 @@ static void execute_op(Op op, const uint32* p, uint32 n) {
     case OP_HUD_MARK:  // (this fork, #58) the same, emitted at 16:9 while FXAA is on (aspect.cpp)
         if (render::g_backend->hud_mark) render::g_backend->hud_mark(g_regs);
         break;
+    case OP_TARGET_SAVE: target_save(); break;  // (this fork, Dec 6 2026) gx2_cmd.h
+    case OP_TARGET_USE: target_use(); break;
+    case OP_TARGET_BACK: target_back(); break;
     case OP_SETUP_CONTEXT:
         g_contexts[p[0]].assign(kNumRegs, 0);
         g_shadow = g_contexts[p[0]].data();

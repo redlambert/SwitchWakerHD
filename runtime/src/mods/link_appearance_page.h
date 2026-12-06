@@ -308,6 +308,12 @@ public:
     static constexpr float kBarY = kListY + 150, kBarH = 60;
     static constexpr float kTrackX = kRowX + 92, kTrackW = kRowW - 92 - 70, kTrackH = 20;
     static float bar_y(int b) { return kBarY + kBarH * float(b); }
+    // (Dec 6 2026) the player's own bar pictures (magic bar style), drawn when the edit folder has them
+    // (link_appearance_port.cpp): "nb:bar-track" behind each bar, "nb:bar-red" / "-green" / "-blue" its fill, shown
+    // from the left to the bar's value (the picture isn't squeezed: the part past the value is cut off)
+    static constexpr float kArtTrackH = 28;
+    static constexpr const char* kFillBoxes[3] = {"nb:bar-red", "nb:bar-green", "nb:bar-blue"};
+    static inline bool (*has_picture)(const std::string& box) = nullptr;
 
 private:
     bool open_ = false;
@@ -654,6 +660,33 @@ private:
             const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
             const bool sel = b == mix_bar_;
             out.push_back(P::text(kRowX + 12, y + 18, 22, gsp::kInk, sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
+            // (Dec 6 2026) the player's pictures: the track, then the fill up to the value
+            const bool art_track = has_picture && has_picture("nb:bar-track");
+            const bool art_fill = has_picture && has_picture(kFillBoxes[b]);
+            if (art_track || art_fill) {
+                const float ay = y + (kBarH - kArtTrackH) / 2;
+                if (art_track) out.push_back(P::box("nb:bar-track", kTrackX, ay, kTrackW, kArtTrackH));
+                else out.push_back(P::rect(kTrackX, ay, kTrackW, kArtTrackH, 0x000000A0));
+                const int v = channel(rgb, b);
+                if (art_fill && v > 0) {
+                    Command clip;
+                    clip.kind = Command::ClipPush;
+                    clip.x = kTrackX, clip.y = ay, clip.w = kTrackW * float(v) / 255.0f, clip.h = kArtTrackH;
+                    out.push_back(clip);
+                    out.push_back(P::box(kFillBoxes[b], kTrackX, ay, kTrackW, kArtTrackH));
+                    Command pop;
+                    pop.kind = Command::ClipPop;
+                    out.push_back(pop);
+                }
+                if (!art_fill) {  // the knob, as without pictures
+                    const float kx = kTrackX + kTrackW * float(v) / 255.0f;
+                    out.push_back(P::rect(kx - 4, ay - 4, 8, kArtTrackH + 8, 0x000000FF));
+                    out.push_back(P::rect(kx - 2, ay - 2, 4, kArtTrackH + 4, 0xFFFFFFFF));
+                }
+                const std::string value = std::to_string(v);
+                out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, gsp::kInk, gsp::bold(value)));
+                continue;
+            }
             // the track: black to the bar's own full colour (pure red, green or blue), the same whatever the colour
             constexpr int kSteps = 24;
             out.push_back(P::rect(kTrackX - 2, ty - 2, kTrackW + 4, kTrackH + 4, 0x000000A0));
