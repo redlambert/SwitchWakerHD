@@ -8,7 +8,11 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v37"
+VERSION = "v38"
+# v38, Dec 6 2026: the folded clothes (vfuku) and the lamp (beso, its glass and the glass's night copy) looked shiny,
+# like an item Link can pick up: their own textures were drawn with the game's object material. Now "background":
+# true in their groups: kit_models.py draws each with one of Windfall's own background materials (lit as the island's
+# ground, with the pieces' vertex colours) carrying the object's texture (or your painted one). The glow layer is as v37.
 # v37, Dec 6 2026: the lamp's glass glows at night. v36's night copy with your painting was lit as an object, so the
 # night darkened it (it looked like the day glass). Now a second copy of the glass, 2 mm further out, is drawn with
 # Windfall's lit-window material (model3, which Windfall lights at night: GLOW_MODEL) and YOUR painting in place of
@@ -107,7 +111,9 @@ GROUPS = {
     "obshop1": {"prefixes": ("rope1", "sentakumono", "buhin")},
     # the folded clothes on the table; (v17) "light": 1, lit as Windfall's ground rather than as an object (they glowed);
     # (v18) still glowing: their texture also at 60% ("brightness"), a set value since their pieces have no shading
-    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1, "brightness": 0.6},
+    # (v38) "background": drawn with Windfall's own background materials (not shiny); "light"/"brightness" only matter
+    # if the room has no fitting background material
+    "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1, "brightness": 0.6, "background": True},
     # (Dec 2 night layout) the house wood, rock and water cut from Outset's export (A_ materials): Outset's room.
     # ie.1597 lies 175 m away, outside Windfall's square (a stray piece): left out, it would take the group with it
     "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
@@ -118,10 +124,10 @@ GROUPS = {
     # (v32) the mini torch bowl, cut from the top of the Ep torch: drawn with the Ep object's own texture (VktSD_v)
     "bowl": {"prefixes": ("VktSD",), "archive": "Ep"},
     # (v35) the lamp on the stand's post: the game's Vbeso_ramp_model, drawn with the Apzl object's own textures
-    "beso": {"prefixes": ("Vbeso_ramp_model",), "archive": "Apzl"},
+    "beso": {"prefixes": ("Vbeso_ramp_model",), "archive": "Apzl", "background": True},
     # (v36) the lamp's glass, separated from it in Blender: dark by day (the Apzl texture); at night the script's lit
     # copy (beso_glow) takes its place
-    "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl"},
+    "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl", "background": True},
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
@@ -724,7 +730,8 @@ def main():
         say("lamp glass: your night texture %s is not there yet, so the glass stays as it is day and night" % GLASS_NIGHT_TEXTURE)
     else:
         made = make_glass_glow(glass)
-        GROUPS["beso_glow"] = {"prefixes": (GLASS_GLOW_OBJECT,), "archive": "Apzl", "files": {GLASS_MATERIAL: GLASS_NIGHT_TEXTURE}}
+        GROUPS["beso_glow"] = {"prefixes": (GLASS_GLOW_OBJECT,), "archive": "Apzl", "files": {GLASS_MATERIAL: GLASS_NIGHT_TEXTURE},
+                               "background": True}
         DAY_ONLY.add("beso_glass")
         say("lamp glass: %s by day; at night a copy (%d piece(s)) drawn with your %s takes its place" % (
             ", ".join(o.name for o in glass), len(made), os.path.basename(GLASS_NIGHT_TEXTURE)))
@@ -953,7 +960,7 @@ def main():
             with open(side, "w") as f:
                 # "brightness" (optional): the group's own textures times this; without it kit_models.py darkens
                 # them by the pieces' own game shading (vertex colours)
-                json.dump(dict({"archive": spec["archive"]}, **{k: spec[k] for k in ("brightness", "light", "files", "kit_files") if k in spec}), f)
+                json.dump(dict({"archive": spec["archive"]}, **{k: spec[k] for k in ("brightness", "light", "files", "kit_files", "background") if k in spec}), f)
         elif os.path.exists(side):
             os.remove(side)
         v, t, doubled, prims = glb_counts(path)

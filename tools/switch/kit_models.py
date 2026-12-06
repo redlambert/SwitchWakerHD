@@ -365,6 +365,125 @@ def keep_materials(doc, names):
     return out
 
 
+# ---- object textures drawn as the island's background (Dec 6 2026) ---------------------------------------------
+#
+# An object's own textures are drawn with the template object material (multi_material.py): the game's object shading,
+# its highlights, so a prop looks like an item Link can pick up next to the island's dull background props. With the
+# sidecar's "background": true each of the model's object materials is drawn instead with one of the kit room's own
+# background materials (a "carrier": one colour texture, not animated, in the room's main BG model, lit with its light
+# set 1 and the pieces' own vertex colours, as the island's ground is), with the object's texture in place of the
+# carrier's own (kit_model.build's kit_files). A carrier is picked from the player's room by what it is: alpha mask for a
+# cut-out texture, opaque otherwise. Without a fitting carrier the model is drawn as before (an object's light).
+
+RENDER_MODE_OF = {"OPAQUE": 1, "MASK": 2}
+
+
+def background_carriers(game, stage, room):
+    """the kit room's materials that can carry an object's texture: [{name, mode, cull, triangles}], the most used
+    first (names starting with "test" last). Each has one texture with plain channels (r, g, b, a), no texture
+    animation, vertex colours, and is in the room's BG model "model" (light set 1)"""
+    import kit_materials as kmat
+    import game_piece_model as gp
+    _, src = kmat.room_model(game, stage, room)
+    textures = dict(src.dict(src.rel(0x24)))
+    models = dict(src.dict(src.rel(0x20)))
+    if "model" not in models:
+        return []
+    _, shapes, materials = gp.read_model(src, "model")
+    triangles, colours = {}, {}
+    for sh in shapes:
+        triangles[sh.material] = triangles.get(sh.material, 0) + len(sh.tris)
+        attrs = src.rel(sh.vertex + 0x10)
+        names = {src.cstr(src.rel(attrs + i * 12)) for i in range(sh.nattr)}
+        colours[sh.material] = colours.get(sh.material, True) and "_c0" in names and "_u0" in names
+    out = []
+    for name, mat in materials:
+        if name not in triangles or not colours.get(name):
+            continue
+        if src.b[mat + 0x10] != 1 or kmat.animated(src, "model", [name]):
+            continue
+        refs = src.rel(mat + 0x28)
+        texture = textures.get(src.cstr(src.rel(refs)))
+        if texture is None or bytes(src.b[texture + 0x88:texture + 0x8C]) != bytes([0, 1, 2, 3]):
+            continue
+        rs = src.rel(mat + 0x20)
+        if not rs:
+            continue
+        out.append({"name": name, "mode": src.u32(rs) & 3, "cull": src.u32(rs + 4) & 3, "triangles": triangles[name]})
+    out.sort(key=lambda c: (c["name"].lower().startswith("test"), -c["triangles"], c["name"]))
+    return out
+
+
+def double_indices(doc, binary, material_indices):
+    """each triangle of these materials' primitives drawn a second time facing the other way (a double-sided
+    texture on a material the room draws from one side only); returns how many primitives"""
+    done = 0
+    for mesh in doc.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if prim.get("material") not in material_indices or prim.get("mode", 4) != 4 or "indices" not in prim:
+                continue
+            values = accessor_values(doc, binary, prim["indices"])
+            if not values:
+                raise Fail("a primitive's triangles could not be read")
+            idx = [int(v[0]) for v in values]
+            both = idx + [i for k in range(0, len(idx) - 2, 3) for i in (idx[k], idx[k + 2], idx[k + 1])]
+            binary.extend(b"\0" * (-len(binary) % 4))
+            view = len(doc["bufferViews"])
+            doc["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": 4 * len(both)})
+            binary.extend(struct.pack("<%dI" % len(both), *both))
+            prim["indices"] = len(doc["accessors"])
+            doc["accessors"].append({"bufferView": view, "componentType": 5125, "count": len(both), "type": "SCALAR"})
+            done += 1
+    return done
+
+
+def background_materials(doc, binary, textures, carriers, files=None, log=None):
+    """the model's object materials renamed to carriers (texture-free, so the kit room's material draws them), each
+    with its object texture (or your painted one, the sidecar's "files") to go in place of the carrier's: returns
+    {carrier: PNG bytes}, or None (nothing changed) when a material has no carrier of its kind"""
+    plan, used = {}, set()
+    for m in doc.get("materials", []):
+        key = plain(m.get("name"))
+        if key not in textures or key in plan:
+            continue
+        png, mode, double = textures[key]
+        own = (files or {}).get(key)
+        if own:
+            if not os.path.isfile(own):
+                raise Fail("%s: your texture %s is missing" % (key, own))
+            with open(own, "rb") as f:
+                png = f.read()
+        want = RENDER_MODE_OF.get(mode)
+        pick = next((c for c in carriers if c["mode"] == want and c["name"] not in used), None)
+        if pick is None:
+            if log:
+                log("      %s (%s): the room has no free %s background material to draw it with, so the model is drawn as "
+                    "an object, as before" % (key, mode.lower(), "alpha-mask" if want == 2 else "opaque"))
+            return None
+        used.add(pick["name"])
+        plan[key] = (pick, png, double, bool(own))
+    if not plan:
+        return None
+    kit_files, doubled = {}, set()
+    for i, m in enumerate(doc.get("materials", [])):
+        key = plain(m.get("name"))
+        if key not in plan:
+            continue
+        pick, png, double, own = plan[key]
+        doc["materials"][i] = {"name": pick["name"], "doubleSided": False, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1]}}
+        if double and pick["cull"]:
+            doubled.add(i)
+        kit_files[pick["name"]] = png
+    if doubled:
+        double_indices(doc, binary, doubled)
+    if log:
+        for key, (pick, png, double, own) in sorted(plan.items()):
+            log("      %s: drawn as the island's background with its material %s (%s), %s in place of its texture%s" % (
+                key, pick["name"], RENDER_MODES.get(pick["mode"], "?"), "your painted texture" if own else "the object's own texture",
+                ", both sides" if double and pick["cull"] else ""))
+    return kit_files
+
+
 # ---- preparing a mod ---------------------------------------------------------------------------------------------
 
 def uses(manifest, model_id):
@@ -388,6 +507,7 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
     glb = source
     own_light = 0
     kit_files = {}
+    textures = None
     sidecar = source + SIDECAR
     if os.path.isfile(sidecar):
         with open(sidecar, encoding="utf-8") as f:
@@ -402,7 +522,21 @@ def build_one(pkg, manifest, model, mod_id, game, cache_dir, work, log):
             log("      %s (a game material): your picture %s in place of its texture" % (kit_name, os.path.basename(path)))
         archive = side.get("archive", "")
         doc, binary = read_glb(source)
-        n = embed_object_textures(doc, binary, archive_textures(game, archive), side.get("brightness"), log, side.get("files"))
+        textures = archive_textures(game, archive)
+        # (Dec 6 2026) "background": true: drawn with the kit room's background materials, as the island's props are
+        if side.get("background"):
+            carried = background_materials(doc, binary, textures, background_carriers(game, model["kit"]["stage"], int(model["kit"]["room"])),
+                                           side.get("files"), log)
+            if carried is not None:
+                kit_files.update(carried)
+                glb = os.path.join(work, model["id"] + ".glb")
+                write_glb(glb, doc, binary)
+                log("    %s: %d material(s) of %s drawn as the island's background (in your cache only)" % (model["id"], len(carried), archive))
+                textures = None
+            else:
+                doc, binary = read_glb(source)
+    if textures is not None:
+        n = embed_object_textures(doc, binary, textures, side.get("brightness"), log, side.get("files"))
         # (Dec 3 2026) "light": the own textures' light set: 1 to 4 lights them as the island's background is
         # (1: Windfall's ground), not as an object; absent or 0, as before
         if side.get("light") in (1, 2, 3, 4):

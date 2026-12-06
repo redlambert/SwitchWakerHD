@@ -233,10 +233,12 @@ def own_parts(prims, kinds):
 
 def own_game_texture(w, texture, png):
     """(Dec 6 2026) a copy of a game texture's header holding the player's own picture (`png`: 8-bit RGB/RGBA) as one
-    linear RGBA8 level (unorm, as the game's own single-channel textures are: the picture's values as painted), the
-    game texture's channel selectors kept (a texture the material reads as one channel reads the picture's red channel
-    the same way). Only in the player's model cache."""
+    linear RGBA8 level (fmt below), the game texture's channel selectors kept (a texture the material reads as one
+    channel reads the picture's red channel the same way). Only in the player's model cache."""
     width, height, rgba = base.decode_png(png)
+    # (Dec 6 2026) a one- or two-channel texture (BC4/BC5: a glow's brightness) keeps its values as painted (unorm); a
+    # colour texture is sRGB, as the model's own textures are (multi_material.py)
+    fmt = FMT_RGBA8_UNORM if w.src.u32(texture + 4 + 0x14) & 0xFF in (0x34, 0x35) else base.FMT_RGBA8_SRGB
     require(0 < width <= 1024 and 0 < height <= 1024, 'your picture for a game material must be 1 to 1024 pixels a side')
     src, out = w.src, w.out
     dst = w.block(texture, 0xC0)
@@ -245,7 +247,7 @@ def own_game_texture(w, texture, png):
         out.set_rel(dst + offset, w.text(target)) if target else out.put('i', dst + offset, 0)
     at = out.append(rgba, 0x2000)
     s = dst + 4
-    for offset, value in ((0x04, width), (0x08, height), (0x10, 1), (0x14, FMT_RGBA8_UNORM), (0x20, len(rgba)),
+    for offset, value in ((0x04, width), (0x08, height), (0x10, 1), (0x14, fmt), (0x20, len(rgba)),
                           (0x28, 0), (0x30, base.TILE_LINEAR_ALIGNED), (0x34, 0), (0x38, 0x100), (0x3C, width)):
         out.put('I', s + offset, value)
     for k in range(13):

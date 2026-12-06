@@ -9,7 +9,8 @@
   3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\SwitchWakerHD\\backups
      first. It stops instead if a PC file is newer than GitHub and was never uploaded (sync_to_github.py sends it)
   4. the game build (make_sd.py), only when something that goes into wwhd.nro changed since the last one
-  5. the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
+  5. stops if the Blender export report is older than the PC's export script (re-run it in Blender first), then
+     the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
   6. copies it all to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json, props, your pictures (assets\\ui)
      and the .kit-models files. The card must be in the PC (--card E:)
@@ -28,6 +29,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -206,6 +208,24 @@ def build(rebuild):
     return game_built
 
 
+def check_export():
+    """(Dec 6 2026) stops when the Blender export report was written by an older export script than the PC now has
+    (a new script came from GitHub after the last Blender run), so a build never packs props from the old script"""
+    script = os.path.join(g.MODS, "export_dyer_props.py")
+    report = os.path.join(g.MODS, "dyer-props-report.txt")
+    if not (os.path.isfile(script) and os.path.isfile(report)):
+        return
+    with open(script, encoding="utf-8", errors="replace") as f:
+        have = re.search(r'^VERSION = "v(\d+)"', f.read(), re.M)
+    with open(report, encoding="utf-8", errors="replace") as f:
+        ran = re.match(r"Export script v(\d+)", f.readline())
+    if have and ran and int(ran.group(1)) < int(have.group(1)):
+        g.fail("Blender last ran export script v%s, but the PC now has v%s. In Blender: Text > Reload (Alt+R), then Run Script; "
+               "then run build.py again" % (ran.group(1), have.group(1)))
+    if have and ran:
+        print("Blender export: v%s, the PC's script" % ran.group(1))
+
+
 def replace_folder(src, dst, label):
     if not os.path.isdir(src):
         g.fail("%s is missing, so %s can't be copied" % (src, label))
@@ -333,6 +353,7 @@ def main():
     print("GitHub's latest commit: %s \"%s\"" % (sha[:7], msg))
     wait_for_check(sha, a.no_wait)
     bring_from_github(sha, when, a.force)
+    check_export()
     game_built = build(a.rebuild)
     copy_to_card(wwhd)
     print("\nDone: commit %s, game build %s, copied to the card. This run's log: %s" %
