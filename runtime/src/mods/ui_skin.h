@@ -30,10 +30,15 @@ using guestmods::hud::Image;
 
 // the boxes the page may draw (their names without "nb:")
 inline const std::vector<std::string>& names() {
-    // (Dec 6 2026) the mixer's bars: drawn only when the player has their pictures, never exported (no game piece)
+    // (Dec 6 2026) the mixer's bars, and (later that day) the colour name's plate, the plate behind an outfit's colour
+    // circles, the line between rows and the mixer's preview circle: drawn only when the player has their pictures,
+    // never exported (player_only)
     static const std::vector<std::string> n = {"window", "panel",     "plate",     "plate-on",   "tab",     "tab-on",
                                                "cursor", "bar-track", "bar-red",   "bar-green",  "bar-blue",
-                                               "bar-track-red", "bar-track-green", "bar-track-blue"};
+                                               "bar-track-red", "bar-track-green", "bar-track-blue",
+                                               "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
+                                               "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
+                                               "chip", "plus"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -41,8 +46,16 @@ inline bool skinnable(const std::string& name) {
         if (n == name) return true;
     return false;
 }
+// (Dec 6 2026) pictures scaled whole to the size drawn (round or pointed shapes: nine pieces would bend them)
+inline bool whole(const std::string& name) {
+    return name == "arrow" || name == "scroll-arrow" || name == "chip" || name == "plus" ||
+           name.rfind("swatch-", 0) == 0;
+}
 // (Dec 6 2026) the player's own pictures only: nothing of the game's to export
-inline bool player_only(const std::string& name) { return name.rfind("bar-", 0) == 0; }
+inline bool player_only(const std::string& name) {
+    return name.rfind("bar-", 0) == 0 || name.rfind("color-label", 0) == 0 || name.rfind("outfit-colors", 0) == 0 ||
+           name == "row-line" || name.rfind("swatch-", 0) == 0 || whole(name);
+}
 // the file name of a box's picture at one size
 inline std::string file_name(const std::string& name, int w, int h) {
     return name + "_" + std::to_string(w) + "x" + std::to_string(h) + ".png";
@@ -93,6 +106,39 @@ inline std::shared_ptr<Image> nine_slice(const uint8_t* src, int sw, int sh, int
             if (acc[3] > 0) {
                 for (int i = 0; i < 3; i++) d[i] = uint8_t(std::clamp(acc[i] / acc[3] + 0.5f, 0.0f, 255.0f));
             }
+            d[3] = uint8_t(std::clamp(acc[3] * 255.0f + 0.5f, 0.0f, 255.0f));
+        }
+    }
+    return out;
+}
+
+// a picture (straight RGBA) scaled whole to w x h: bilinear, premultiplied while mixing
+inline std::shared_ptr<Image> scaled(const uint8_t* src, int sw, int sh, int w, int h) {
+    auto out = std::make_shared<Image>();
+    w = std::clamp(w, 1, 4096), h = std::clamp(h, 1, 4096);
+    out->width = uint32_t(w), out->height = uint32_t(h);
+    out->rgba.assign(size_t(w) * h * 4, 0);
+    if (!src || sw <= 0 || sh <= 0) return out;
+    for (int y = 0; y < h; y++) {
+        const float v = std::clamp((float(y) + 0.5f) * float(sh) / float(h) - 0.5f, 0.0f, float(sh - 1));
+        const int y0 = int(v), y1 = std::min(y0 + 1, sh - 1);
+        const float fy = v - float(y0);
+        for (int x = 0; x < w; x++) {
+            const float u = std::clamp((float(x) + 0.5f) * float(sw) / float(w) - 0.5f, 0.0f, float(sw - 1));
+            const int x0 = int(u), x1 = std::min(x0 + 1, sw - 1);
+            const float fx = u - float(x0);
+            float acc[4] = {0, 0, 0, 0};
+            const int xs[2] = {x0, x1}, ys[2] = {y0, y1};
+            const float wx[2] = {1 - fx, fx}, wy[2] = {1 - fy, fy};
+            for (int j = 0; j < 2; j++)
+                for (int i = 0; i < 2; i++) {
+                    const uint8_t* p = src + (size_t(ys[j]) * sw + xs[i]) * 4;
+                    const float k = wx[i] * wy[j], a = p[3] / 255.0f;
+                    acc[0] += p[0] * a * k, acc[1] += p[1] * a * k, acc[2] += p[2] * a * k, acc[3] += a * k;
+                }
+            uint8_t* d = &out->rgba[(size_t(y) * w + x) * 4];
+            if (acc[3] > 0)
+                for (int i = 0; i < 3; i++) d[i] = uint8_t(std::clamp(acc[i] / acc[3] + 0.5f, 0.0f, 255.0f));
             d[3] = uint8_t(std::clamp(acc[3] * 255.0f + 0.5f, 0.0f, 255.0f));
         }
     }

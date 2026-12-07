@@ -481,10 +481,89 @@ void ask_name(const std::string& initial) {
     LOG("[appearance] outfit name asked for (\"%s\")", initial.c_str());
 }
 
+// (Dec 6 2026) the page's colours from the player's assets/ui/colors.json (the edit folder; read each time the page
+// opens, so an edited file applies at the next talk):
+//   {"title": "003800", "text": "003800", "cursor": "FFFFFF", "cursor-outline": "5A3A1C", ...}
+// RRGGBB or RRGGBBAA (a # in front is fine); a key left out keeps the game's colour. The keys are in kColorKeys.
+struct ColorKey {
+    const char* key;
+    uint32_t page::Page::Colors::*field;
+};
+const ColorKey kColorKeys[] = {
+    {"title", &page::Page::Colors::title},           {"text", &page::Page::Colors::text},
+    {"text-soft", &page::Page::Colors::text_soft},   {"tab", &page::Page::Colors::tab},
+    {"tab-off", &page::Page::Colors::tab_off},       {"color-label", &page::Page::Colors::label},
+    {"color-label-original", &page::Page::Colors::label_off},
+    {"button", &page::Page::Colors::button},         {"prompt", &page::Page::Colors::prompt},
+    {"hint", &page::Page::Colors::hint},             {"hex", &page::Page::Colors::hex},
+    {"arrows", &page::Page::Colors::arrows},         {"line", &page::Page::Colors::line},
+    {"cursor", &page::Page::Colors::cursor},         {"cursor-outline", &page::Page::Colors::cursor_outline},
+};
+void read_colors() {
+    g_page.colors = page::Page::Colors{};
+    std::span<const uint8_t> bytes;
+    if (!guestbuiltin::package_file("builtin:link-appearance", "assets/ui/colors.json", bytes)) return;
+    mods::json::Value v;
+    try {
+        v = mods::json::parse(std::string(bytes.begin(), bytes.end()));
+    } catch (const std::exception& e) {
+        LOG("[appearance] assets/ui/colors.json is not read: %s", e.what());
+        return;
+    }
+    int set = 0;
+    for (const auto& [key, value] : v.object) {
+        std::string hex = value.string();
+        if (!hex.empty() && hex[0] == '#') hex.erase(0, 1);
+        const ColorKey* k = nullptr;
+        for (const ColorKey& c : kColorKeys)
+            if (key == c.key) k = &c;
+        const bool ok = (hex.size() == 6 || hex.size() == 8) && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+        if (!k || !ok) {
+            LOG("[appearance] colors.json: \"%s\": \"%s\" is not used (a known name and RRGGBB or RRGGBBAA)", key.c_str(), value.string().c_str());
+            continue;
+        }
+        const uint32_t n = uint32_t(strtoul(hex.c_str(), nullptr, 16));
+        g_page.colors.*(k->field) = hex.size() == 6 ? (n << 8) | 0xFF : n;
+        set++;
+    }
+    static int told = -1;
+    if (set != told) LOG("[appearance] colors.json: %d colour(s) of yours", told = set);
+}
+
+// (Dec 6 2026) each area's own colour in the game, for the page's colour circles and the mixer's start: the
+// masks' base colour of its part (the hero's clothes, linktexS3TC; the irises, hitomi). Unknown until the masks
+// are ready (they are made when the game loads Link)
+void read_originals() {
+    const link_masks::Mask* clothes = link_masks::get("linktexS3TC");
+    const link_masks::Mask* eyes = link_masks::get("hitomi");
+    static bool told = false;
+    std::string line;
+    for (int i = 0; i < kSlots; i++) {
+        const link_masks::Mask* m = Slot(i) == Slot::kEyes ? eyes : clothes;
+        uint32_t rgb = page::Page::kUnknown;
+        for (uint8_t p : parts_of(Slot(i)))
+            if (m && p < link_masks::kParts && m->base_rgb[p]) {
+                rgb = m->base_rgb[p];
+                break;
+            }
+        g_page.originals[size_t(i)] = rgb;
+        char one[40];
+        if (rgb == page::Page::kUnknown) snprintf(one, sizeof one, "%s%s=?", i ? "," : "", slot_id(Slot(i)));
+        else snprintf(one, sizeof one, "%s%s=%06X", i ? "," : "", slot_id(Slot(i)), unsigned(rgb));
+        line += one;
+    }
+    if (!told && clothes && eyes) {
+        told = true;
+        LOG("[appearance] the game's own colours: %s", line.c_str());
+    }
+}
+
 void texts() {
+    read_colors();
+    read_originals();
     auto& t = g_page.texts;
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
-    t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left / Right: change (hold for faster)");
+    t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left/Right: change   L/R: 10 at a time");
     t.channels[0] = tr("Red"), t.channels[1] = tr("Green"), t.channels[2] = tr("Blue");
     t.new_outfit = tr("New outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
@@ -588,8 +667,11 @@ void hook_skins() {
     page::Page::fill_span = fill_span;
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
-        const auto p = skin_for(box.rfind("nb:", 0) == 0 ? box.substr(3) : box, w, h);
+        const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+        const auto p = skin_for(name, w, h);
         if (!p) return nullptr;
+        // (Dec 6 2026) round and pointed pictures scaled whole, the others as nine pieces
+        if (ui_skin::whole(name)) return ui_skin::scaled(p->rgba.data(), int(p->width), int(p->height), w, h);
         return ui_skin::nine_slice(p->rgba.data(), int(p->width), int(p->height), w, h);
     };
 }

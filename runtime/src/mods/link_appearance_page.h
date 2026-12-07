@@ -31,6 +31,7 @@
 // Coordinates: a 1280 x 720 page.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -117,7 +118,23 @@ public:
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
         std::string channels[3] = {"Red", "Green", "Blue"};
     } texts;
+    // (Dec 6 2026) the page's colours (RRGGBBAA): the player's assets/ui/colors.json sets them (link_appearance_port.cpp);
+    // the defaults are the game's menu colours. cursor / cursor_outline 0: the game's brackets (or cursor.png)
+    struct Colors {
+        uint32_t title = gsp::kInk, text = gsp::kInk, text_soft = gsp::kInkSoft, tab = gsp::kInk, tab_off = gsp::kInkSoft,
+                 label = gsp::kInk, label_off = gsp::kInkSoft, button = gsp::kInk, prompt = gsp::kInk, hint = gsp::kInkSoft,
+                 hex = gsp::kInkSoft, arrows = gsp::kInk, line = gsp::kRule, cursor = 0, cursor_outline = 0;
+    } colors;
     std::vector<Outfit> outfits;  // (this fork) the Outfits tab's rows, in order
+    // (Dec 6 2026) each area's own colour in the game (0xRRGGBB; kUnknown: not known yet), from Link's textures
+    // (link_masks: each part's commonest texel colour, the colour tint() starts from). An area left as the game's own
+    // shows it in its colour circle, and the mixer starts from it
+    static constexpr uint32_t kUnknown = 0xFFFFFFFF;
+    std::array<uint32_t, kSlots> originals = [] {
+        std::array<uint32_t, kSlots> a;
+        a.fill(kUnknown);
+        return a;
+    }();
     // the area names and colour names (translated by the driver); empty: the English ones
     std::vector<std::string> area_names;
     std::vector<std::vector<std::string>> colour_names;
@@ -268,7 +285,7 @@ public:
             draw_mix(out);
             return out;
         }
-        out.push_back(P::text(kWinX + 32, kTitleY, 30, gsp::kInk, gsp::bold(texts.title)));
+        out.push_back(P::text(kWinX + 32, kTitleY, 30, colors.title, gsp::bold(texts.title)));
         prompts(out, action_text());
         // the tabs: the chosen one raised, L and R at their outer ends
         for (int t = 0; t < 2; t++) {
@@ -277,29 +294,29 @@ public:
             out.push_back(P::box(on ? "nb:tab-on" : "nb:tab", x, y, kTabW, kTabH - (on ? 0 : 4)));
             const std::string& label = t == kColorsTab ? texts.colors : texts.outfits;
             const float w = width(gsp::bold(label), 24);
-            out.push_back(P::text(x + (kTabW - w) / 2, y + 10, 24, on ? gsp::kInk : gsp::kInkSoft, gsp::bold(label)));
+            out.push_back(P::text(x + (kTabW - w) / 2, y + 10, 24, on ? colors.tab : colors.tab_off, gsp::bold(label)));
             const std::string key = t == kColorsTab ? "L" : "R";
-            out.push_back(P::text(t == kColorsTab ? x + 12 : x + kTabW - 12 - width(gsp::bold(key), 20), y + 12, 20, gsp::kInkSoft, gsp::bold(key)));
+            out.push_back(P::text(t == kColorsTab ? x + 12 : x + kTabW - 12 - width(gsp::bold(key), 20), y + 12, 20, colors.tab_off, gsp::bold(key)));
         }
         if (tab_ == kColorsTab) draw_colors(out);
         else draw_outfits(out);
-        out.push_back(P::text(kRowX + (kRowW - width(texts.turn, 18)) / 2, kHintY, 18, gsp::kInkSoft, texts.turn));
+        out.push_back(P::text(kRowX + (kRowW - width(texts.turn, 18)) / 2, kHintY, 18, colors.hint, texts.turn));
         // the bottom buttons
         for (int b = 0; b < 2; b++) {
             const bool on = row_ == kButtonsRow && button_ == b;
             const std::string& label = b == kResetButton ? texts.reset : texts.done;
             out.push_back(P::box(on ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
             const float w = width(gsp::bold(label), 23);
-            out.push_back(P::text(button_x(b) + (kButtonW - w) / 2, kButtonY + 13, 23, gsp::kInk, gsp::bold(label)));
+            out.push_back(P::text(button_x(b) + (kButtonW - w) / 2, kButtonY + 13, 23, colors.button, gsp::bold(label)));
         }
         // the cursor: the game's brackets around the row or button chosen
         const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
         if (tab_ == kOutfitsTab && menu_ >= 0)
-            out.push_back(P::box("nb:cursor", kRowX + 40 - k, option_y(option_ + (confirm_ ? 1 : 0)) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k));
+            cursor(out, kRowX + 40 - k, option_y(option_ + (confirm_ ? 1 : 0)) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k);
         else if (row_ == kButtonsRow)
-            out.push_back(P::box("nb:cursor", button_x(button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k));
+            cursor(out, button_x(button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k);
         else
-            out.push_back(P::box("nb:cursor", kRowX - k, list_y(row_ - top_) - k, kRowW + 2 * k, kRowH + 2 * k));
+            cursor(out, kRowX - k, list_y(row_ - top_) - k, kRowW + 2 * k, kRowH + 2 * k);
         return out;
     }
 
@@ -316,6 +333,12 @@ public:
     // (Dec 6 2026) a track of each bar's own ("nb:bar-track-red" ...), else the shared one
     static constexpr const char* kTrackBoxes[3] = {"nb:bar-track-red", "nb:bar-track-green", "nb:bar-track-blue"};
     static inline bool (*has_picture)(const std::string& box) = nullptr;
+    // (Dec 6 2026) the player's own pictures for more of the page (each drawn only when its picture is there, else
+    // the page as before): the colour name's plate on the Colors tab ("-on": the area has a colour), the plate behind
+    // an outfit's colour circles ("-on": the outfit worn), the line between rows, and the mixer's preview circle: its
+    // shape (white where the colour goes: the picture is tinted with the colour) and a frame drawn over it
+    static constexpr float kSwatchBox = 2 * (kSwatchR + 3), kLineH = 6, kPlusBox = 20;
+    bool picture(const char* box) const { return has_picture && has_picture(box); }
     // (Dec 6 2026) where a fill picture's fill is, as parts of its width (its first and last column that isn't
     // transparent): the value runs from one to the other. Unset or false: the whole width
     static inline bool (*fill_span)(const std::string& box, float& from, float& to) = nullptr;
@@ -478,23 +501,19 @@ private:
         for (int r = 0; r < kSlots; r++) {
             const float y = list_y(r);
             const bool sel = r == row_;
-            if (r && !sel && r != row_ + 1) out.push_back(P::line(kRowX + 8, y, kRowX + kRowW - 8, y, gsp::kRule, 2));
+            if (r && !sel && r != row_ + 1) rule(out, y);
             const Slot s = Slot(r);
             const std::string name = area_name(s);
             const bool set = look_.has(s);
             // the area's colour chip before its name: its colour, or a ring for the game's own
             const float cy = y + kRowH / 2;
-            if (set) {
-                out.push_back(P::circle(kRowX + 22, cy, 12, 0x00000060, true));
-                out.push_back(P::circle(kRowX + 22, cy, 10, (look_.colour(s) << 8) | 0xFF, true));
-            } else {
-                out.push_back(P::circle(kRowX + 22, cy, 10, gsp::kInkSoft, false, 2.5f));
-            }
-            out.push_back(P::text(kRowX + 42, y + 12, 22, gsp::kInk, sel ? gsp::bold(name) : name));
-            out.push_back(P::box(set ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
+            chip(out, kRowX + 22, cy, 10, s, set ? look_.colour(s) : kUnknown);
+            out.push_back(P::text(kRowX + 42, y + 12, 22, colors.text, sel ? gsp::bold(name) : name));
+            const char* label = set ? "nb:color-label-on" : "nb:color-label";
+            out.push_back(P::box(picture(label) ? label : set ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
             const std::string value = colour_name(s);
             const float vw = width(gsp::bold(value), 20);
-            out.push_back(P::text(kValueX + (kValueW - vw) / 2, y + 14, 20, set ? gsp::kInk : gsp::kInkSoft, gsp::bold(value)));
+            out.push_back(P::text(kValueX + (kValueW - vw) / 2, y + 14, 20, set ? colors.label : colors.label_off, gsp::bold(value)));
             chevron(out, kValueX + 16, cy, 7, false);
             chevron(out, kValueX + kValueW - 16, cy, 7, true);
         }
@@ -502,17 +521,13 @@ private:
     // one outfit's row at y: its name and its colours as a row of chips on a plate (lit when it is worn)
     void outfit_row(std::vector<Command>& out, const Outfit& o, float y, bool bold, bool worn) const {
         using P = gsp::Page;
-        out.push_back(P::text(kRowX + 12, y + 12, 23, gsp::kInk, bold ? gsp::bold(o.name) : o.name));
-        out.push_back(P::box(worn ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
+        out.push_back(P::text(kRowX + 12, y + 12, 23, colors.text, bold ? gsp::bold(o.name) : o.name));
+        const char* plate = worn ? "nb:outfit-colors-on" : "nb:outfit-colors";
+        out.push_back(P::box(picture(plate) ? plate : worn ? "nb:plate-on" : "nb:tab", kValueX, y + 6, kValueW, kRowH - 12));
         const float cy = y + kRowH / 2, step_x = (kValueW - 24) / float(kSlots);
         for (int k = 0; k < kSlots; k++) {
             const float cx = kValueX + 12 + step_x * (float(k) + 0.5f);
-            if (o.look.has(Slot(k))) {
-                out.push_back(P::circle(cx, cy, 9, 0x00000060, true));
-                out.push_back(P::circle(cx, cy, 7, (o.look.colour(Slot(k)) << 8) | 0xFF, true));
-            } else {
-                out.push_back(P::circle(cx, cy, 7, gsp::kInkSoft, false, 2.0f));
-            }
+            chip(out, cx, cy, 7, Slot(k), o.look.has(Slot(k)) ? o.look.colour(Slot(k)) : kUnknown);
         }
     }
     void draw_outfits(std::vector<Command>& out) const {
@@ -521,20 +536,24 @@ private:
         const int worn = outfit_index(), n = rows();
         if (outfits.empty() && !can_add()) {
             const float w = width(texts.no_outfit, 22);
-            out.push_back(P::text(kRowX + (kRowW - w) / 2, list_y(0) + 12, 22, gsp::kInkSoft, texts.no_outfit));
+            out.push_back(P::text(kRowX + (kRowW - w) / 2, list_y(0) + 12, 22, colors.text_soft, texts.no_outfit));
             return;
         }
         for (int i = 0; i < kListRows && top_ + i < n; i++) {
             const int r = top_ + i;
             const float y = list_y(i);
             const bool sel = r == row_;
-            if (i && !sel && r != row_ + 1) out.push_back(P::line(kRowX + 8, y, kRowX + kRowW - 8, y, gsp::kRule, 2));
+            if (i && !sel && r != row_ + 1) rule(out, y);
             if (r == new_row()) {
                 // (Dec 6 2026) "New outfit": a plus, then its name
                 const float cx = kRowX + 22, cy = y + kRowH / 2;
-                out.push_back(P::line(cx - 8, cy, cx + 8, cy, gsp::kInk, 3.5f));
-                out.push_back(P::line(cx, cy - 8, cx, cy + 8, gsp::kInk, 3.5f));
-                out.push_back(P::text(kRowX + 42, y + 12, 23, look_.empty() ? gsp::kInkSoft : gsp::kInk,
+                if (picture("nb:plus")) {
+                    out.push_back(P::box("nb:plus", cx - kPlusBox / 2, cy - kPlusBox / 2, kPlusBox, kPlusBox));
+                } else {
+                    out.push_back(P::line(cx - 8, cy, cx + 8, cy, colors.text, 3.5f));
+                    out.push_back(P::line(cx, cy - 8, cx, cy + 8, colors.text, 3.5f));
+                }
+                out.push_back(P::text(kRowX + 42, y + 12, 23, look_.empty() ? colors.text_soft : colors.text,
                                       sel ? gsp::bold(texts.new_outfit) : texts.new_outfit));
                 continue;
             }
@@ -548,10 +567,10 @@ private:
         using P = gsp::Page;
         const Outfit& o = outfits[size_t(menu_)];
         outfit_row(out, o, list_y(0), true, outfit_index() == menu_);
-        out.push_back(P::line(kRowX + 8, list_y(1), kRowX + kRowW - 8, list_y(1), gsp::kRule, 2));
+        rule(out, list_y(1));
         int first = 0;
         if (confirm_) {
-            out.push_back(P::text(kRowX + 12, option_y(0) + 12, 22, gsp::kInk, texts.delete_ask));
+            out.push_back(P::text(kRowX + 12, option_y(0) + 12, 22, colors.text, texts.delete_ask));
             first = 1;
         }
         for (int k = 0; k < options(); k++) {
@@ -563,7 +582,7 @@ private:
             const bool dim = !confirm_ && ((k == kWearOption && look_ == o.look) || (k == kSaveOption && (look_.empty() || look_ == o.look)));
             out.push_back(P::box(sel ? "nb:plate-on" : "nb:plate", kRowX + 40, y + 4, kRowW - 80, kRowH - 8));
             const float w = width(gsp::bold(label), 21);
-            out.push_back(P::text(kRowX + (kRowW - w) / 2, y + 11, 21, dim ? gsp::kInkSoft : gsp::kInk, gsp::bold(label)));
+            out.push_back(P::text(kRowX + (kRowW - w) / 2, y + 11, 21, dim ? colors.text_soft : colors.button, gsp::bold(label)));
         }
     }
 
@@ -573,10 +592,12 @@ private:
         const int shift = 16 - 8 * b;
         return (rgb & ~(0xFFu << shift)) | (uint32_t(std::clamp(v, 0, 255)) << shift);
     }
-    // the colour the mixer starts from: the area's own, else its first preset (the game's own colour isn't known here)
+    // the colour the mixer starts from: the area's chosen colour, else (Dec 6 2026) its colour in the game, else (not
+    // known yet) its first preset
     uint32_t mix_colour() const {
         const Slot s = mix_slot();
         if (look_.has(s)) return look_.colour(s);
+        if (originals[size_t(s)] != kUnknown) return originals[size_t(s)];
         const auto& p = presets(s);
         return p.size() > 1 ? p[1].rgb : 0x808080;
     }
@@ -645,26 +666,34 @@ private:
         const Slot s = mix_slot();
         const uint32_t rgb = mix_colour();
         // the header: the mixer's own title, and in the tabs' place the area being mixed
-        out.push_back(P::text(kWinX + 32, kTitleY, 30, gsp::kInk, gsp::bold(texts.mix)));
+        out.push_back(P::text(kWinX + 32, kTitleY, 30, colors.title, gsp::bold(texts.mix)));
         prompts(out, action_text());
         const std::string name = area_name(s);
         out.push_back(P::box("nb:tab-on", kRowX, kTabY, kRowW, kTabH));
-        out.push_back(P::circle(kRowX + 26, kTabY + kTabH / 2, 13, 0x00000060, true));
-        out.push_back(P::circle(kRowX + 26, kTabY + kTabH / 2, 11, (rgb << 8) | 0xFF, true));
-        out.push_back(P::text(kRowX + (kRowW - width(gsp::bold(name), 26)) / 2, kTabY + 9, 26, gsp::kInk, gsp::bold(name)));
+        chip(out, kRowX + 26, kTabY + kTabH / 2, 11, s, rgb);
+        out.push_back(P::text(kRowX + (kRowW - width(gsp::bold(name), 26)) / 2, kTabY + 9, 26, colors.tab, gsp::bold(name)));
         const float cx = kRowX + kRowW / 2;
-        out.push_back(P::circle(cx, kSwatchY, kSwatchR + 3, 0x00000060, true));
-        out.push_back(P::circle(cx, kSwatchY, kSwatchR, (rgb << 8) | 0xFF, true));
+        if (picture("nb:swatch-shape")) {
+            // (Dec 6 2026) the player's shape, tinted with the colour
+            Command shape = P::box("nb:swatch-shape", cx - kSwatchBox / 2, kSwatchY - kSwatchBox / 2, kSwatchBox, kSwatchBox);
+            shape.rgba = (rgb << 8) | 0xFF;
+            out.push_back(shape);
+        } else {
+            out.push_back(P::circle(cx, kSwatchY, kSwatchR + 3, 0x00000060, true));
+            out.push_back(P::circle(cx, kSwatchY, kSwatchR, (rgb << 8) | 0xFF, true));
+        }
+        if (picture("nb:swatch-frame"))
+            out.push_back(P::box("nb:swatch-frame", cx - kSwatchBox / 2, kSwatchY - kSwatchBox / 2, kSwatchBox, kSwatchBox));
         char hex[8];
         static const char* digits = "0123456789ABCDEF";
         hex[0] = '#';
         for (int i = 0; i < 6; i++) hex[1 + i] = digits[rgb >> (20 - 4 * i) & 0xF];
         hex[7] = 0;
-        out.push_back(P::text(cx - width(hex, 21) / 2, kSwatchY + kSwatchR + 10, 21, gsp::kInkSoft, hex));
+        out.push_back(P::text(cx - width(hex, 21) / 2, kSwatchY + kSwatchR + 10, 21, colors.hex, hex));
         for (int b = 0; b < 3; b++) {
             const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
             const bool sel = b == mix_bar_;
-            out.push_back(P::text(kRowX + 12, y + 18, 22, gsp::kInk, sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
+            out.push_back(P::text(kRowX + 12, y + 18, 22, colors.text, sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
             // (Dec 6 2026) the player's pictures: the track, then the fill up to the value
             const bool own_track = has_picture && has_picture(kTrackBoxes[b]);
             const bool art_track = own_track || (has_picture && has_picture("nb:bar-track"));
@@ -693,7 +722,7 @@ private:
                     out.push_back(P::rect(kx - 2, ay - 2, 4, kArtTrackH + 4, 0xFFFFFFFF));
                 }
                 const std::string value = std::to_string(v);
-                out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, gsp::kInk, gsp::bold(value)));
+                out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, colors.text, gsp::bold(value)));
                 continue;
             }
             // the track: black to the bar's own full colour (pure red, green or blue), the same whatever the colour
@@ -709,23 +738,23 @@ private:
             out.push_back(P::rect(kx - 4, ty - 7, 8, kTrackH + 14, 0x000000FF));
             out.push_back(P::rect(kx - 2, ty - 5, 4, kTrackH + 10, 0xFFFFFFFF));
             const std::string value = std::to_string(channel(rgb, b));
-            out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, gsp::kInk, gsp::bold(value)));
+            out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), 22), y + 18, 22, colors.text, gsp::bold(value)));
         }
         {  // the cursor: the game's brackets around the bar or button chosen
             const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
             if (mix_bar_ == kMixButtons)
-                out.push_back(P::box("nb:cursor", button_x(mix_button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k));
+                cursor(out, button_x(mix_button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k);
             else
-                out.push_back(P::box("nb:cursor", kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k));
+                cursor(out, kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k);
         }
-        out.push_back(P::text(kRowX + (kRowW - width(texts.mix_hint, 18)) / 2, kHintY, 18, gsp::kInkSoft, texts.mix_hint));
+        out.push_back(P::text(kRowX + (kRowW - width(texts.mix_hint, 18)) / 2, kHintY, 18, colors.hint, texts.mix_hint));
         // the bottom buttons: put the area's colour back, or keep it (the one A presses lit: OK on a bar)
         const int lit = mix_bar_ == kMixButtons ? mix_button_ : kOkButton;
         for (int b = 0; b < 2; b++) {
             const std::string& label = b == kPutBackButton ? texts.put_back : texts.ok;
             out.push_back(P::box(b == lit ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
             const float w = width(gsp::bold(label), 23);
-            out.push_back(P::text(button_x(b) + (kButtonW - w) / 2, kButtonY + 13, 23, gsp::kInk, gsp::bold(label)));
+            out.push_back(P::text(button_x(b) + (kButtonW - w) / 2, kButtonY + 13, 23, colors.button, gsp::bold(label)));
         }
     }
 
@@ -771,17 +800,75 @@ private:
     }
     void prompt(std::vector<Command>& out, float x, float y, bool a, const std::string& what) const {
         out.push_back(gsp::Page::text(x, y, 28, gsp::kWhite, a ? story_notebook::font::kGlyphA : story_notebook::font::kGlyphB));
-        out.push_back(gsp::Page::text(x + 32, y + 4, 20, gsp::kInk, gsp::bold(what)));
+        out.push_back(gsp::Page::text(x + 32, y + 4, 20, colors.prompt, gsp::bold(what)));
     }
-    static void chevron(std::vector<Command>& out, float cx, float cy, float s, bool right) {
+    // (Dec 6 2026) the arrows: the player's arrow picture (it points right; the left one is it mirrored), else lines
+    void chevron(std::vector<Command>& out, float cx, float cy, float s, bool right) const {
+        if (picture("nb:arrow")) {
+            Command a = gsp::Page::box("nb:arrow", cx - s, cy - s, 2 * s, 2 * s);
+            if (!right) a.u0 = 1, a.u1 = 0;
+            out.push_back(a);
+            return;
+        }
         const float d = right ? 1.0f : -1.0f;
-        out.push_back(gsp::Page::line(cx - d * s * 0.5f, cy - s, cx + d * s * 0.5f, cy, gsp::kInk, 3.5f));
-        out.push_back(gsp::Page::line(cx + d * s * 0.5f, cy, cx - d * s * 0.5f, cy + s, gsp::kInk, 3.5f));
+        out.push_back(gsp::Page::line(cx - d * s * 0.5f, cy - s, cx + d * s * 0.5f, cy, colors.arrows, 3.5f));
+        out.push_back(gsp::Page::line(cx + d * s * 0.5f, cy, cx - d * s * 0.5f, cy + s, colors.arrows, 3.5f));
     }
-    static void chevron_up(std::vector<Command>& out, float cx, float cy, bool down) {
+    // the list's scroll arrows: the player's scroll-arrow picture (it points down; the top one is it flipped)
+    void chevron_up(std::vector<Command>& out, float cx, float cy, bool down) const {
         const float d = down ? 1.0f : -1.0f, s = 7;
-        out.push_back(gsp::Page::line(cx - s, cy - d * s * 0.5f, cx, cy + d * s * 0.5f, gsp::kInk, 3.5f));
-        out.push_back(gsp::Page::line(cx, cy + d * s * 0.5f, cx + s, cy - d * s * 0.5f, gsp::kInk, 3.5f));
+        if (picture("nb:scroll-arrow")) {
+            Command a = gsp::Page::box("nb:scroll-arrow", cx - s, cy - s, 2 * s, 2 * s);
+            if (!down) a.v0 = 1, a.v1 = 0;
+            out.push_back(a);
+            return;
+        }
+        out.push_back(gsp::Page::line(cx - s, cy - d * s * 0.5f, cx, cy + d * s * 0.5f, colors.arrows, 3.5f));
+        out.push_back(gsp::Page::line(cx, cy + d * s * 0.5f, cx + s, cy - d * s * 0.5f, colors.arrows, 3.5f));
+    }
+    // (Dec 6 2026) a colour circle (the areas', an outfit's, the mixer header's), radius r, in `rgb` (kUnknown: the
+    // area's own colour in the game): the player's chip picture tinted with the colour (white where the colour goes),
+    // else a filled circle. Only while the game's colour isn't known yet (the masks still being made): an empty ring
+    void chip(std::vector<Command>& out, float cx, float cy, float r, Slot s, uint32_t rgb) const {
+        if (rgb == kUnknown) rgb = originals[size_t(s)];
+        const bool set = rgb != kUnknown;
+        const float b = 2 * (r + 2);
+        if (set && picture("nb:chip")) {
+            Command c = gsp::Page::box("nb:chip", cx - b / 2, cy - b / 2, b, b);
+            c.rgba = (rgb << 8) | 0xFF;
+            out.push_back(c);
+        } else if (set) {
+            out.push_back(gsp::Page::circle(cx, cy, r + 2, 0x00000060, true));
+            out.push_back(gsp::Page::circle(cx, cy, r, (rgb << 8) | 0xFF, true));
+        } else {
+            out.push_back(gsp::Page::circle(cx, cy, r, colors.text_soft, false, r >= 10 ? 2.5f : 2.0f));
+        }
+    }
+    // (Dec 6 2026) the line between rows: the player's row-line picture, else a line in colors.line
+    void rule(std::vector<Command>& out, float y) const {
+        if (picture("nb:row-line")) out.push_back(gsp::Page::box("nb:row-line", kRowX + 8, y - kLineH / 2, kRowW - 16, kLineH));
+        else out.push_back(gsp::Page::line(kRowX + 8, y, kRowX + kRowW - 8, y, colors.line, 2));
+    }
+    // (Dec 6 2026) the cursor: the player's cursor picture, the game's brackets, or the brackets in colors.json's
+    // colours (the same shapes as story_notebook_style.h draws, so the notebook's cursor is left alone)
+    void cursor(std::vector<Command>& out, float x, float y, float w, float h) const {
+        if ((!colors.cursor && !colors.cursor_outline) || picture("nb:cursor")) {
+            out.push_back(gsp::Page::box("nb:cursor", x, y, w, h));
+            return;
+        }
+        const uint32_t ink = colors.cursor_outline ? colors.cursor_outline : 0x5A3A1CFF, fill = colors.cursor ? colors.cursor : 0xFFFFFFFF;
+        const float len = std::min({22.0f, w / 3, h / 3}), t = 7;
+        const float xs[2] = {x, x + w}, ys[2] = {y, y + h};
+        for (int cx = 0; cx < 2; cx++)
+            for (int cy = 0; cy < 2; cy++) {
+                const float px = xs[cx], py = ys[cy], dx = cx ? -1.0f : 1.0f, dy = cy ? -1.0f : 1.0f;
+                auto bracket = [&](float bx, float by, float l, float th, uint32_t col) {
+                    out.push_back(gsp::Page::rect(std::min(bx, bx + dx * l), std::min(by, by + dy * th), l, th, col));
+                    out.push_back(gsp::Page::rect(std::min(bx, bx + dx * th), std::min(by, by + dy * l), th, l, col));
+                };
+                bracket(px, py, len, t, ink);
+                bracket(px + dx * 2, py + dy * 2, len - 4, t - 4, fill);
+            }
     }
 };
 

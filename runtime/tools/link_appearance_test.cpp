@@ -189,6 +189,16 @@ static void save_files() {
 static void mixer();
 static void outfit_edits();
 static void skins();
+static void own_pictures();
+// a press and its release on the page
+static void in_page(link_appearance::page::Page& p, uint32_t button) {
+    game_settings_page::Input in;
+    in.dt = 1.0f / 60;
+    in.buttons = button;
+    p.input(in);
+    in.buttons = 0;
+    p.input(in);
+}
 static void page() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
@@ -723,6 +733,125 @@ static void skins() {
     p.open(Look{});
     for (const auto& c : p.draw())
         if (c.kind == Command::Picture && c.text.rfind("nb:", 0) == 0) CHECK(ui_skin::skinnable(c.text.substr(3, c.text.find('@') - 3)));
+    own_pictures();
+}
+
+// (Dec 6 2026) the player's pictures for more of the page, and colors.json's colours
+static void own_pictures() {
+    using game_settings_page::Command;
+    namespace gsp = game_settings_page;
+    namespace pg = la::page;
+    auto boxes = [](const std::vector<Command>& cmds, const std::string& name) {
+        int n = 0;
+        for (const auto& c : cmds) n += c.kind == Command::Picture && c.text.rfind(name + "@", 0) == 0;
+        return n;
+    };
+    pg::Page p;
+    Look look;
+    look.put(Slot::kHair, 0x112233);
+    pg::Outfit o;
+    o.name = "Blue";
+    o.look = look;
+    p.outfits = {o, {"Red", Look{}}};
+    p.outfits[1].look.put(Slot::kTunic, 0xAA0000);
+    p.open(look);
+    in_page(p, 0);  // (the buttons held at the opening are let go)
+    // no pictures: the page as before
+    auto d = p.draw();
+    CHECK(boxes(d, "nb:color-label") == 0 && boxes(d, "nb:color-label-on") == 0 && boxes(d, "nb:plate-on") == 1 && boxes(d, "nb:tab") == 8);
+    int lines = 0;
+    for (const auto& c : d) lines += c.kind == Command::Line && c.rgba == gsp::kRule;
+    CHECK(lines > 0 && boxes(d, "nb:cursor") == 1);
+    // the pictures: the colour name's plates (one area set), the lines, the cursor box stays
+    pg::Page::has_picture = [](const std::string& box) {
+        return box == "nb:color-label" || box == "nb:color-label-on" || box == "nb:outfit-colors" || box == "nb:outfit-colors-on" ||
+               box == "nb:row-line" || box == "nb:swatch-shape" || box == "nb:swatch-frame";
+    };
+    d = p.draw();
+    lines = 0;
+    for (const auto& c : d) lines += c.kind == Command::Line && c.rgba == gsp::kRule;
+    CHECK(boxes(d, "nb:color-label-on") == 1 && boxes(d, "nb:color-label") == 7 && boxes(d, "nb:plate-on") == 0 && lines == 0 &&
+          boxes(d, "nb:row-line") > 0);
+    // the outfits: the worn one's plate lit
+    in_page(p, gsp::kPadR);
+    d = p.draw();
+    CHECK(p.tab() == pg::kOutfitsTab && boxes(d, "nb:outfit-colors-on") == 1 && boxes(d, "nb:outfit-colors") == 1);
+    // the mixer: the shape tinted with the colour, the frame over it, no circles for the swatch
+    in_page(p, gsp::kPadL);
+    in_page(p, gsp::kPadA);
+    CHECK(p.mixing());
+    d = p.draw();
+    uint32_t tint = 0;
+    size_t shape_at = 0, frame_at = 0;
+    for (size_t i = 0; i < d.size(); i++) {
+        if (d[i].kind == Command::Picture && d[i].text.rfind("nb:swatch-shape@", 0) == 0) tint = d[i].rgba, shape_at = i;
+        if (d[i].kind == Command::Picture && d[i].text.rfind("nb:swatch-frame@", 0) == 0) frame_at = i;
+    }
+    CHECK(tint == 0x112233FF && frame_at > shape_at && shape_at > 0);
+    // colors.json's colours: the title, the text, the cursor drawn as brackets in its colours
+    p.colors.title = 0x123456FF, p.colors.text = 0x654321FF, p.colors.cursor = 0xFF0000FF;
+    d = p.draw();
+    bool title = false, text = false;
+    int red = 0, outline = 0;
+    for (const auto& c : d) {
+        title |= c.kind == Command::Text && c.rgba == 0x123456FF;
+        text |= c.kind == Command::Text && c.rgba == 0x654321FF;
+        red += c.kind == Command::Rect && c.rgba == 0xFF0000FF;
+        outline += c.kind == Command::Rect && c.rgba == 0x5A3A1CFF;
+    }
+    CHECK(title && text && red == 8 && outline == 8 && boxes(d, "nb:cursor") == 0);
+    // a cursor picture of the player's wins over the colours
+    pg::Page::has_picture = [](const std::string& box) { return box == "nb:cursor"; };
+    CHECK(boxes(p.draw(), "nb:cursor") == 1);
+    pg::Page::has_picture = nullptr;
+    for (const char* n : {"color-label", "color-label-on", "outfit-colors", "outfit-colors-on", "row-line", "swatch-shape", "swatch-frame"})
+        CHECK(ui_skin::skinnable(n) && ui_skin::player_only(n));
+    CHECK(!ui_skin::player_only("tab") && !ui_skin::player_only("cursor"));
+    // the arrows (the left one mirrored), the colour circles (tinted; an area left as the game's own in its game colour) and the plus
+    pg::Page q;
+    q.outfits = p.outfits;
+    q.open(look);
+    in_page(q, 0);
+    pg::Page::has_picture = [](const std::string& box) {
+        return box == "nb:arrow" || box == "nb:chip" || box == "nb:plus";
+    };
+    q.originals.fill(0x445566);
+    d = q.draw();
+    int left = 0, right = 0, circles = 0, tinted = 0, plain = 0;
+    for (const auto& c : d) {
+        if (c.kind == Command::Picture && c.text.rfind("nb:arrow@", 0) == 0) (c.u0 == 1 && c.u1 == 0 ? left : right)++;
+        circles += c.kind == Command::Circle || c.kind == Command::CircleOutline;
+        tinted += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x112233FF;
+        plain += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x445566FF;
+    }
+    CHECK(left == 8 && right == 8 && circles == 0 && tinted == 1 && plain == 7);
+    in_page(q, gsp::kPadR);
+    while (q.row() != q.new_row()) in_page(q, gsp::kPadDown);
+    d = q.draw();
+    int lines2 = 0;
+    circles = 0;
+    for (const auto& c : d) lines2 += c.kind == Command::Line && c.thickness == 3.5f, circles += c.kind == Command::Circle || c.kind == Command::CircleOutline;
+    CHECK(boxes(d, "nb:plus") == 1 && lines2 == 0 && circles == 0);
+    pg::Page::has_picture = nullptr;
+    // the game's own colours: an area left alone shows its colour as a filled circle, the mixer starts from it
+    {
+        pg::Page m;
+        m.originals.fill(pg::Page::kUnknown);
+        m.originals[size_t(Slot::kHair)] = 0xF0C040;
+        m.open(Look{});
+        in_page(m, 0);
+        int gold = 0, rings = 0;
+        for (const auto& c : m.draw()) gold += c.kind == Command::Circle && c.rgba == 0xF0C040FF, rings += c.kind == Command::CircleOutline;
+        CHECK(gold == 1 && rings == 7);  // the others not known: rings
+        in_page(m, gsp::kPadA);
+        CHECK(m.mixing() && m.look().colour(Slot::kHair) == 0xF0C040);
+    }
+    // round pictures scaled whole: a 4 x 4 picture to 8 x 8 keeps its corner pixel's colour
+    std::vector<uint8_t> dot(4 * 4 * 4, 0);
+    dot[0] = 200, dot[3] = 255;
+    auto big = ui_skin::scaled(dot.data(), 4, 4, 8, 8);
+    CHECK(big->width == 8 && big->rgba[0] == 200 && big->rgba[3] == 255 && big->rgba[(size_t(7) * 8 + 7) * 4 + 3] == 0);
+    CHECK(ui_skin::whole("chip") && ui_skin::whole("swatch-shape") && !ui_skin::whole("row-line") && ui_skin::player_only("arrow"));
 }
 
 static void irises() {
