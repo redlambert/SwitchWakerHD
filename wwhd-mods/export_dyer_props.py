@@ -1289,7 +1289,7 @@ def main():
                     miss = (chest - look).length
                     say("Link's camera: %s at game (%.1f, %.1f, %.1f) looking at (%.1f, %.1f, %.1f), %.2f m from the spot%s" % (
                         LINK_CAMERA, ex, ey, ez, lx, ly, lz, (eye - at).length,
-                        "" if miss < 0.6 else "; its view passes %.2f m from Link's chest, he may be off the shot" % miss))
+                        "" if miss < 0.6 else "; Link is %.2f m to one side of the view's centre (fine if you framed him there)" % miss))
                 else:
                     say("Link's camera: no Camera named %s: the old close camera, from the spot" % LINK_CAMERA)
                 actors["dyer"]["appearance_spot"] = spot
