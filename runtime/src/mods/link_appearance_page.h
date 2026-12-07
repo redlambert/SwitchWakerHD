@@ -123,7 +123,8 @@ public:
     struct Colors {
         uint32_t title = gsp::kInk, text = gsp::kInk, text_soft = gsp::kInkSoft, tab = gsp::kInk, tab_off = gsp::kInkSoft,
                  label = gsp::kInk, label_off = gsp::kInkSoft, button = gsp::kInk, prompt = gsp::kInk, hint = gsp::kInkSoft,
-                 hex = gsp::kInkSoft, arrows = gsp::kInk, line = gsp::kRule, cursor = 0, cursor_outline = 0;
+                 hex = gsp::kInkSoft, arrows = gsp::kInk, line = gsp::kRule, cursor = 0, cursor_outline = 0,
+                 button_letter = 0x3C3C3CFF;  // (Dec 6 2026) the letter on the game's button pictures
     } colors;
     std::vector<Outfit> outfits;  // (this fork) the Outfits tab's rows, in order
     // (Dec 6 2026) each area's own colour in the game (0xRRGGBB; kUnknown: not known yet), from Link's textures
@@ -296,7 +297,16 @@ public:
             const float w = width(gsp::bold(label), 24);
             out.push_back(P::text(x + (kTabW - w) / 2, y + 10, 24, on ? colors.tab : colors.tab_off, gsp::bold(label)));
             const std::string key = t == kColorsTab ? "L" : "R";
-            out.push_back(P::text(t == kColorsTab ? x + 12 : x + kTabW - 12 - width(gsp::bold(key), 20), y + 12, 20, colors.tab_off, gsp::bold(key)));
+            if (picture("nb:shoulder")) {
+                // (Dec 6 2026) the game's shoulder button picture (R; mirrored for L) with its letter on top
+                const float bx = t == kColorsTab ? x + 8 : x + kTabW - 8 - kShoulderW, by = y + (kTabH - (on ? 0 : 4) - kShoulderH) / 2;
+                Command b = P::box("nb:shoulder", bx, by, kShoulderW, kShoulderH);
+                if (t == kColorsTab) b.u0 = 1, b.u1 = 0;
+                out.push_back(b);
+                out.push_back(P::text(bx + (kShoulderW - width(gsp::bold(key), 18)) / 2, by + 2, 18, colors.button_letter, gsp::bold(key)));
+            } else {
+                out.push_back(P::text(t == kColorsTab ? x + 12 : x + kTabW - 12 - width(gsp::bold(key), 20), y + 12, 20, colors.tab_off, gsp::bold(key)));
+            }
         }
         if (tab_ == kColorsTab) draw_colors(out);
         else draw_outfits(out);
@@ -338,6 +348,9 @@ public:
     // an outfit's colour circles ("-on": the outfit worn), the line between rows, and the mixer's preview circle: its
     // shape (white where the colour goes: the picture is tinted with the colour) and a frame drawn over it
     static constexpr float kSwatchBox = 2 * (kSwatchR + 3), kLineH = 6, kPlusBox = 20;
+    // (Dec 6 2026) the game's button pictures (CommandGuide_00): the round A / B / X / Y one (52 x 52) and the R
+    // shoulder one (68 x 38), at their own shape on the page
+    static constexpr float kButtonPic = 28, kShoulderW = 40, kShoulderH = 40 * 38.0f / 68.0f;
     bool picture(const char* box) const { return has_picture && has_picture(box); }
     // (Dec 6 2026) where a fill picture's fill is, as parts of its width (its first and last column that isn't
     // transparent): the value runs from one to the other. Unset or false: the whole width
@@ -799,7 +812,14 @@ private:
         prompt(out, a_prompt_x(), kPromptY, true, what);
     }
     void prompt(std::vector<Command>& out, float x, float y, bool a, const std::string& what) const {
-        out.push_back(gsp::Page::text(x, y, 28, gsp::kWhite, a ? story_notebook::font::kGlyphA : story_notebook::font::kGlyphB));
+        if (picture("nb:button")) {
+            // (Dec 6 2026) the game's round button picture with its letter on top
+            out.push_back(gsp::Page::box("nb:button", x, y, kButtonPic, kButtonPic));
+            const std::string letter = a ? "A" : "B";
+            out.push_back(gsp::Page::text(x + (kButtonPic - width(gsp::bold(letter), 18)) / 2, y + 4, 18, colors.button_letter, gsp::bold(letter)));
+        } else {
+            out.push_back(gsp::Page::text(x, y, 28, gsp::kWhite, a ? story_notebook::font::kGlyphA : story_notebook::font::kGlyphB));
+        }
         out.push_back(gsp::Page::text(x + 32, y + 4, 20, colors.prompt, gsp::bold(what)));
     }
     // (Dec 6 2026) the arrows: the player's arrow picture (it points right; the left one is it mirrored), else lines

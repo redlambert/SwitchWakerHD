@@ -846,6 +846,22 @@ static void own_pictures() {
         in_page(m, gsp::kPadA);
         CHECK(m.mixing() && m.look().colour(Slot::kHair) == 0xF0C040);
     }
+    // (Dec 6 2026) the game's button pictures: A and B on the round one, L (mirrored) and R on the shoulder one
+    {
+        pg::Page m;
+        m.open(Look{});
+        in_page(m, 0);
+        pg::Page::has_picture = [](const std::string& box) { return box == "nb:button" || box == "nb:shoulder"; };
+        int discs = 0, mirrored = 0, plain = 0, glyphs = 0, letters = 0;
+        for (const auto& c : m.draw()) {
+            discs += c.kind == Command::Picture && c.text.rfind("nb:button@", 0) == 0;
+            if (c.kind == Command::Picture && c.text.rfind("nb:shoulder@", 0) == 0) (c.u0 == 1 ? mirrored : plain)++;
+            glyphs += c.kind == Command::Text && (c.text == story_notebook::font::kGlyphA || c.text == story_notebook::font::kGlyphB);
+            letters += c.kind == Command::Text && c.rgba == 0x3C3C3CFF;
+        }
+        CHECK(discs == 2 && mirrored == 1 && plain == 1 && glyphs == 0 && letters == 4);
+        pg::Page::has_picture = nullptr;
+    }
     // round pictures scaled whole: a 4 x 4 picture to 8 x 8 keeps its corner pixel's colour
     std::vector<uint8_t> dot(4 * 4 * 4, 0);
     dot[0] = 200, dot[3] = 255;

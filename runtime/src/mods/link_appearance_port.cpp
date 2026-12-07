@@ -498,6 +498,7 @@ const ColorKey kColorKeys[] = {
     {"hint", &page::Page::Colors::hint},             {"hex", &page::Page::Colors::hex},
     {"arrows", &page::Page::Colors::arrows},         {"line", &page::Page::Colors::line},
     {"cursor", &page::Page::Colors::cursor},         {"cursor-outline", &page::Page::Colors::cursor_outline},
+    {"button-letter", &page::Page::Colors::button_letter},
 };
 void read_colors() {
     g_page.colors = page::Page::Colors{};

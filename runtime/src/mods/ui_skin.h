@@ -38,7 +38,7 @@ inline const std::vector<std::string>& names() {
                                                "bar-track-red", "bar-track-green", "bar-track-blue",
                                                "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
                                                "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
-                                               "chip", "plus"};
+                                               "chip", "plus", "button", "shoulder"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -48,7 +48,7 @@ inline bool skinnable(const std::string& name) {
 }
 // (Dec 6 2026) pictures scaled whole to the size drawn (round or pointed shapes: nine pieces would bend them)
 inline bool whole(const std::string& name) {
-    return name == "arrow" || name == "scroll-arrow" || name == "chip" || name == "plus" ||
+    return name == "arrow" || name == "scroll-arrow" || name == "chip" || name == "plus" || name == "button" || name == "shoulder" ||
            name.rfind("swatch-", 0) == 0;
 }
 // (Dec 6 2026) the player's own pictures only: nothing of the game's to export

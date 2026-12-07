@@ -227,6 +227,10 @@ def check_export():
         print("Blender export: v%s, the PC's script" % ran.group(1))
 
 
+# (Dec 6 2026) the Story Notebook's own pictures on the PC (wwhd-mods\\story-notebook-edit\\assets)
+NOTEBOOK_EDIT = os.path.join(os.path.dirname(g.EDIT), "story-notebook-edit")
+
+
 def replace_folder(src, dst, label):
     if not os.path.isdir(src):
         g.fail("%s is missing, so %s can't be copied" % (src, label))
@@ -263,6 +267,16 @@ def copy_to_card(wwhd):
     elif os.path.isdir(ui_dst):
         shutil.rmtree(ui_dst)
         print("  mods\\%s\\edit\\assets\\ui: removed (no pictures of yours on the PC)" % g.MOD_ID)
+    # (Dec 6 2026) your own pictures for the Story Notebook (wwhd-mods\\story-notebook-edit\\assets, e.g.
+    # notebook_icon.png and notebook_icon_open.png): on the card in its own edit folder, used instead of the NRO's
+    # copies (guest_builtin.cpp). Kept apart from the colour page's pictures. None on the PC: none on the card
+    nb_src = os.path.join(NOTEBOOK_EDIT, "assets")
+    nb_dst = os.path.join(wwhd, "mods", "story-notebook", "edit", "assets")
+    if os.path.isdir(nb_src) and os.listdir(nb_src):
+        replace_folder(nb_src, nb_dst, "mods\\story-notebook\\edit\\assets")
+    elif os.path.isdir(nb_dst):
+        shutil.rmtree(nb_dst)
+        print("  mods\\story-notebook\\edit\\assets: removed (no notebook pictures of yours on the PC)")
     # (Dec 6 2026) the Story Notebook's model and the townspeople's names, which the Switch can't build itself
     # (story_cache.py: built here from your game files, kept in build\\story-cache, copied when new)
     print("\n=== The Story Notebook's files ===")
@@ -312,6 +326,7 @@ def make_zip():
         return n
     props = folder(os.path.join(g.EDIT, "assets", "props"), mod + "/edit/assets/props")
     ui = folder(os.path.join(g.EDIT, "assets", "ui"), mod + "/edit/assets/ui")
+    ui += folder(os.path.join(NOTEBOOK_EDIT, "assets"), "switch/wwhd/mods/story-notebook/edit/assets")
     kit = folder(KIT_OUT, mod + "/.kit-models")
     path = zip_name()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
