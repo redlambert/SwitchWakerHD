@@ -75,6 +75,10 @@ bool Look::load_glyphs(Cpu* c, const std::vector<std::string>& lines) {
 std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>& images, uint32_t screen) {
     auto& store = guestmods::hud::store();
     const uint64_t generation = store.state_generation();
+    renders++;
+    // (Dec 7 2026) the port's own pages: more images than a mod's 32 (guest_hud.h kMaxPortImages)
+    store.raise_image_quota(owner, guestmods::hud::kMaxPortImages);
+    const size_t max_images = store.image_limit(owner);
     // (Dec 5 2026) a box with a picture of the page's own: drawn as a picture whatever the game's art (resolve()
     // passes "art:" commands on as they are)
     if (has_custom)
@@ -89,12 +93,12 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
         LOG("[%s] text composed at %.2f screen pixels per page unit (screen %u)", tag.c_str(), traced = pixels, screen);
     if (have_font) {
         const std::vector<std::string> lines = font::lines_of(cmds, font_scale, pixels);
-        // (Dec 6 2026) the text pages share the owner's 32 images (guest_hud.h kMaxImages) with the boxes: the boxes
-        // made so far, room for a few new ones and for the pages just released that the screen still draws
+        // (Dec 6 2026) the text pages share the owner's images (guest_hud.h; (Dec 7 2026) kMaxPortImages) with the
+        // boxes: the boxes kept now, room for a few new ones and for the pages just released that the screen still draws
         size_t box_images = 0;
         for (const auto& [key, box] : boxes) box_images += box.handle != 0;
         const size_t reserve = box_images + 8;
-        const size_t max_pages = guestmods::hud::kMaxImages > reserve + 4 ? guestmods::hud::kMaxImages - reserve : 4;
+        const size_t max_pages = max_images > reserve + 4 ? max_images - reserve : 4;
         atlas.update(lines, main, &fallback, icons.ready() ? &icons : nullptr, prompts, fonts_key, atlas_scale, atlas_budget, max_pages);
         if (atlas.too_tall() && !told_too_tall) {
             told_too_tall = true;
@@ -108,6 +112,7 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
     auto drawable = [&](int page) { return page_handle.count(atlas.image(size_t(page)).get()) != 0; };
     cmds = font::to_pictures(cmds, have_font ? &atlas : nullptr, font_scale, pixels, drawable);
     images.assign(cmds.size(), 0);
+    bool refused = false;
     for (size_t i = 0; i < cmds.size(); i++) {
         Command& c = cmds[i];
         if (c.kind != Command::Picture) continue;
@@ -135,11 +140,42 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
             box.handle = store.create_image(owner, box.image->width, box.image->height, box.image->width * 4, box.image->rgba.data(),
                                             box.image->rgba.size());
             box.store_generation = generation;
+            if (box.handle) {
+                told_box_quota = false;  // said again if it happens again
+            } else {
+                refused = true;
+                if (!told_box_quota) {
+                    told_box_quota = true;
+                    LOG("[%s] picture %s (%ux%u) doesn't fit the HUD image quota now (%zu images): not drawn until it does", tag.c_str(),
+                        key.c_str(), box.image->width, box.image->height, max_images);
+                }
+            }
         }
+        box.drawn = renders;
         images[i] = box.handle;
         c.text.clear();
     }
+    release_idle_boxes(refused);
     return cmds;
+}
+
+void Look::forget_boxes() {
+    auto& store = guestmods::hud::store();
+    for (auto& [key, box] : boxes)
+        if (box.handle) store.release(owner, box.handle);
+    boxes.clear();
+}
+
+// (Dec 7 2026) the boxes' store images not drawn for a while let go (all not drawn now when one didn't fit): the
+// store counts an image until the lists that drew it are replaced, so they are free a few frames later
+void Look::release_idle_boxes(bool urgent) {
+    auto& store = guestmods::hud::store();
+    for (auto& [key, box] : boxes) {
+        if (!box.handle || box.drawn == renders) continue;
+        if (!urgent && renders - box.drawn < kBoxIdle) continue;
+        store.release(owner, box.handle);
+        box.handle = 0;
+    }
 }
 
 // The store's images of the atlas pages: a dropped page's image released first, then a new page's

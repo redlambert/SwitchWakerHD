@@ -13,6 +13,7 @@
 #include "link_appearance.h"
 #include "link_appearance_page.h"
 #include "ui_skin.h"
+#include "game_look.h"
 #include "link_masks.h"
 #include "story_block.h"
 #include "story_mail_book.h"
@@ -943,12 +944,98 @@ static void irises() {
     CHECK(c(3, 0) == white && c(3, 1) != teal);
 }
 
+// (Dec 7 2026) The page's HUD images through game_look::Look, with every picture of Alec's (blank stand-ins) and 12
+// images held as the text pages: Colors, Outfits, back to Colors, then Mix color. Build 15 kept every box it ever
+// drew; with the Mix color view's bars and swatch the owner passed its 32 images, so the bars, the swatch frame and
+// the text pages went missing (log wwhd_2026-12-07_00-17-24). Every picture is drawn a few frames into each view
+static void look_images() {
+    namespace pg = la::page;
+    namespace gsp = game_settings_page;
+    namespace hud = guestmods::hud;
+    static const std::set<std::string> his = {"window", "panel", "tab-on", "tab", "plate-on", "plate", "cursor", "button",
+                                              "shoulder", "chip", "color-label-on", "color-label", "arrow", "row-line",
+                                              "outfit-colors", "outfit-colors-on", "plus", "swatch-shape", "swatch-frame",
+                                              "bar-track-red", "bar-red", "bar-track-green", "bar-green", "bar-track-blue",
+                                              "bar-blue"};
+    static auto has = [](const std::string& box) {
+        const std::string n = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
+        return his.count(n) != 0;
+    };
+    game_look::Look look("test:look-images", "test");
+    look.has_custom = [](const std::string& box) { return has(box); };
+    look.box_resolution = [](const std::string& box) { return has(box) ? 1.5f : 0.75f; };
+    look.custom = [](const std::string&, int w, int h) {
+        auto i = std::make_shared<hud::Image>();
+        i->width = uint32_t(w), i->height = uint32_t(h), i->rgba.assign(size_t(w) * size_t(h) * 4, 255);
+        return i;
+    };
+    pg::Page::has_picture = [](const std::string& box) { return has(box); };
+    auto& store = hud::store();
+    // the text pages' stand-ins (the atlas pages a real game font makes: 4 to 6 seen in the logs)
+    store.raise_image_quota(look.owner, hud::kMaxPortImages);
+    const uint8_t px[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 12; i++) CHECK(store.create_image(look.owner, 1, 1, 4, px, 4) != 0);
+    pg::Page p;
+    p.originals.fill(0x808080);
+    p.outfits = {{"A", Look{}}, {"B", Look{}}, {"C", Look{}}};
+    p.open(Look{});
+    in_page(p, 0);
+    auto run = [&](int frames) {
+        int missing = 0, refused = 0;
+        for (int f = 0; f < frames; f++) {
+            p.tick(1.0f / 30);
+            auto cmds = p.draw();
+            const hud::Handle list = store.begin(look.owner, 0);
+            std::vector<hud::Handle> images;
+            cmds = look.render(std::move(cmds), images, 0);
+            missing = 0;
+            for (size_t i = 0; i < cmds.size(); i++) missing += cmds[i].kind == hud::Command::Picture && !images[i];
+            look.append(list, cmds, images);
+            refused += !store.commit(look.owner, list);
+        }
+        CHECK(refused == 0);
+        return missing;  // in the last frame
+    };
+    CHECK(run(40) == 0);  // Colors
+    in_page(p, gsp::kPadR);
+    CHECK(run(40) == 0);  // Outfits
+    in_page(p, gsp::kPadL);
+    CHECK(run(10) == 0);
+    in_page(p, gsp::kPadDown);
+    in_page(p, gsp::kPadA);
+    CHECK(p.mixing());
+    CHECK(run(10) == 0);  // Mix color: the bars and the swatch too
+    size_t bars = 0;
+    for (const auto& [key, box] : look.boxes) bars += key.rfind("nb:bar-", 0) == 0 && box.handle;
+    CHECK(bars == 6);
+    size_t swatch = 0;
+    for (const auto& [key, box] : look.boxes) swatch += key.rfind("nb:swatch-", 0) == 0 && box.handle;
+    CHECK(swatch == 2);  // the shape and the frame
+    // long in one view: the others' images let go (the cursor's sizes aside, at most this view's boxes kept)
+    CHECK(run(int(game_look::Look::kBoxIdle) + 5) == 0);
+    size_t kept = 0;
+    for (const auto& [key, box] : look.boxes) kept += box.handle != 0;
+    CHECK(kept < look.boxes.size());
+    in_page(p, gsp::kPadB);
+    CHECK(run(10) == 0);
+    // new menu art: the boxes' images go back to the store
+    look.forget_boxes();
+    CHECK(look.boxes.empty());
+    store.drop(look.owner);  // (the lists that drew them)
+    for (int i = 0; i < int(hud::kMaxPortImages) - 12; i++) CHECK(store.create_image(look.owner, 1, 1, 4, px, 4) != 0);
+    CHECK(store.create_image(look.owner, 1, 1, 4, px, 4) == 0);
+    pg::Page::has_picture = nullptr;
+    // the store: an owner raised has kMaxPortImages, others kMaxImages
+    CHECK(store.image_limit(look.owner) == hud::kMaxPortImages && store.image_limit("test:other") == hud::kMaxImages);
+}
+
 int main() {
     record();
     presets();
     areas();
     save_files();
     page();
+    look_images();
     irises();
     printf("link_appearance_test: %d checks passed\n", g_checks);
     return 0;

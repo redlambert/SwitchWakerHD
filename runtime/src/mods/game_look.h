@@ -74,8 +74,17 @@ struct Look {
         Handle handle = 0;
         uint64_t store_generation = 0;
         std::shared_ptr<guestmods::hud::Image> image;
+        uint64_t drawn = 0;  // the render it was last drawn in (renders)
     };
     std::map<std::string, Box> boxes;  // "name:WxH" in pixels
+    // (Dec 7 2026) a box's store image is let go once it hasn't been drawn for kBoxIdle renders (about 2 seconds),
+    // and every box not drawn now when one doesn't fit; its picture stays here, so drawing it again only makes the
+    // store's copy. Before, every box ever drawn kept its image until new menu art: the colour page's Colors, Outfits
+    // and Mix color views together passed the owner's images, and the bars, the swatch frame and the text pages
+    // went missing
+    static constexpr uint64_t kBoxIdle = 60;
+    uint64_t renders = 0;
+    bool told_box_quota = false;
     font::Prompts prompts;
     float font_scale = 1.05f, atlas_scale = 0.62f;
     // pixels per page unit a box is composed at (default: the game's art at 75 %)
@@ -96,7 +105,9 @@ struct Look {
     // alongside, 0 for the others). `screen`: 0 TV, 1 GamePad (text is composed at its real pixel size).
     std::vector<Command> render(std::vector<Command> cmds, std::vector<Handle>& images, uint32_t screen);
     void append(Handle list, std::vector<Command>& cmds, const std::vector<Handle>& images) const;
-    void forget_boxes() { boxes.clear(); }
+    // (Dec 7 2026) also lets go of their store images (before, new menu art left the old boxes' images counted)
+    void forget_boxes();
+    void release_idle_boxes(bool urgent);
     // the atlas pages' images in the store (render)
     void sync_pages(uint64_t generation);
 };

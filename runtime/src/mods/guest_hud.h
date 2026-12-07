@@ -17,6 +17,10 @@ using Handle = uint32_t;
 inline constexpr uint32_t kMaxCommands=1024, kMaxImages=32, kMaxLists=2, kMaxVertices=32768, kMaxClipDepth=16;
 inline constexpr size_t kMaxPixels=16*1024*1024, kMaxText=64*1024;
 inline constexpr size_t kMaxPortPixels=48*1024*1024;  // the port's own pages at most (Store::raise_pixel_quota)
+// (Dec 7 2026) the port's own pages at most (Store::raise_image_quota): the colour page's pictures and text pages
+// passed 32 in the Mix color view. The renderers make a texture only for the images a frame draws (the Switch's
+// overlay has 63 slots), so this counts what a page keeps, not what it draws
+inline constexpr uint32_t kMaxPortImages=48;
 struct Image { uint32_t width,height; std::vector<uint8_t> rgba; };
 enum class Anchor : uint32_t { Center,TopLeft,Top,TopRight,Left,Right,BottomLeft,Bottom,BottomRight };
 enum class Blend : uint32_t { Alpha,Additive };
@@ -86,6 +90,7 @@ class Store {
     std::map<Handle,OwnedImage> images;
     std::map<std::string,std::vector<std::weak_ptr<const Image>>> allocations;
     std::map<std::string,size_t> raised_pixels;  // (raise_pixel_quota)
+    std::map<std::string,uint32_t> raised_images;  // (raise_image_quota)
     std::map<std::pair<std::string,uint32_t>,std::shared_ptr<const List>> published;
     std::map<std::pair<std::string,uint32_t>,std::shared_ptr<const List>> previous;  // (the one it replaced)
     std::atomic<uint64_t> step_{0};
@@ -171,7 +176,9 @@ public:
         for(const auto& weak:live)if(auto image=weak.lock()){used+=image->rgba.size();++count;}
         auto raised=raised_pixels.find(owner);
         const size_t limit=raised==raised_pixels.end()?kMaxPixels:raised->second;
-        if(count>=kMaxImages||used>limit-size)return 0;
+        auto raised_count=raised_images.find(owner);
+        const size_t max_images=raised_count==raised_images.end()?kMaxImages:raised_count->second;
+        if(count>=max_images||used>limit-size)return 0;
         Handle h=handle();if(!h)return 0;
         auto image=std::make_shared<Image>();image->width=width;image->height=height;image->rgba.resize(size);
         for(uint32_t y=0;y<height;++y)std::copy_n(source+size_t(y)*stride,size_t(width)*4,image->rgba.data()+size_t(y)*width*4);
@@ -183,6 +190,17 @@ public:
     void raise_pixel_quota(const std::string& owner,size_t bytes) {
         std::lock_guard lock(mutex);auto& limit=raised_pixels[owner];
         limit=std::max(limit,std::clamp(bytes,kMaxPixels,kMaxPortPixels));
+    }
+    // (Dec 7 2026) The port's own pages only, like raise_pixel_quota: more images for an owner, between kMaxImages
+    // and kMaxPortImages. It only ever rises.
+    void raise_image_quota(const std::string& owner,uint32_t count) {
+        std::lock_guard lock(mutex);auto& limit=raised_images[owner];
+        limit=std::max(limit,std::clamp(count,kMaxImages,kMaxPortImages));
+    }
+    // how many images an owner may have (kMaxImages unless raised)
+    uint32_t image_limit(const std::string& owner) {
+        std::lock_guard lock(mutex);auto it=raised_images.find(owner);
+        return it==raised_images.end()?kMaxImages:it->second;
     }
     bool picture(const std::string& owner,Handle list,Handle image,Command command) {
         std::lock_guard lock(mutex);auto it=images.find(image);
