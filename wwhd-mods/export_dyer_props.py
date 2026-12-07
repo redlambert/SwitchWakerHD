@@ -8,7 +8,13 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v38"
+VERSION = "v39"
+# v39, Dec 7 2026: Link's color picker mode. An Empty named LinkSpot (its origin on the floor where Link stands, its
+# green Y arrow pointing the way he faces) and a Camera named LinkCamera (the shot while the page is open) are written to
+# the dyer's entry as "appearance_spot": after her talk Link walks to the spot, turns that way, the camera glides from
+# the game's camera to the shot, then the page opens. The camera looks along its view to the point nearest Link's chest
+# (LINK_CHEST above the spot). Its lens isn't used: the shot keeps the game's own zoom. No LinkSpot: the page opens where
+# Link stands, as before; LinkSpot without LinkCamera: the old close camera, from the spot.
 # v38, Dec 6 2026: the folded clothes (vfuku) and the lamp (beso, its glass and the glass's night copy) looked shiny,
 # like an item Link can pick up: their own textures were drawn with the game's object material. Now "background":
 # true in their groups: kit_models.py draws each with one of Windfall's own background materials (lit as the island's
@@ -247,6 +253,9 @@ WATER_REACH = 5.0
 # (v16) pieces drawn only with Windfall's own materials and in no group above (Windfall wall and grass liner bits)
 # go in this group, drawn with Windfall's room; a piece a prefix put in another kit room's group moves here too
 WINDFALL_GROUP = "windfall"
+LINK_SPOT = "LinkSpot"      # (v39) Link's color picker mode: where he stands (an Empty) and the shot (a Camera)
+LINK_CAMERA = "LinkCamera"
+LINK_CHEST = 0.44           # metres above the spot the camera's aim is measured at
 STAND_COLLECTION = "Dye Stand"
 
 
@@ -1238,6 +1247,42 @@ def main():
             else:
                 actors["dyer"].pop("lights", None)
                 say("port lights: none (no Point Light named %s...)" % LIGHT_PREFIX)
+        # (v39) Link's color picker mode: LinkSpot and LinkCamera
+        if "dyer" in actors:
+            ls = bpy.data.objects.get(LINK_SPOT)
+            if not ls:
+                actors["dyer"].pop("appearance_spot", None)
+                say("Link's spot: no object named %s: the page opens where Link stands" % LINK_SPOT)
+            else:
+                at = ls.matrix_world.translation.copy()
+                ahead = ls.matrix_world.to_3x3() @ Vector((0, 1, 0))  # its green Y arrow
+                facing = round(math.degrees(math.atan2(ahead.x, -ahead.y)) % 360, 1)
+                gx, gy, gz = game(at)
+                spot = {"position": {"x": gx, "y": gy, "z": gz}, "facing": facing}
+                say("Link's spot: %s at (%.4f, %.4f, %.4f) -> game (%.1f, %.1f, %.1f), facing %.1f" % (
+                    LINK_SPOT, at.x, at.y, at.z, gx, gy, gz, facing))
+                if math.hypot(gx - actors["dyer"]["position"]["x"], gz - actors["dyer"]["position"]["z"]) > 1500:
+                    say("Link's spot: more than 15 m from the dyer: the port won't walk him there (it opens the page where he stands)")
+                cam = bpy.data.objects.get(LINK_CAMERA)
+                if cam and cam.type != "CAMERA":
+                    say("%s: a %s, not a Camera: not used" % (LINK_CAMERA, cam.type.title()))
+                    cam = None
+                if cam:
+                    eye = cam.matrix_world.translation.copy()
+                    view = (cam.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()  # a camera looks along its -Z
+                    chest = at + Vector((0, 0, LINK_CHEST))
+                    depth = max(0.2, (chest - eye).dot(view))
+                    look = eye + view * depth
+                    ex, ey, ez = game(eye)
+                    lx, ly, lz = game(look)
+                    spot["camera"] = {"eye": {"x": ex, "y": ey, "z": ez}, "look": {"x": lx, "y": ly, "z": lz}}
+                    miss = (chest - look).length
+                    say("Link's camera: %s at game (%.1f, %.1f, %.1f) looking at (%.1f, %.1f, %.1f), %.2f m from the spot%s" % (
+                        LINK_CAMERA, ex, ey, ez, lx, ly, lz, (eye - at).length,
+                        "" if miss < 0.6 else "; its view passes %.2f m from Link's chest, he may be off the shot" % miss))
+                else:
+                    say("Link's camera: no Camera named %s: the old close camera, from the spot" % LINK_CAMERA)
+                actors["dyer"]["appearance_spot"] = spot
         lamp_pieces = [bpy.data.objects[n] for n, g in taken.items() if g == "lamp"]
         for fid, (lamp_name, empty_name) in FLAMES.items():
             if glow and "flame" in GROUPS:

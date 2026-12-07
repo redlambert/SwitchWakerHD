@@ -335,7 +335,30 @@ struct Stage {
     int16_t heading = 0;
     float orbit = 0;      // the camera's turn around Link from his heading (radians)
     float turn = 0;       // the page's turn input
+    // (Dec 7 2026) Link's color picker mode: the spot and the shot from Alec's Blender markers (the dyer's
+    // "appearance_spot" in the manifest). Link walks there, the camera glides to the shot, then the page opens
+    bool spot = false;    // a spot is used this time (else the close camera around Link, as before)
+    enum Phase { kPage, kWalk, kTurn, kSettle } phase = kPage;
+    float target[3] = {}, facing = 0;          // the spot (game units) and the way he faces there (radians)
+    float approach[2] = {};                    // a point behind the spot: he walks the last bit facing the right way
+    bool via_approach = false;
+    float shot_eye[3] = {}, shot_look[3] = {};  // the shot (world)
+    float from_eye[3] = {}, from_look[3] = {};  // the game's camera when the walk began
+    float glide = 0;                           // 0..1 from the game's camera to the shot
+    float path = 1;                            // the walk's length (game units)
+    int frames = 0, stuck = 0, moving = 0;
+    float best = 0;                            // the nearest he has been to the spot
+    float last[2] = {};                        // Link's x / z at the last pass
+    bool mirror = false;                       // the stick's left / right turned out mirrored (found while walking)
+    bool told_mirror = false;
+    float err_plain = 0, err_mirror = 0;       // how far off his steps are from the stick, either way (averaged)
+    float last_stick = 0, last_cam = 0;        // the stick angle and the camera's direction of the last pass
+    bool stick_set = false;
+    float offset = 0;                          // a learned correction of the stick's angle (radians)
+    int taps = 0;                              // turning on the spot: the stick taps so far
 } g_stage;
+std::atomic<bool> g_walking{false};             // the walk has the controller
+std::atomic<float> g_steer_x{0}, g_steer_y{0};  // its stick
 std::mutex g_page_mu;  // g_page between the controller reads and the logic passes
 
 std::string tr(const std::string& english) { return game_settings_text::tr(english, console_language()); }
@@ -803,6 +826,134 @@ void place_camera(Cpu* c) {
     call(c, kSetCamera, {g_stage.camera, g_stage.scratch, g_stage.scratch + 12});
 }
 
+// (Dec 7 2026) the camera at a center and an eye
+void set_camera(Cpu* c, const float look[3], const float eye[3]) {
+    for (int i = 0; i < 3; i++) stf32(g_stage.scratch + 4 * i, look[i]), stf32(g_stage.scratch + 12 + 4 * i, eye[i]);
+    call(c, kSetCamera, {g_stage.camera, g_stage.scratch, g_stage.scratch + 12});
+}
+float wrap_pi(float a) { return float(std::remainder(double(a), 2 * kPi)); }
+
+// (Dec 7 2026) Link's color picker mode: the dyer's "appearance_spot" in the manifest (wwhd-mods\export_dyer_props.py
+// writes it from the Blender markers LinkSpot and LinkCamera; the edit folder's manifest is read each time):
+//   "appearance_spot": {"position": {"x", "y", "z"}, "facing": <degrees, the game's angle>,
+//                       "camera": {"eye": {"x", "y", "z"}, "look": {"x", "y", "z"}}}
+// No camera: today's close camera, from the spot. False: no spot (the page opens where Link stands, as before)
+bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float look[3]) {
+    std::span<const uint8_t> bytes;
+    if (!guestbuiltin::package_file("builtin:link-appearance", "manifest.json", bytes)) return false;
+    mods::json::Value v;
+    try {
+        v = mods::json::parse(std::string(bytes.begin(), bytes.end()));
+    } catch (const std::exception& e) {
+        LOG("[appearance] the manifest can't be read for Link's spot: %s", e.what());
+        return false;
+    }
+    const mods::json::Value* spot = nullptr;
+    for (const auto& a : v.get("actors").array)
+        if (a.get("id").string() == "dyer" && a.get("appearance_spot").type == mods::json::Value::Object) spot = &a.get("appearance_spot");
+    if (!spot) return false;
+    auto xyz = [](const mods::json::Value& o, float out[3]) {
+        const char* k[3] = {"x", "y", "z"};
+        for (int i = 0; i < 3; i++) {
+            const auto& n = o.get(k[i]);
+            if (n.type != mods::json::Value::Number || !std::isfinite(n.number)) return false;
+            out[i] = float(n.number);
+        }
+        return true;
+    };
+    if (!xyz(spot->get("position"), pos)) {
+        LOG("[appearance] appearance_spot: no position: the page opens where Link stands");
+        return false;
+    }
+    facing = float(spot->get("facing").number * kPi / 180.0);
+    const auto& cam = spot->get("camera");
+    has_shot = cam.type == mods::json::Value::Object && xyz(cam.get("eye"), eye) && xyz(cam.get("look"), look);
+    return true;
+}
+
+// the shot turned `orbit` radians around Link (where he stands now)
+void place_shot(Cpu* c, uint32_t link) {
+    const float px = float(ldf32(link + kPos)), pz = float(ldf32(link + kPos + 8));
+    const float cs = std::cos(g_stage.orbit), sn = std::sin(g_stage.orbit);
+    float eye[3], look[3];
+    auto turn = [&](const float in[3], float out[3]) {
+        const float dx = in[0] - px, dz = in[2] - pz;
+        out[0] = px + dx * cs + dz * sn, out[1] = in[1], out[2] = pz - dx * sn + dz * cs;
+    };
+    turn(g_stage.shot_eye, eye), turn(g_stage.shot_look, look);
+    set_camera(c, look, eye);
+}
+
+// the game's camera to the shot, eased (glide 0..1)
+void place_glide(Cpu* c) {
+    const float t = std::clamp(g_stage.glide, 0.0f, 1.0f), e = t * t * (3 - 2 * t);
+    float eye[3], look[3];
+    for (int i = 0; i < 3; i++)
+        eye[i] = g_stage.from_eye[i] + (g_stage.shot_eye[i] - g_stage.from_eye[i]) * e,
+        look[i] = g_stage.from_look[i] + (g_stage.shot_look[i] - g_stage.from_look[i]) * e;
+    set_camera(c, look, eye);
+}
+
+// (Dec 7 2026) the walk: a stick toward the next point. The game turns the stick by the camera's direction; which way
+// left and right go is found from how he moves in the first steps (a mirror is tried if he goes the wrong way), and a
+// small learned turn corrects the rest. Returns true when he is there (or gave up)
+constexpr float kWalkStick = 0.55f;   // a walk, not a run
+constexpr float kNear = 10.0f;        // at the spot (game units)
+constexpr int kWalkFrames = 210;      // at most 7 s
+bool walk_step(uint32_t link) {
+    const float x = float(ldf32(link + kPos)), z = float(ldf32(link + kPos + 8));
+    const float sx = g_stage.via_approach ? g_stage.approach[0] : g_stage.target[0];
+    const float sz = g_stage.via_approach ? g_stage.approach[1] : g_stage.target[2];
+    const float to_spot = std::hypot(g_stage.target[0] - x, g_stage.target[2] - z);
+    const float dist = std::hypot(sx - x, sz - z);
+    const float mx = x - g_stage.last[0], mz = z - g_stage.last[1], step = std::hypot(mx, mz);
+    g_stage.last[0] = x, g_stage.last[1] = z;
+    g_stage.frames++;
+    if (to_spot < g_stage.best - 2) g_stage.best = to_spot, g_stage.stuck = 0;
+    else g_stage.stuck++;
+    if (g_stage.via_approach && dist < 20) g_stage.via_approach = false;
+    const bool there = !g_stage.via_approach && to_spot < kNear;
+    if (there || g_stage.frames >= kWalkFrames || g_stage.stuck >= 60) {
+        g_steer_x = 0, g_steer_y = 0;
+        if (!there)
+            LOG("[appearance] Link didn't reach his spot (%.0f units away after %.1f s%s): the page opens where he stands", to_spot,
+                g_stage.frames / 30.0f, g_stage.stuck >= 60 ? ", he stopped getting closer" : "");
+        return true;
+    }
+    const float want = std::atan2(sx - x, sz - z);  // the game's angle: 0 looks along +z
+    // the camera's direction (from its eye to its center, as set this pass)
+    const float cam = std::atan2(float(ldf32(g_stage.camera + kCenter)) - float(ldf32(g_stage.camera + kEye)),
+                                 float(ldf32(g_stage.camera + kCenter + 8)) - float(ldf32(g_stage.camera + kEye + 8)));
+    if (step > 1.0f && g_stage.stick_set) {  // he moves: which way the stick took him
+        const float went = std::atan2(mx, mz);
+        g_stage.moving++;
+        if (g_stage.moving > 4) {  // (his first steps turn him round)
+            const float plain = std::fabs(wrap_pi(went - (g_stage.last_cam - g_stage.last_stick)));
+            const float mirrored = std::fabs(wrap_pi(went - (g_stage.last_cam + g_stage.last_stick)));
+            g_stage.err_plain = g_stage.err_plain * 0.8f + plain * 0.2f, g_stage.err_mirror = g_stage.err_mirror * 0.8f + mirrored * 0.2f;
+            const bool mirror = g_stage.mirror ? !(g_stage.err_plain < g_stage.err_mirror * 0.6f) : g_stage.err_mirror < g_stage.err_plain * 0.6f;
+            if (mirror != g_stage.mirror) {
+                g_stage.mirror = mirror, g_stage.offset = 0;
+                if (!g_stage.told_mirror)
+                    LOG("[appearance] walk: the stick's left and right go the other way round here (%s)", mirror ? "mirrored" : "back to plain");
+                g_stage.told_mirror = true;
+            } else if (g_stage.moving > 8) {
+                g_stage.offset = std::clamp(g_stage.offset + 0.15f * wrap_pi(want - went), -0.8f, 0.8f);
+            }
+        }
+    }
+    // stick angle s (0: up, positive: right) moves him along cam - s (or cam + s mirrored)
+    const float s = (g_stage.mirror ? wrap_pi(want - cam) : wrap_pi(cam - want)) + (g_stage.mirror ? g_stage.offset : -g_stage.offset);
+    g_stage.last_stick = s, g_stage.last_cam = cam, g_stage.stick_set = true;
+    const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
+    // the last bit slower (and slow while he still turns toward it), so he stops on the spot
+    const float mag = g_stage.via_approach ? kWalkStick
+                      : std::fabs(wrap_pi(heading - want)) > 0.3f ? 0.3f
+                                                                  : std::max(0.3f, kWalkStick * std::min(1.0f, to_spot / 40));
+    g_steer_x = std::sin(s) * mag, g_steer_y = std::cos(s) * mag;
+    return false;
+}
+
 bool stage_start(Cpu* c, std::string& why) {
     if (!(why = ss::control_problem()).empty()) return false;
     if (story_scenes::active()) return why = "a mod scene is running", false;
@@ -821,9 +972,51 @@ bool stage_start(Cpu* c, std::string& why) {
     for (int i = 0; i < 3; i++) g_stage.link[i] = float(ldf32(link + kPos + 4 * uint32_t(i)));
     g_stage.heading = int16_t(ld16(link + kAngleY));
     g_stage.orbit = kStartOrbit, g_stage.turn = 0;
+    // (Dec 7 2026) Link's color picker mode: a spot of Alec's near enough (15 m): he walks there first
+    float pos[3], facing = 0, eye[3], look[3];
+    bool has_shot = false;
+    g_stage.spot = false, g_stage.phase = Stage::kPage;
+    if (read_spot(pos, facing, has_shot, eye, look)) {
+        const float away = std::hypot(pos[0] - g_stage.link[0], pos[2] - g_stage.link[2]);
+        if (away > 1500 || std::fabs(pos[1] - g_stage.link[1]) > 300) {
+            LOG("[appearance] Link's spot is %.0f units away: the page opens where he stands", away);
+        } else {
+            g_stage.spot = true, g_stage.phase = Stage::kWalk;
+            for (int i = 0; i < 3; i++) g_stage.target[i] = pos[i];
+            g_stage.facing = facing;
+            if (!has_shot) {  // today's close camera, around the spot
+                const double a = facing + kStartOrbit, fx = std::sin(a), fz = std::cos(a), dist = 95 + 110 * std::fabs(kStartOrbit);
+                const double shift = 50 * dist / 205;
+                eye[0] = float(pos[0] + fx * dist), eye[1] = pos[1] + 66, eye[2] = float(pos[2] + fz * dist);
+                look[0] = float(pos[0] + fz * shift), look[1] = pos[1] + 44, look[2] = float(pos[2] - fx * shift);
+            }
+            for (int i = 0; i < 3; i++) {
+                g_stage.shot_eye[i] = eye[i], g_stage.shot_look[i] = look[i];
+                g_stage.from_look[i] = ldf32(camera + kCenter + 4 * uint32_t(i)), g_stage.from_eye[i] = ldf32(camera + kEye + 4 * uint32_t(i));
+            }
+            // the last 90 units walked facing the way he should stand (unless he is already that close: then he turns on
+            // the spot at the end)
+            g_stage.approach[0] = pos[0] - std::sin(facing) * 90, g_stage.approach[1] = pos[2] - std::cos(facing) * 90;
+            g_stage.via_approach = away > 100;
+            g_stage.path = std::max(1.0f, away);
+            g_stage.glide = 0, g_stage.frames = 0, g_stage.stuck = 0, g_stage.moving = 0, g_stage.offset = 0, g_stage.taps = 0;
+            g_stage.mirror = false, g_stage.told_mirror = false, g_stage.err_plain = 0, g_stage.err_mirror = 0, g_stage.stick_set = false;
+            g_stage.best = away;
+            g_stage.last[0] = g_stage.link[0], g_stage.last[1] = g_stage.link[2];
+            g_stage.orbit = 0;
+            LOG("[appearance] Link walks to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s", pos[0], pos[1], pos[2], away,
+                facing * 180 / kPi, has_shot ? "the camera glides to your LinkCamera shot" : "no LinkCamera: the close camera at the spot");
+        }
+    }
     call(c, kStopCamera, {camera});
     call(c, kHideHud);
-    place_camera(c);
+    if (g_stage.spot) {
+        place_glide(c);
+        g_steer_x = 0, g_steer_y = 0;
+        g_walking = true;
+    } else {
+        place_camera(c);
+    }
     return true;
 }
 
@@ -836,6 +1029,7 @@ void stage_stop(Cpu* c, bool ours) {
         call(c, g_stage.hud ? kShowHud : kHideHud);
     }
     g_stage.on = false;
+    g_walking = false, g_steer_x = 0, g_steer_y = 0;
 }
 
 void close_page(Cpu* c, bool keep, bool ours) {
@@ -968,6 +1162,21 @@ uint32_t test_buttons() {
     return 0;
 }
 
+void open_page_now(Cpu* c) {
+    texts();
+    {
+        const Look now = current();
+        store::preview(true, now);
+        std::lock_guard<std::mutex> pk(g_page_mu);
+        g_page.open(now);
+    }
+    g_reads_without_pad = 0;
+    g_has_pad = true;
+    sound(c, Sound::Open);
+    if (g_stage.spot) LOG("[appearance] colour page open at Link's spot (Link held by an idle controller, no event)");
+    else LOG("[appearance] colour page open (camera on Link's left, Link held by an idle controller, no event)");
+}
+
 }  // namespace
 
 bool request_page(std::string& why) {
@@ -1027,17 +1236,7 @@ void logic_service(Cpu* c, bool logic_pass) {
             return;
         }
         g_want = 0;
-        texts();
-        {
-            const Look now = current();
-            store::preview(true, now);
-            std::lock_guard<std::mutex> pk(g_page_mu);
-            g_page.open(now);
-        }
-        g_reads_without_pad = 0;
-        g_has_pad = true;
-        sound(c, Sound::Open);
-        LOG("[appearance] colour page open (camera on Link's left, Link held by an idle controller, no event)");
+        if (!g_stage.spot) open_page_now(c);
         return;
     }
     if (!g_stage.on) return;
@@ -1062,11 +1261,74 @@ void logic_service(Cpu* c, bool logic_pass) {
         close_page(c, false, false);
         return;
     }
+    if (g_stage.spot) {
+        const uint32_t link = ld32(play + kPlayer);
+        if (!link) return;
+        if (g_stage.phase == Stage::kWalk) {
+            const bool done = walk_step(link);
+            const float x = float(ldf32(link + kPos)), z = float(ldf32(link + kPos + 8));
+            const float left = std::hypot(g_stage.target[0] - x, g_stage.target[2] - z);
+            // the camera arrives as he does (at least 0.8 s), never going back
+            const float by_time = g_stage.frames / 24.0f, by_way = 1 - std::min(1.0f, left / g_stage.path);
+            g_stage.glide = std::max(g_stage.glide, std::min(by_time, by_way));
+            if (done) {
+                g_steer_x = 0, g_steer_y = 0;
+                g_stage.phase = Stage::kTurn, g_stage.frames = 0;
+                const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
+                LOG("[appearance] Link at his spot: %.1f units from it, facing %.0f (wanted %.0f)", left, heading * 180 / kPi,
+                    g_stage.facing * 180 / kPi);
+            }
+            place_glide(c);
+            return;
+        }
+        if (g_stage.phase == Stage::kTurn) {  // facing more than 15 degrees off: up to 3 short taps toward his way
+            g_stage.frames++;
+            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 30);
+            const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
+            const float off = wrap_pi(g_stage.facing - heading);
+            const int beat = (g_stage.frames - 1) % 8;  // a tap: 2 passes of stick, 6 to stop
+            if (beat == 0 && (std::fabs(off) < 0.26f || g_stage.taps >= 3)) {
+                g_walking = false, g_steer_x = 0, g_steer_y = 0;
+                g_stage.phase = Stage::kSettle, g_stage.frames = 0;
+                if (g_stage.taps)
+                    LOG("[appearance] Link turned on his spot with %d tap(s): facing %.0f (wanted %.0f), %.1f units from it", g_stage.taps,
+                        heading * 180 / kPi, g_stage.facing * 180 / kPi,
+                        std::hypot(g_stage.target[0] - float(ldf32(link + kPos)), g_stage.target[2] - float(ldf32(link + kPos + 8))));
+            } else if (beat < 2) {
+                if (beat == 0) g_stage.taps++;
+                const float cam = std::atan2(float(ldf32(g_stage.camera + kCenter)) - float(ldf32(g_stage.camera + kEye)),
+                                             float(ldf32(g_stage.camera + kCenter + 8)) - float(ldf32(g_stage.camera + kEye + 8)));
+                const float sa = g_stage.mirror ? wrap_pi(g_stage.facing - cam) : wrap_pi(cam - g_stage.facing);
+                g_steer_x = std::sin(sa) * 0.3f, g_steer_y = std::cos(sa) * 0.3f;
+            } else {
+                g_steer_x = 0, g_steer_y = 0;
+            }
+            place_glide(c);
+            return;
+        }
+        if (g_stage.phase == Stage::kSettle) {  // he comes to a stop while the camera finishes its glide
+            g_stage.frames++;
+            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 15);
+            place_glide(c);
+            if (g_stage.glide >= 1 && g_stage.frames >= 6) g_stage.phase = Stage::kPage, open_page_now(c);
+            return;
+        }
+        // the page: the right stick turns the camera around him; let go, it eases back to the shot
+        if (std::fabs(g_stage.turn) > 0) g_stage.orbit = wrap_pi(g_stage.orbit + g_stage.turn * 2.6f / 30.0f);
+        else g_stage.orbit *= 0.82f;
+        place_shot(c, link);
+        return;
+    }
     g_stage.orbit = std::fmod(g_stage.orbit + g_stage.turn * 2.6f / 30.0f, float(2 * kPi));  // a full turn in about 2.4 s
     place_camera(c);
 }
 
 void pad(input::PadState& p, Cpu* c) {
+    if (g_walking.load(std::memory_order_relaxed)) {  // (Dec 7 2026) Link walking to the spot: the port steers
+        p = input::PadState{};
+        p.lx = g_steer_x.load(std::memory_order_relaxed), p.ly = g_steer_y.load(std::memory_order_relaxed);
+        return;
+    }
     if (!g_has_pad.load(std::memory_order_relaxed)) return swallow(p);
     g_reads_without_pad = 0;
     g_test_reads++;
@@ -1115,6 +1377,10 @@ void pad(input::PadState& p, Cpu* c) {
 }
 
 void mute(input::PadState& p) {
+    if (g_walking.load(std::memory_order_relaxed)) {
+        p = input::PadState{};
+        return;
+    }
     if (!g_has_pad.load(std::memory_order_relaxed)) return swallow(p);
     if (g_reads_without_pad.fetch_add(1, std::memory_order_relaxed) < 90) p = input::PadState{};
 }
