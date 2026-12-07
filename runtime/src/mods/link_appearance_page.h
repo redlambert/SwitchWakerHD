@@ -300,9 +300,9 @@ public:
             if (picture("nb:shoulder")) {
                 // (Dec 6 2026) the game's shoulder button picture (R; mirrored for L) with its letter on top
                 const float bx = t == kColorsTab ? x + 8 : x + kTabW - 8 - kShoulderW, by = y + (kTabH - (on ? 0 : 4) - kShoulderH) / 2;
-                Command b = P::box("nb:shoulder", bx, by, kShoulderW, kShoulderH);
-                if (t == kColorsTab) b.u0 = 1, b.u1 = 0;
-                out.push_back(b);
+                // (the L one mirrored when the picture is read: the HUD refuses flipped texture coordinates, and a
+                // refused picture drops the whole page)
+                out.push_back(P::box(t == kColorsTab ? "nb:shoulder-left" : "nb:shoulder", bx, by, kShoulderW, kShoulderH));
                 out.push_back(P::text(bx + (kShoulderW - width(gsp::bold(key), 18)) / 2, by + 2, 18, colors.button_letter, gsp::bold(key)));
             } else {
                 out.push_back(P::text(t == kColorsTab ? x + 12 : x + kTabW - 12 - width(gsp::bold(key), 20), y + 12, 20, colors.tab_off, gsp::bold(key)));
@@ -825,9 +825,7 @@ private:
     // (Dec 6 2026) the arrows: the player's arrow picture (it points right; the left one is it mirrored), else lines
     void chevron(std::vector<Command>& out, float cx, float cy, float s, bool right) const {
         if (picture("nb:arrow")) {
-            Command a = gsp::Page::box("nb:arrow", cx - s, cy - s, 2 * s, 2 * s);
-            if (!right) a.u0 = 1, a.u1 = 0;
-            out.push_back(a);
+            out.push_back(gsp::Page::box(right ? "nb:arrow" : "nb:arrow-left", cx - s, cy - s, 2 * s, 2 * s));
             return;
         }
         const float d = right ? 1.0f : -1.0f;
@@ -838,9 +836,7 @@ private:
     void chevron_up(std::vector<Command>& out, float cx, float cy, bool down) const {
         const float d = down ? 1.0f : -1.0f, s = 7;
         if (picture("nb:scroll-arrow")) {
-            Command a = gsp::Page::box("nb:scroll-arrow", cx - s, cy - s, 2 * s, 2 * s);
-            if (!down) a.v0 = 1, a.v1 = 0;
-            out.push_back(a);
+            out.push_back(gsp::Page::box(down ? "nb:scroll-arrow" : "nb:scroll-arrow-up", cx - s, cy - s, 2 * s, 2 * s));
             return;
         }
         out.push_back(gsp::Page::line(cx - s, cy - d * s * 0.5f, cx, cy + d * s * 0.5f, colors.arrows, 3.5f));

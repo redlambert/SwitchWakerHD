@@ -819,7 +819,8 @@ static void own_pictures() {
     d = q.draw();
     int left = 0, right = 0, circles = 0, tinted = 0, plain = 0;
     for (const auto& c : d) {
-        if (c.kind == Command::Picture && c.text.rfind("nb:arrow@", 0) == 0) (c.u0 == 1 && c.u1 == 0 ? left : right)++;
+        right += c.kind == Command::Picture && c.text.rfind("nb:arrow@", 0) == 0;
+        left += c.kind == Command::Picture && c.text.rfind("nb:arrow-left@", 0) == 0;
         circles += c.kind == Command::Circle || c.kind == Command::CircleOutline;
         tinted += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x112233FF;
         plain += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x445566FF;
@@ -855,12 +856,53 @@ static void own_pictures() {
         int discs = 0, mirrored = 0, plain = 0, glyphs = 0, letters = 0;
         for (const auto& c : m.draw()) {
             discs += c.kind == Command::Picture && c.text.rfind("nb:button@", 0) == 0;
-            if (c.kind == Command::Picture && c.text.rfind("nb:shoulder@", 0) == 0) (c.u0 == 1 ? mirrored : plain)++;
+            plain += c.kind == Command::Picture && c.text.rfind("nb:shoulder@", 0) == 0;
+            mirrored += c.kind == Command::Picture && c.text.rfind("nb:shoulder-left@", 0) == 0;
             glyphs += c.kind == Command::Text && (c.text == story_notebook::font::kGlyphA || c.text == story_notebook::font::kGlyphB);
             letters += c.kind == Command::Text && c.rgba == 0x3C3C3CFF;
         }
         CHECK(discs == 2 && mirrored == 1 && plain == 1 && glyphs == 0 && letters == 4);
         pg::Page::has_picture = nullptr;
+    }
+    // (Dec 7 2026) every command of every view, with every picture of the player's, is one the HUD store takes (a
+    // refused one drops the whole page: build 15's mirrored arrows made the page invisible)
+    {
+        pg::Page::has_picture = [](const std::string& box) { return box.rfind("nb:", 0) == 0; };
+        pg::Page m;
+        m.outfits = p.outfits;
+        for (int k = 0; k < 9; k++) m.outfits.push_back({"Extra " + std::to_string(k), m.outfits[0].look});
+        m.originals.fill(0x445566);
+        m.open(look);
+        in_page(m, 0);
+        auto takes = [](const std::vector<Command>& cmds) {
+            bool ok = true;
+            for (const auto& c : cmds)
+                ok &= c.u0 >= 0 && c.v0 >= 0 && c.u1 <= 1 && c.v1 <= 1 && c.u1 >= c.u0 && c.v1 >= c.v0 &&
+                      (c.kind == Command::Line || (c.w >= 0 && c.h >= 0));
+            return ok;
+        };
+        CHECK(takes(m.draw()));
+        in_page(m, gsp::kPadR);
+        for (int k = 0; k < 9; k++) in_page(m, gsp::kPadDown);
+        bool both = false;
+        {
+            int up = 0, down = 0;
+            for (const auto& c : m.draw()) {
+                up += c.kind == Command::Picture && c.text.rfind("nb:scroll-arrow-up@", 0) == 0;
+                down += c.kind == Command::Picture && c.text.rfind("nb:scroll-arrow@", 0) == 0;
+            }
+            both = up == 1 && down == 1;
+        }
+        CHECK(both && takes(m.draw()));
+        in_page(m, gsp::kPadA);
+        CHECK(m.menu() >= 0 && takes(m.draw()));
+        in_page(m, gsp::kPadB), in_page(m, gsp::kPadL), in_page(m, gsp::kPadA);
+        CHECK(m.mixing() && takes(m.draw()));
+        pg::Page::has_picture = nullptr;
+        CHECK(ui_skin::flip_source("arrow-left") == "arrow" && ui_skin::flipped("shoulder-left") && !ui_skin::flipped("arrow"));
+        std::vector<uint8_t> two(2 * 1 * 4, 0);
+        two[0] = 9;
+        CHECK(ui_skin::flip(two.data(), 2, 1, true)[4] == 9);
     }
     // round pictures scaled whole: a 4 x 4 picture to 8 x 8 keeps its corner pixel's colour
     std::vector<uint8_t> dot(4 * 4 * 4, 0);

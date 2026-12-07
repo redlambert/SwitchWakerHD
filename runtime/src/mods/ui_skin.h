@@ -38,7 +38,8 @@ inline const std::vector<std::string>& names() {
                                                "bar-track-red", "bar-track-green", "bar-track-blue",
                                                "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
                                                "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
-                                               "chip", "plus", "button", "shoulder"};
+                                               "chip", "plus", "button", "shoulder",
+                                               "arrow-left", "scroll-arrow-up", "shoulder-left"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -46,10 +47,32 @@ inline bool skinnable(const std::string& name) {
         if (n == name) return true;
     return false;
 }
+// (Dec 6 2026) a box drawn as another one's picture turned round (the HUD refuses flipped texture coordinates: a
+// refused picture drops the whole page): its source picture's name, and whether it is mirrored left-right (else
+// upside down). Not one of them: the name itself
+inline std::string flip_source(const std::string& name, bool* left_right = nullptr) {
+    if (left_right) *left_right = name != "scroll-arrow-up";
+    if (name == "arrow-left") return "arrow";
+    if (name == "shoulder-left") return "shoulder";
+    if (name == "scroll-arrow-up") return "scroll-arrow";
+    return name;
+}
+inline bool flipped(const std::string& name) { return flip_source(name) != name; }
 // (Dec 6 2026) pictures scaled whole to the size drawn (round or pointed shapes: nine pieces would bend them)
 inline bool whole(const std::string& name) {
-    return name == "arrow" || name == "scroll-arrow" || name == "chip" || name == "plus" || name == "button" || name == "shoulder" ||
-           name.rfind("swatch-", 0) == 0;
+    const std::string n = flip_source(name);
+    return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" ||
+           n.rfind("swatch-", 0) == 0;
+}
+// a picture (straight RGBA) turned round: mirrored left-right, or upside down
+inline std::vector<uint8_t> flip(const uint8_t* src, int w, int h, bool left_right) {
+    std::vector<uint8_t> out(size_t(w) * h * 4);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const int sx = left_right ? w - 1 - x : x, sy = left_right ? y : h - 1 - y;
+            std::copy_n(src + (size_t(sy) * w + sx) * 4, 4, &out[(size_t(y) * w + x) * 4]);
+        }
+    return out;
 }
 // (Dec 6 2026) the player's own pictures only: nothing of the game's to export
 inline bool player_only(const std::string& name) {

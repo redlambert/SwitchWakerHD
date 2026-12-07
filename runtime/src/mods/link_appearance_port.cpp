@@ -627,7 +627,7 @@ std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w,
     return skin_file(name + ".png");
 }
 bool has_skin(const std::string& box) {
-    const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+    const std::string name = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
     if (!ui_skin::skinnable(name)) return false;
     if (skin_file(name + ".png")) return true;
     for (const auto& [w, h] : g_skin_sizes[name])
@@ -669,8 +669,14 @@ void hook_skins() {
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
-        const auto p = skin_for(name, w, h);
+        bool left_right = true;
+        const auto p = skin_for(ui_skin::flip_source(name, &left_right), w, h);
         if (!p) return nullptr;
+        // (Dec 6 2026) the L shoulder button, the left arrow, the upper scroll arrow: the picture turned round here
+        if (ui_skin::flipped(name)) {
+            const auto turned = ui_skin::flip(p->rgba.data(), int(p->width), int(p->height), left_right);
+            return ui_skin::scaled(turned.data(), int(p->width), int(p->height), w, h);
+        }
         // (Dec 6 2026) round and pointed pictures scaled whole, the others as nine pieces
         if (ui_skin::whole(name)) return ui_skin::scaled(p->rgba.data(), int(p->width), int(p->height), w, h);
         return ui_skin::nine_slice(p->rgba.data(), int(p->width), int(p->height), w, h);
@@ -767,7 +773,14 @@ void publish(Cpu* c, std::vector<Command> cmds) {
     cmds = g_look.render(std::move(cmds), images, screen);
     for (Command& k : cmds) k.anchor = guestmods::hud::Anchor::Right;  // (the page keeps to the picture's right edge: 4:3 to 32:9)
     g_look.append(list, cmds, images);
-    store.commit(kOwner, list);
+    // (Dec 7 2026) a page the HUD refused is not drawn at all: said once, so an invisible page shows in the log
+    static bool told_refused = false;
+    if (!store.commit(kOwner, list)) {
+        if (!told_refused) LOG("[appearance] the page was not drawn: %s", store.error(kOwner).c_str());
+        told_refused = true;
+    } else {
+        told_refused = false;
+    }
 }
 
 // the close camera: in front of Link, a little to his side at first (the character he just talked to stands right in
