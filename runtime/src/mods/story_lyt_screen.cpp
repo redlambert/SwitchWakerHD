@@ -84,6 +84,10 @@ std::atomic<uint64_t> g_passes{0}, g_covered{0};  // screen passes drawn (drawPr
 // the item screen's viewport, while a screen pass runs (0: it didn't draw). (Dec 6 2026) Per thread: the game draws
 // the TV's and the GamePad's screens on two threads at the same time, and one pass cleared the other's
 thread_local uint32_t g_viewport = 0;
+// (Dec 6 2026) this thread is in the pass that draws the item menu (draw_primary / draw_hud): only that pass notes
+// the item screen's target (OP_TARGET_SAVE). The other pass, on another thread at the same time, also draws the item
+// screen (into the TV picture in Off-TV Play) and its note could replace the GamePad's before our layouts used it
+thread_local bool g_menu_pass = false;
 
 Slot* slot(Id id) { return id >= 0 && size_t(id) < g_slots.size() ? &g_slots[size_t(id)] : nullptr; }
 bool any_built() {
@@ -328,7 +332,7 @@ void parts_draw(Cpu* c) {
     // (Dec 6 2026) where the item screen draws (the GamePad's picture): ours are drawn there too (draw_after).
     // The game binds another target before its pass returns (the TV's 1920 x 1080 picture, which the Switch
     // doesn't show in handheld), so the renderer notes this one now (gx2_cmd.h OP_TARGET_SAVE)
-    if (item_screen) gx2::emit(gx2::OP_TARGET_SAVE, nullptr, 0);
+    if (item_screen && g_menu_pass) gx2::emit(gx2::OP_TARGET_SAVE, nullptr, 0);
     g_original(c, kPartsDraw);
     if (!item_screen) return;
     g_viewport = viewport;
@@ -415,12 +419,14 @@ void after_all() {
 void draw_primary(Cpu* c) {
     ++g_passes;
     const bool menu_pass = !input::pro_controller();
+    g_menu_pass = menu_pass;
     if (menu_pass) before_all();
     g_viewport = 0;
     pass_trace();
     draw_tag::current = draw_tag::kPrimaryPass;
     g_original(c, kDrawPrimary);
     if (menu_pass) after_all();
+    g_menu_pass = false;
     const bool item_screen = g_viewport != 0;
     if (input::pro_controller()) g_viewport = 0;  // the menu is the TV's
     const int ours = draw_after(c);
@@ -434,12 +440,14 @@ void draw_primary(Cpu* c) {
 void draw_hud(Cpu* c) {
     ++g_passes;
     const bool menu_pass = input::pro_controller();
+    g_menu_pass = menu_pass;
     if (menu_pass) before_all();
     g_viewport = 0;
     pass_trace();
     draw_tag::current = draw_tag::kHudPass;
     g_original(c, kDrawHud);
     if (menu_pass) after_all();
+    g_menu_pass = false;
     const bool item_screen = g_viewport != 0;
     if (!input::pro_controller()) g_viewport = 0;  // the menu is the GamePad's
     const int ours = draw_after(c);

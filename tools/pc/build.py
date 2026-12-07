@@ -13,7 +13,8 @@
      the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
   6. copies it all to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json, props, your pictures (assets\\ui)
-     and the .kit-models files. The card must be in the PC (--card E:)
+     and the .kit-models files. The card must be in the PC (--card E:). Then the Story Notebook's model and townspeople's names
+     (story_cache.py), which the Switch can't build itself
 Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<date>.txt: that file is what to send when anything fails.
 
 options: --card E:      the SD card (a drive letter or a folder): needed. The last game log and the colour page's
@@ -262,6 +263,11 @@ def copy_to_card(wwhd):
     elif os.path.isdir(ui_dst):
         shutil.rmtree(ui_dst)
         print("  mods\\%s\\edit\\assets\\ui: removed (no pictures of yours on the PC)" % g.MOD_ID)
+    # (Dec 6 2026) the Story Notebook's model and the townspeople's names, which the Switch can't build itself
+    # (story_cache.py: built here from your game files, kept in build\\story-cache, copied when new)
+    print("\n=== The Story Notebook's files ===")
+    run([sys.executable, os.path.join("tools", "switch", "story_cache.py"), "--card", wwhd, "--game",
+         os.path.join("build", "sd-game")], "story_cache.py")
 
 
 def zip_name():

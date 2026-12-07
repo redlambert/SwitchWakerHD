@@ -24,6 +24,7 @@ ImU32 color(uint32_t rgba) {return IM_COL32(rgba>>24,(rgba>>16)&255,(rgba>>8)&25
 float tv_x=0,tv_y=0,tv_width=0,tv_height=0;
 float gamepad_pixels=0;  // the largest GamePad presentation this frame (pixels per GamePad unit)
 bool tv_visible=true;
+bool tv_covers_gamepad=false;  // set_window_tv
 void draw(const std::vector<std::shared_ptr<const List>>& lists,ImDrawList* output,float width,float height,float origin_x=0,float origin_y=0) {
     output->PushClipRect(ImVec2(origin_x,origin_y),ImVec2(origin_x+width,origin_y+height),true);
     Blend blend=Blend::Alpha;
@@ -75,6 +76,10 @@ void set_regions(float tx,float ty,float tw,float th,bool tv_shown,float x,float
     tv_x=x;tv_y=y;tv_width=width;tv_height=height;tv_visible=visible;
     if(visible&&height>0&&active())store().note_pixels(0,height/720.f);
 }
+void set_window_tv(float pixels,bool covers) {
+    tv_covers_gamepad=covers;
+    if(pixels>0&&active())store().note_pixels(0,pixels);
+}
 void backend_destroyed() {
     file_select_quit::backend_destroyed();
     if(ImGui::GetCurrentContext())for(auto& [image,texture]:textures) {
@@ -91,6 +96,7 @@ void frame() {
     if(gamepad_pixels>0)store().note_pixels(1,gamepad_pixels);
     gamepad_pixels=0;
     auto tv=store().snapshot(0),drc=store().snapshot(1);
+    if(tv_covers_gamepad&&tv_visible)std::erase_if(drc,[](const auto& list){return list->screen==2;});
     std::set<const Image*> used;
     for(const auto* screen:{&tv,&drc})for(const auto& list:*screen)for(const auto& command:list->commands)
         if(command.image)used.insert(command.image.get());

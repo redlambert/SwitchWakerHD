@@ -353,9 +353,17 @@ bool same(const View& a, const View& b) {
 }  // namespace
 
 bool configure() {
-    // (Dec 6 2026) WWHD_NOTEBOOK_PAGE=hud in settings.ini [dev]: the page drawn on the HUD instead of as a game layout
-    if (const char* e = getenv("WWHD_NOTEBOOK_PAGE"); e && std::string(e) == "hud") {
-        LOG("[notebook] WWHD_NOTEBOOK_PAGE=hud: the page is drawn on the HUD");
+    // (Dec 6 2026) WWHD_NOTEBOOK_PAGE=hud in settings.ini [dev]: the page drawn on the HUD instead of as a game layout.
+    // On the Switch the HUD page is the default (the layout's draws landed in the TV picture, which the Switch hides;
+    // the HUD page was confirmed on the console Dec 6); WWHD_NOTEBOOK_PAGE=layout asks for the layout there
+    const char* page = getenv("WWHD_NOTEBOOK_PAGE");
+#ifdef __SWITCH__
+    const bool hud = !(page && std::string(page) == "layout");
+#else
+    const bool hud = page && std::string(page) == "hud";
+#endif
+    if (hud) {
+        LOG("[notebook] the page is drawn on the HUD%s", page && *page ? " (WWHD_NOTEBOOK_PAGE)" : " (the Switch's default)");
         return false;
     }
     if (const char* e = getenv("WWHD_NOTEBOOK_LAYOUT"); e && *e) {

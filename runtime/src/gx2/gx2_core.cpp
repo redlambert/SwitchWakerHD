@@ -1054,6 +1054,19 @@ static void target_save() {
     g_target_noted = true;
 }
 static void target_use() {
+    // (Dec 6 2026) WWHD_NOTEBOOK_TRACE: where the mod layouts go, logged when that changes (the color buffer the
+    // item screen drew into against the one bound now): the Switch's TV-only target here means the note was wrong
+    static const bool trace = [] { const char* e = getenv("WWHD_NOTEBOOK_TRACE"); return e && *e == '1'; }();
+    if (trace) {
+        static uint32 last_saved = ~0u, last_now = ~0u;
+        static int lines = 0;
+        const uint32 saved = g_target_noted ? g_target_saved[0] : 0, now = g_regs[mmCB_COLOR0_BASE];
+        if ((saved != last_saved || now != last_now) && lines < 40) {
+            lines++, last_saved = saved, last_now = now;
+            LOG("[lyt] target: mod layouts drawn into %08X (the item screen's, %s), bound before them %08X%s", saved,
+                g_target_noted ? "noted" : "never noted", now, g_target_in_use ? " (already in use: skipped)" : "");
+        }
+    }
     if (!g_target_noted || g_target_in_use) return;
     for (size_t i = 0; i < kTargetRegCount; i++) {
         g_target_kept[i] = g_regs[kTargetRegs[i]];

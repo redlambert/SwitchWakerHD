@@ -4,6 +4,7 @@
 
 #include <switch.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -20,6 +21,7 @@
 #include "../input.h"
 #include "../interp.h"
 #include "../mods/mods.h"
+#include "../mods/climb.h"
 #include "../mods/warps.h"
 #include "../motion/motion.h"
 #include "../hle/olv_park.h"
@@ -724,6 +726,76 @@ void frame_layer_draw(float w, float h) {
     if (!background_shaders::draw_screen(w, h)) prepare_graphics::draw_screen(w, h);
 }
 
+// (Dec 6 2026) The climb mod's stamina wheel and the run/swim boost's ring: the Metal and Vulkan renderers draw them
+// into the TV picture (mods/mod_hud.mm, vulkan/present.cpp draw_mod_overlay), deko3d never did, so on the Switch the
+// two mods had no HUD. Drawn here as a frame layer over whichever picture the window shows, same places, sizes and
+// colours as present.cpp's shaders (a ring from 0.58 to 0.92 of the radius, filled clockwise from the top, a faint
+// outline), faded with the game's menus like there (hud_gate.cpp).
+namespace {
+ImU32 hud_rgba(float r, float g, float b, float a) {
+    return IM_COL32(int(std::clamp(r, 0.f, 1.f) * 255), int(std::clamp(g, 0.f, 1.f) * 255), int(std::clamp(b, 0.f, 1.f) * 255),
+                    int(std::clamp(a, 0.f, 1.f) * 255));
+}
+float hud_mix(float a, float b, float t) { return a + (b - a) * t; }
+// one ring: centre cx, cy, radius rad (ImGui units); `full` the filled part's colour, `empty` the rest's
+void hud_ring(ImDrawList* d, float cx, float cy, float rad, float stamina, float alpha, const float full[3], const float empty[3]) {
+    constexpr float kTop = -1.5707963f, kTurn = 6.2831853f;
+    const ImVec2 c(cx, cy);
+    const int segments = 64;
+    // the outline: 0.50 .. 1.0 of the radius at 45 %
+    d->PathArcTo(c, rad * 0.75f, 0.f, kTurn, segments);
+    d->PathStroke(hud_rgba(0, 0, 0, 0.45f * alpha), ImDrawFlags_Closed, rad * 0.5f);
+    // the ring: 0.58 .. 0.92, the filled part (95 %) clockwise from the top, the rest (45 %)
+    const float mid = rad * 0.75f, width = rad * 0.34f, s = std::clamp(stamina, 0.f, 1.f);
+    if (s < 1.f) {
+        d->PathArcTo(c, mid, kTop + kTurn * s, kTop + kTurn, segments);
+        d->PathStroke(hud_rgba(empty[0], empty[1], empty[2], 0.45f * alpha), 0, width);
+    }
+    if (s > 0.f) {
+        d->PathArcTo(c, mid, kTop, kTop + kTurn * s, segments);
+        d->PathStroke(hud_rgba(full[0], full[1], full[2], 0.95f * alpha), s >= 1.f ? ImDrawFlags_Closed : 0, width);
+    }
+}
+bool mod_huds_wanted() {
+    const float shown = mods::game_ui_hud_alpha();
+    if (shown <= 0.f) return false;
+    return (mods::climb_enabled() && mods::climb_hud_drawn().alpha > 0.f) || mods::move_hud_drawn().alpha > 0.f;
+}
+bool mod_huds_draw(float w, float h) {
+    ImDrawList* d = ImGui::GetBackgroundDrawList();
+    const float shown = mods::game_ui_hud_alpha();
+    // the picture is 16:9 and fills the window's height (bars at the sides on other shapes)
+    const float ph = std::min(h, w * 9.f / 16.f), pw = ph * 16.f / 9.f, px = (w - pw) * 0.5f, py = (h - ph) * 0.5f;
+    mods::ClimbHud climb = mods::climb_hud_drawn();
+    climb.alpha *= shown;
+    if (mods::climb_enabled() && climb.alpha > 0.f) {
+        const float red[3] = {0.95f, 0.20f, 0.15f}, yellow[3] = {1.0f, 0.80f, 0.15f}, green[3] = {0.30f, 0.90f, 0.35f};
+        float full[3], empty[3];
+        const float t = std::clamp(climb.stamina / 0.3f, 0.f, 1.f);
+        for (int i = 0; i < 3; i++) {
+            full[i] = climb.exhausted ? red[i] : climb.stamina < 0.3f ? hud_mix(red[i], yellow[i], t) : green[i];
+            empty[i] = climb.exhausted ? (i == 0 ? 0.55f : i == 1 ? 0.08f : 0.06f) : 0.10f;
+        }
+        hud_ring(d, px + 0.60f * pw, py + 0.38f * ph, 0.05f * ph, climb.stamina, climb.alpha, full, empty);
+    }
+    mods::MoveHud move = mods::move_hud_drawn();
+    move.alpha *= shown;
+    if (move.alpha > 0.f) {
+        const float state = move.exhausted ? 2.f : move.swimming ? 1.f : 0.f;
+        const float green[3] = {0.32f, 0.88f, 0.38f}, blue[3] = {0.30f, 0.62f, 0.95f}, amber[3] = {0.95f, 0.62f, 0.18f};
+        const float* kind = state > 1.5f ? amber : state > 0.5f ? blue : green;
+        const float t = std::min(1.f, move.stamina / 0.3f);
+        float full[3], empty[3];
+        for (int i = 0; i < 3; i++) {
+            full[i] = hud_mix(i == 0 ? 0.95f : i == 1 ? 0.20f : 0.15f, kind[i], t);
+            empty[i] = state > 1.5f ? (i == 0 ? 0.38f : i == 1 ? 0.24f : 0.07f) : 0.10f;
+        }
+        hud_ring(d, px + 0.60f * pw, py + 0.49f * ph, 0.042f * ph, move.stamina, move.alpha, full, empty);
+    }
+    return false;
+}
+}  // namespace
+
 void register_ext() {
     namespace ext = overlay::ext;
     menu_i18n::set_language_source(ui_text::language_code);  // upstream's menu texts in the game's language (menu_i18n.h)
@@ -747,6 +819,7 @@ void register_ext() {
     f.keyboard = false;        // a controller only
     ext::set_features(f);
     ext::set_font_loader(load_font);
+    ext::add_frame_layer({[](std::string&) { return mod_huds_wanted(); }, mod_huds_draw});  // the climb wheel, the boost ring
     // ZL + ZR held, Minus: the window switches between the TV and the GamePad picture (not the menu)
     ext::add_shortcut([](const overlay::PadValues& pad, bool menu_open) {
         static bool latched = false;

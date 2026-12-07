@@ -1416,6 +1416,9 @@ void present() {
     // the settings overlay (Minus held, overlay/overlay.h), over the picture and the FPS counter
     // (the window's real size: the UI grows with it, overlay.cpp)
     {
+        // (Dec 6 2026) the TV layer goes over the whole window here (guest_hud.cpp: no set_regions): its text sized for
+        // the window, and a list for both screens drawn once while the GamePad picture fills the window too
+        overlay::guesthud::set_window_tv(float(g_winH) / 720.0f, pad.surface != nullptr);
         ImDrawData* ui = overlay::frame(float(g_winW), float(g_winH), overlay_renderer_init);
         // (Dec 6 2026) the mods' GamePad HUD layer (guest_hud.h screen 1: the story notebook's bag icons and captions, the
         // item menu's pages) over the GamePad picture, wherever the window shows it (the whole window in Off-TV Play,
