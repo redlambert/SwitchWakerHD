@@ -994,10 +994,11 @@ bool stage_start(Cpu* c, std::string& why) {
                 g_stage.shot_eye[i] = eye[i], g_stage.shot_look[i] = look[i];
                 g_stage.from_look[i] = ldf32(camera + kCenter + 4 * uint32_t(i)), g_stage.from_eye[i] = ldf32(camera + kEye + 4 * uint32_t(i));
             }
-            // the last 90 units walked facing the way he should stand (unless he is already that close: then he turns on
-            // the spot at the end)
-            g_stage.approach[0] = pos[0] - std::sin(facing) * 90, g_stage.approach[1] = pos[2] - std::cos(facing) * 90;
-            g_stage.via_approach = away > 100;
+            // (Dec 7 2026, build 17b) straight to the spot, then he turns on it (kTurn). Build 17 came in through a point
+            // 90 units behind the spot, which runs him into anything standing behind it (Alec puts the island's Fdai
+            // decoration there, as a backdrop)
+            g_stage.approach[0] = pos[0], g_stage.approach[1] = pos[2];
+            g_stage.via_approach = false;
             g_stage.path = std::max(1.0f, away);
             g_stage.glide = 0, g_stage.frames = 0, g_stage.stuck = 0, g_stage.moving = 0, g_stage.offset = 0, g_stage.taps = 0;
             g_stage.mirror = false, g_stage.told_mirror = false, g_stage.err_plain = 0, g_stage.err_mirror = 0, g_stage.stick_set = false;
@@ -1281,13 +1282,13 @@ void logic_service(Cpu* c, bool logic_pass) {
             place_glide(c);
             return;
         }
-        if (g_stage.phase == Stage::kTurn) {  // facing more than 15 degrees off: up to 3 short taps toward his way
+        if (g_stage.phase == Stage::kTurn) {  // facing more than 15 degrees off: up to 4 short taps toward his way
             g_stage.frames++;
             g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 30);
             const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
             const float off = wrap_pi(g_stage.facing - heading);
             const int beat = (g_stage.frames - 1) % 8;  // a tap: 2 passes of stick, 6 to stop
-            if (beat == 0 && (std::fabs(off) < 0.26f || g_stage.taps >= 3)) {
+            if (beat == 0 && (std::fabs(off) < 0.26f || g_stage.taps >= 4)) {
                 g_walking = false, g_steer_x = 0, g_steer_y = 0;
                 g_stage.phase = Stage::kSettle, g_stage.frames = 0;
                 if (g_stage.taps)
