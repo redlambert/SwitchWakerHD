@@ -744,16 +744,16 @@ void hud_ring(ImDrawList* d, float cx, float cy, float rad, float stamina, float
     const int segments = 64;
     // the outline: 0.50 .. 1.0 of the radius at 45 %
     d->PathArcTo(c, rad * 0.75f, 0.f, kTurn, segments);
-    d->PathStroke(hud_rgba(0, 0, 0, 0.45f * alpha), ImDrawFlags_Closed, rad * 0.5f);
+    d->PathStroke(hud_rgba(0, 0, 0, 0.45f * alpha), rad * 0.5f, ImDrawFlags_Closed);
     // the ring: 0.58 .. 0.92, the filled part (95 %) clockwise from the top, the rest (45 %)
     const float mid = rad * 0.75f, width = rad * 0.34f, s = std::clamp(stamina, 0.f, 1.f);
     if (s < 1.f) {
         d->PathArcTo(c, mid, kTop + kTurn * s, kTop + kTurn, segments);
-        d->PathStroke(hud_rgba(empty[0], empty[1], empty[2], 0.45f * alpha), 0, width);
+        d->PathStroke(hud_rgba(empty[0], empty[1], empty[2], 0.45f * alpha), width, 0);
     }
     if (s > 0.f) {
         d->PathArcTo(c, mid, kTop, kTop + kTurn * s, segments);
-        d->PathStroke(hud_rgba(full[0], full[1], full[2], 0.95f * alpha), s >= 1.f ? ImDrawFlags_Closed : 0, width);
+        d->PathStroke(hud_rgba(full[0], full[1], full[2], 0.95f * alpha), width, s >= 1.f ? ImDrawFlags_Closed : 0);
     }
 }
 bool mod_huds_wanted() {
