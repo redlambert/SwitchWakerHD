@@ -75,6 +75,7 @@ std::atomic<float> g_window{kBase};
 // that compute and record the frame
 std::atomic<float> g_game{kBase};
 std::atomic<float> g_fov_requested{1.0f}, g_fov_game{1.0f};
+std::atomic<float> g_shot_fovy{0.0f};  // (set_shot_fovy)
 
 float gameplay_fov_scale() {
     const float scale=g_fov_game.load();
@@ -124,6 +125,9 @@ float vert_plus_fovy(float fovyDeg, float ky) {
 // With original FOV at 16:9 every hook leaves the game's values untouched.
 bool original() { return g_game == kBase; }
 void adjust_projection_args(Cpu* c, int fovyReg, int aspectReg, bool radians = false, bool gameplayCamera = true) {
+    // (Dec 7 2026) the color picker's shot: its FOV in place of the camera's own, before the aspect's widening
+    if (const float shot = gameplayCamera ? g_shot_fovy.load(std::memory_order_relaxed) : 0.0f; shot > 0.0f)
+        c->f[fovyReg].ps0 = c->f[fovyReg].ps1 = radians ? shot * (float)M_PI / 180.0f : shot;
     const float fov = gameplayCamera ? gameplay_fov_scale() : 1.0f;
     if (original() && fov == 1.0f && !ours((float)c->f[aspectReg].ps0)) return;
     if (!standard_aspect((float)c->f[aspectReg].ps0)) return;  // a special aspect (demo): leave it
@@ -190,6 +194,9 @@ float requested() {
 }
 float game() { return g_game; }
 float fov_scale() { return g_fov_requested.load(); }
+void set_shot_fovy(float degrees) {
+    g_shot_fovy.store(degrees > 1.0f && degrees < 170.0f ? degrees : 0.0f, std::memory_order_relaxed);
+}
 void set_fov_scale(float scale) {
     if(!std::isfinite(scale))return;
     g_fov_requested=std::clamp(scale,0.75f,2.5f);

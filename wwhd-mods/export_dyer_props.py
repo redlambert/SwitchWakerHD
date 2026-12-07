@@ -13,8 +13,9 @@ VERSION = "v39"
 # green Y arrow pointing the way he faces) and a Camera named LinkCamera (the shot while the page is open) are written to
 # the dyer's entry as "appearance_spot": after her talk Link walks to the spot, turns that way, the camera glides from
 # the game's camera to the shot, then the page opens. The camera looks along its view to the point nearest Link's chest
-# (LINK_CHEST above the spot). Its lens isn't used: the shot keeps the game's own zoom. No LinkSpot: the page opens where
-# Link stands, as before; LinkSpot without LinkCamera: the old close camera, from the spot.
+# (LINK_CHEST above the spot). Its lens is used too ("fovy": the vertical field of view at the Switch's 16:9, from the
+# lens, sensor and sensor fit): the game draws the shot at that zoom and glides to it from its own. No LinkSpot: the
+# page opens where Link stands, as before; LinkSpot without LinkCamera: the old close camera, from the spot.
 # v38, Dec 6 2026: the folded clothes (vfuku) and the lamp (beso, its glass and the glass's night copy) looked shiny,
 # like an item Link can pick up: their own textures were drawn with the game's object material. Now "background":
 # true in their groups: kit_models.py draws each with one of Windfall's own background materials (lit as the island's
@@ -1275,7 +1276,16 @@ def main():
                     look = eye + view * depth
                     ex, ey, ez = game(eye)
                     lx, ly, lz = game(look)
-                    spot["camera"] = {"eye": {"x": ex, "y": ey, "z": ez}, "look": {"x": lx, "y": ly, "z": lz}}
+                    # the vertical field of view of a 16:9 picture (the Switch's), whatever the scene's resolution
+                    cd = cam.data
+                    if cd.sensor_fit == "VERTICAL":
+                        fovy = cd.angle_y
+                    else:  # AUTO and HORIZONTAL: the sensor's width spans the picture's width
+                        fovy = 2 * math.atan(math.tan(cd.angle_x / 2) * 9 / 16)
+                    fovy = round(math.degrees(fovy), 2)
+                    spot["camera"] = {"eye": {"x": ex, "y": ey, "z": ez}, "look": {"x": lx, "y": ly, "z": lz}, "fovy": fovy}
+                    say("Link's camera: lens %.1f mm (sensor %.0f mm, fit %s): vertical field of view %.1f degrees" % (
+                        cd.lens, cd.sensor_width, cd.sensor_fit.title(), fovy))
                     miss = (chest - look).length
                     say("Link's camera: %s at game (%.1f, %.1f, %.1f) looking at (%.1f, %.1f, %.1f), %.2f m from the spot%s" % (
                         LINK_CAMERA, ex, ey, ez, lx, ly, lz, (eye - at).length,

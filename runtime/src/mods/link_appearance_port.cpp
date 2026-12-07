@@ -37,6 +37,7 @@
 #include "../savestate.h"
 #include "console_language.h"
 #include "game_look.h"
+#include "aspect.h"
 #include "game_settings_text.h"
 #include "guest_builtin.h"
 #include "mod_json.h"
@@ -343,6 +344,7 @@ struct Stage {
     float approach[2] = {};                    // a point behind the spot: he walks the last bit facing the right way
     bool via_approach = false;
     float shot_eye[3] = {}, shot_look[3] = {};  // the shot (world)
+    float shot_fovy = 0, game_fovy = 0;        // the shot's zoom (LinkCamera's lens, vertical degrees) and the game's
     float from_eye[3] = {}, from_look[3] = {};  // the game's camera when the walk began
     float glide = 0;                           // 0..1 from the game's camera to the shot
     float path = 1;                            // the walk's length (game units)
@@ -838,7 +840,7 @@ float wrap_pi(float a) { return float(std::remainder(double(a), 2 * kPi)); }
 //   "appearance_spot": {"position": {"x", "y", "z"}, "facing": <degrees, the game's angle>,
 //                       "camera": {"eye": {"x", "y", "z"}, "look": {"x", "y", "z"}}}
 // No camera: today's close camera, from the spot. False: no spot (the page opens where Link stands, as before)
-bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float look[3]) {
+bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float look[3], float& fovy) {
     std::span<const uint8_t> bytes;
     if (!guestbuiltin::package_file("builtin:link-appearance", "manifest.json", bytes)) return false;
     mods::json::Value v;
@@ -868,11 +870,14 @@ bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float 
     facing = float(spot->get("facing").number * kPi / 180.0);
     const auto& cam = spot->get("camera");
     has_shot = cam.type == mods::json::Value::Object && xyz(cam.get("eye"), eye) && xyz(cam.get("look"), look);
+    const auto& f = cam.get("fovy");  // (v39 export: LinkCamera's lens)
+    fovy = has_shot && f.type == mods::json::Value::Number && f.number > 5 && f.number < 120 ? float(f.number) : 0.0f;
     return true;
 }
 
 // the shot turned `orbit` radians around Link (where he stands now)
 void place_shot(Cpu* c, uint32_t link) {
+    aspect::set_shot_fovy(g_stage.shot_fovy);
     const float px = float(ldf32(link + kPos)), pz = float(ldf32(link + kPos + 8));
     const float cs = std::cos(g_stage.orbit), sn = std::sin(g_stage.orbit);
     float eye[3], look[3];
@@ -887,6 +892,8 @@ void place_shot(Cpu* c, uint32_t link) {
 // the game's camera to the shot, eased (glide 0..1)
 void place_glide(Cpu* c) {
     const float t = std::clamp(g_stage.glide, 0.0f, 1.0f), e = t * t * (3 - 2 * t);
+    if (g_stage.shot_fovy > 0)  // the zoom too, from the game's to LinkCamera's
+        aspect::set_shot_fovy(g_stage.game_fovy > 0 ? g_stage.game_fovy + (g_stage.shot_fovy - g_stage.game_fovy) * e : g_stage.shot_fovy);
     float eye[3], look[3];
     for (int i = 0; i < 3; i++)
         eye[i] = g_stage.from_eye[i] + (g_stage.shot_eye[i] - g_stage.from_eye[i]) * e,
@@ -973,10 +980,17 @@ bool stage_start(Cpu* c, std::string& why) {
     g_stage.heading = int16_t(ld16(link + kAngleY));
     g_stage.orbit = kStartOrbit, g_stage.turn = 0;
     // (Dec 7 2026) Link's color picker mode: a spot of Alec's near enough (15 m): he walks there first
-    float pos[3], facing = 0, eye[3], look[3];
+    float pos[3], facing = 0, eye[3], look[3], fovy = 0;
     bool has_shot = false;
     g_stage.spot = false, g_stage.phase = Stage::kPage;
-    if (read_spot(pos, facing, has_shot, eye, look)) {
+    // the game's own zoom (view_class mFovy, as cloud_proto.cpp reads it): logged, and where the shot's glides from
+    {
+        const uint32_t view = ld32(play + 0x5FA4);
+        const float f = view ? float(ldf32(view + 0xD4)) : 0.0f;
+        g_stage.game_fovy = f > 5 && f < 120 ? f : 0.0f;
+        LOG("[appearance] the game's camera zoom: vertical FOV %.1f degrees", f);
+    }
+    if (read_spot(pos, facing, has_shot, eye, look, fovy)) {
         const float away = std::hypot(pos[0] - g_stage.link[0], pos[2] - g_stage.link[2]);
         if (away > 1500 || std::fabs(pos[1] - g_stage.link[1]) > 300) {
             LOG("[appearance] Link's spot is %.0f units away: the page opens where he stands", away);
@@ -984,6 +998,7 @@ bool stage_start(Cpu* c, std::string& why) {
             g_stage.spot = true, g_stage.phase = Stage::kWalk;
             for (int i = 0; i < 3; i++) g_stage.target[i] = pos[i];
             g_stage.facing = facing;
+            g_stage.shot_fovy = fovy;
             if (!has_shot) {  // today's close camera, around the spot
                 const double a = facing + kStartOrbit, fx = std::sin(a), fz = std::cos(a), dist = 95 + 110 * std::fabs(kStartOrbit);
                 const double shift = 50 * dist / 205;
@@ -1005,8 +1020,9 @@ bool stage_start(Cpu* c, std::string& why) {
             g_stage.best = away;
             g_stage.last[0] = g_stage.link[0], g_stage.last[1] = g_stage.link[2];
             g_stage.orbit = 0;
-            LOG("[appearance] Link walks to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s", pos[0], pos[1], pos[2], away,
-                facing * 180 / kPi, has_shot ? "the camera glides to your LinkCamera shot" : "no LinkCamera: the close camera at the spot");
+            LOG("[appearance] Link walks to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s, zoom %s", pos[0], pos[1], pos[2],
+                away, facing * 180 / kPi, has_shot ? "the camera glides to your LinkCamera shot" : "no LinkCamera: the close camera at the spot",
+                fovy > 0 ? (std::to_string(int(fovy + 0.5f)) + " degrees (LinkCamera's lens)").c_str() : "the game's own");
         }
     }
     call(c, kStopCamera, {camera});
@@ -1031,6 +1047,7 @@ void stage_stop(Cpu* c, bool ours) {
     }
     g_stage.on = false;
     g_walking = false, g_steer_x = 0, g_steer_y = 0;
+    aspect::set_shot_fovy(0);  // the game's own zoom again
 }
 
 void close_page(Cpu* c, bool keep, bool ours) {

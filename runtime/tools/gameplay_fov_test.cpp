@@ -130,6 +130,22 @@ int main() {
             }
         }
     }
+    // (Dec 7 2026) the color picker's shot: its FOV in place of the camera's, on the camera and the culling alike;
+    // 0 gives the camera's own back
+    aspect::set_mode(aspect::kOriginal);aspect::set_fov_scale(1);aspect::on_swap();
+    aspect::set_shot_fovy(30);
+    {
+        auto shot=camera();site_024FFD60(&shot);assert(close_enough(shot.f[1].ps0,30));
+        auto clip=camera();site_024F811C(&clip);assert(close_enough(clip.f[1].ps0,30));
+    }
+    aspect::set_mode(aspect::k4x3);aspect::on_swap();
+    {
+        auto shot=camera();site_024FFD60(&shot);assert(shot.f[1].ps0>30);  // Vert+ still widens it
+    }
+    aspect::set_shot_fovy(0);aspect::set_mode(aspect::kOriginal);aspect::on_swap();
+    {
+        auto own=camera();const float before=own.f[1].ps0;site_024FFD60(&own);assert(close_enough(own.f[1].ps0,before));
+    }
     puts("Gameplay FOV: camera/culling agree across aspects and stereo modes; events, dialogue, menus and transitions retain authored FOV; control return restores slider.");
 }
 

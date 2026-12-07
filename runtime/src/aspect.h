@@ -24,6 +24,9 @@ float on_swap();
 float game();
 float fov_scale();
 void set_fov_scale(float scale); // 1 = authored gameplay FOV; events keep their original FOV
+// (Dec 7 2026) Link's color picker mode: the gameplay camera drawn at this vertical FOV (degrees, in place of the
+// camera's own; the aspect's Vert+ and the FOV scale still apply). 0: the camera's own
+void set_shot_fovy(float degrees);
 // game thread: layout units (720 across the 16:9 picture's height, the HUD's units) per unit of x / z in the main
 // camera's view, for the camera's authored fovy (degrees) as drawn now: the aspect's Vert+ and the gameplay FOV scale
 // (outside events), as adjust_projection_args draws it. 0 for a bad fovy.
