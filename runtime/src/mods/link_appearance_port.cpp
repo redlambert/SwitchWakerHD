@@ -299,7 +299,9 @@ const uint32_t kPlayFn = GC(0x025200D4), kCameraFn = GC(0x024F8044), kStopCamera
                kHideHud = GC(0x025916C4), kShowHud = GC(0x0259169C);
 constexpr uint32_t kMode = 0x5292, kOrderCount = 0x5290, kPlayer = 0x5B34, kHudShown = 0x5C22;
 constexpr uint32_t kCenter = 0x10, kEye = 0x1C, kActive = 0x4;  // dCamera_c
-constexpr uint32_t kPos = 0x314, kAngleY = 0x32A;                // fopAc_ac_c
+constexpr uint32_t kPos = 0x314, kAngleY = 0x32A;                // fopAc_ac_c (shape_angle.y, savestate.cpp)
+constexpr uint32_t kCurrentAngleY = 0x322;                       // (Dec 7 2026) current.angle.y: pos +0x314, angle +0x320
+constexpr float kOrbitLimit = 0.785f;                            // 45 degrees (the camera's turn, when Link's can't be)
 const uint32_t kIngameUi = GD(0x101F8344);
 constexpr uint32_t kUiItemScreen = 0x17C;
 
@@ -358,6 +360,13 @@ struct Stage {
     bool stick_set = false;
     float offset = 0;                          // a learned correction of the stick's angle (radians)
     int taps = 0;                              // turning on the spot: the stick taps so far
+    // (Dec 7 2026, build 17d) on the page the right stick turns Link himself where he stands (his facing written
+    // each pass), the camera stays on the shot. If the game puts his facing back, the camera turns instead, at
+    // most kOrbitLimit either way
+    bool turn_link = true;
+    float link_yaw = 0;                        // the facing written (radians)
+    int16_t written = 0;
+    int undone = 0;                            // passes in a row the game had changed it back
 } g_stage;
 std::atomic<bool> g_walking{false};             // the walk has the controller
 std::atomic<float> g_steer_x{0}, g_steer_y{0};  // its stick
@@ -1018,6 +1027,7 @@ bool stage_start(Cpu* c, std::string& why) {
             g_stage.glide = 0, g_stage.frames = 0, g_stage.stuck = 0, g_stage.moving = 0, g_stage.offset = 0, g_stage.taps = 0;
             g_stage.mirror = false, g_stage.told_mirror = false, g_stage.err_plain = 0, g_stage.err_mirror = 0, g_stage.stick_set = false;
             g_stage.best = away;
+            g_stage.turn_link = true, g_stage.written = 0, g_stage.undone = 0;
             g_stage.last[0] = g_stage.link[0], g_stage.last[1] = g_stage.link[2];
             g_stage.orbit = 0;
             LOG("[appearance] Link walks to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s, zoom %s", pos[0], pos[1], pos[2],
@@ -1331,8 +1341,38 @@ void logic_service(Cpu* c, bool logic_pass) {
             if (g_stage.glide >= 1 && g_stage.frames >= 6) g_stage.phase = Stage::kPage, open_page_now(c);
             return;
         }
-        // the page: the right stick turns the camera around him; let go, it eases back to the shot
-        if (std::fabs(g_stage.turn) > 0) g_stage.orbit = wrap_pi(g_stage.orbit + g_stage.turn * 2.6f / 30.0f);
+        // the page: the right stick turns Link where he stands (right: his front toward the screen's right); the
+        // camera holds the shot
+        if (g_stage.turn_link) {
+            const int16_t now = int16_t(ld16(link + kAngleY));
+            if (g_stage.written != 0 || g_stage.undone != 0) {
+                if (std::abs(int(int16_t(now - g_stage.written))) > 64) g_stage.undone++;
+                else g_stage.undone = 0;
+            }
+            if (g_stage.undone >= 3) {
+                g_stage.turn_link = false;
+                LOG("[appearance] Link's facing is put back by the game (%d, written %d): the right stick turns the camera instead, "
+                    "45 degrees each way", now, g_stage.written);
+            } else {
+                if (std::fabs(g_stage.turn) > 0) {
+                    if (g_stage.written == 0 && g_stage.undone == 0) {
+                        g_stage.link_yaw = float(now) * float(kPi) / 32768.0f;
+                        LOG("[appearance] the right stick turns Link (from facing %.0f)", g_stage.link_yaw * 180 / kPi);
+                    }
+                    g_stage.link_yaw = wrap_pi(g_stage.link_yaw + g_stage.turn * 2.6f / 30.0f);  // a full turn in about 2.4 s
+                }
+                if (g_stage.written != 0 || std::fabs(g_stage.turn) > 0) {  // once turned, held there
+                    const int16_t a = int16_t(std::lround(g_stage.link_yaw * 32768.0f / float(kPi)));
+                    st16(link + kCurrentAngleY, uint16_t(a)), st16(link + kAngleY, uint16_t(a));
+                    g_stage.written = a ? a : 1;
+                }
+                g_stage.orbit = 0;
+                place_shot(c, link);
+                return;
+            }
+        }
+        // the camera turns around him instead (at most 45 degrees either way); let go, it eases back to the shot
+        if (std::fabs(g_stage.turn) > 0) g_stage.orbit = std::clamp(g_stage.orbit + g_stage.turn * 2.6f / 30.0f, -kOrbitLimit, kOrbitLimit);
         else g_stage.orbit *= 0.82f;
         place_shot(c, link);
         return;
