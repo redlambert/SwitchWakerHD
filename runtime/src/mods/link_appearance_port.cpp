@@ -1126,7 +1126,8 @@ struct ShadowAim {
     std::map<uint32_t, uint32_t> written; // and the word written
     uint64_t calls = 0, writes = 0, kept = 0;
     uint64_t casc_ours = 0, casc_sun = 0, casc_none = 0, casc_mixed = 0;
-    int logged = 0, dumps = 0, casc_logged = 0;
+    uint64_t unit_ours = 0, unit_sun = 0, unit_none = 0, unit_mixed = 0;
+    int logged = 0, dumps = 0, casc_logged = 0, unit_logged = 0;
     unsigned objects = 0;
 } g_aim;
 bool aim_guest(uint32_t a) { return a >= 0x10000000 && a < 0x4FFFF000; }
@@ -1197,7 +1198,18 @@ void aim_rotation(const float a[3], const float b[3], float r[9]) {
             r[i * 3 + j] = (i == j ? 1.0f : 0.0f) + vx[i * 3 + j] + vv * k;
         }
 }
-// (under g_aim.m) the light orientations turned to Link's light (each pass and before every shadow call)
+// (under g_aim.m) a write that skips a word already holding the value (build 24 wrote 11.8 million words in one page)
+void aim_set(uint32_t addr, float v) {
+    uint32_t bits;
+    std::memcpy(&bits, &v, 4);
+    if (ld32(addr) == bits) return;
+    aim_hold(addr, v);
+}
+// (under g_aim.m) the light turned to Link's light (each pass and before every shadow call). A spot that is the last
+// row of a 3-row rotation (rows 0x10 apart) has its whole rotation turned; a spot on its own is set to Link's light's
+// direction (its sign kept). (build 25) spots also come from the shadow units (shadow_unit_0..2, the cascade job's
+// objects: build 24's log showed the shadow maps drawn from the sun in 1151 of 1151 frames, because only the three
+// objects used when the shadows are laid onto the world were turned: that mismatch was the flicker)
 void aim_apply() {
     if (!g_aim.turning) return;
     for (const auto& sp : g_aim.spots) {
@@ -1211,21 +1223,51 @@ void aim_apply() {
             for (int l = k + 1; l < 3 && rot; l++)
                 if (std::fabs(aim_dot(r[k], r[l])) > 0.02f) rot = false;
         }
-        if (!rot) continue;
         const float sun_d = aim_dot(r[2], g_aim.sun) * sp.sign, ours_d = aim_dot(r[2], g_aim.dir) * sp.sign;
+        if (!std::isfinite(r[2][0]) || std::fabs(aim_dot(r[2], r[2]) - 1) > 0.02f || (sun_d < 0.999f && ours_d < 0.999f)) continue;  // not the sun's, not ours
+        if (!rot) {  // a direction on its own
+            for (int i = 0; i < 3; i++) aim_set(sp.addr + 4 * uint32_t(i), sp.sign * g_aim.dir[i]);
+            continue;
+        }
         auto& game = g_aim.game_rows[sp.addr];
         if (sun_d > 0.999f) {  // the game's own: kept (the sun moves with the clock)
             for (int k = 0; k < 3; k++)
                 for (int i = 0; i < 3; i++) game[k * 3 + i] = r[k][i];
-        } else if (ours_d < 0.999f || std::fabs(game[8]) + std::fabs(game[7]) + std::fabs(game[6]) == 0) {
-            continue;  // neither the sun's nor ours
+        } else if (std::fabs(game[8]) + std::fabs(game[7]) + std::fabs(game[6]) == 0) {
+            continue;
         }
         for (int k = 0; k < 3; k++)
             for (int i = 0; i < 3; i++) {
                 float v = 0;
                 for (int t = 0; t < 3; t++) v += g_aim.q[i * 3 + t] * game[k * 3 + t];
-                aim_hold(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i), v);
+                aim_set(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i), v);
             }
+    }
+}
+// (under g_aim.m) after the cascade job's setup: does the shadow unit now hold Link's light, the sun's, or both?
+void aim_check_unit(uint32_t unit) {
+    if (!aim_guest(unit) || !aim_guest(unit + 0x5B4)) return;
+    int ours = 0, sun = 0;
+    std::string where;
+    for (uint32_t o = 0; o + 12 <= 0x5B4; o += 4) {
+        float v[3];
+        for (int i = 0; i < 3; i++) v[i] = float(ldf32(unit + o + 4 * uint32_t(i)));
+        if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]) || std::fabs(aim_dot(v, v) - 1) > 0.02f) continue;
+        const bool o_ = std::fabs(aim_dot(v, g_aim.dir)) > 0.999f, s_ = std::fabs(aim_dot(v, g_aim.sun)) > 0.999f;
+        if (o_) ours++;
+        if (s_) {
+            sun++;
+            if (where.size() < 120) where += " +" + [&] { char t[8]; snprintf(t, sizeof t, "%X", o); return std::string(t); }();
+        }
+    }
+    if (ours && !sun) g_aim.unit_ours++;
+    else if (sun && !ours) g_aim.unit_sun++;
+    else if (ours && sun) g_aim.unit_mixed++;
+    else g_aim.unit_none++;
+    if (g_aim.unit_logged < 6) {
+        g_aim.unit_logged++;
+        LOG("[appearance] shadows: shadow unit %08X after the cascade job: %d vector(s) of Link's light, %d of the sun's%s%s", unit, ours, sun,
+            sun ? " at" : "", where.c_str());
     }
 }
 // (under g_aim.m) after updateShadowSurface: do the cascades follow Link's light, the sun's, or neither?
@@ -1263,7 +1305,7 @@ void aim_before(int kind, uint32_t obj) {
         } else if (kind == 1) {
             aim_scan("an uploaded environment", obj, 0x400, false, &found);
         } else {
-            aim_scan("the culling cascade job's object (r3, not written)", obj, 0x400, true, nullptr);
+            aim_scan("a shadow unit (the cascade job's r3)", obj, 0x5B4, true, &found);
         }
         for (const auto& sp : found)
             if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
@@ -1271,9 +1313,10 @@ void aim_before(int kind, uint32_t obj) {
     aim_apply();
 }
 void aim_after(int kind, uint32_t obj) {
-    if (kind != 0 || !g_aim.on.load(std::memory_order_relaxed)) return;
+    if (kind == 1 || !g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
-    aim_check_cascades(obj);
+    if (kind == 0) aim_check_cascades(obj);
+    else aim_check_unit(obj);
 }
 // each pass while the page is open (place_shot)
 void aim_tick() {
@@ -1312,7 +1355,8 @@ void aim_on(uint32_t play, uint32_t link) {
     g_aim.spots.clear(), g_aim.spot_addrs.clear(), g_aim.scanned.clear(), g_aim.saved.clear(), g_aim.written.clear(), g_aim.game_rows.clear();
     g_aim.calls = g_aim.writes = g_aim.kept = 0;
     g_aim.casc_ours = g_aim.casc_sun = g_aim.casc_none = g_aim.casc_mixed = 0;
-    g_aim.objects = 0, g_aim.casc_logged = 0;
+    g_aim.unit_ours = g_aim.unit_sun = g_aim.unit_none = g_aim.unit_mixed = 0;
+    g_aim.objects = 0, g_aim.casc_logged = 0, g_aim.unit_logged = 0;
     shadow_hook::before = aim_before;
     shadow_hook::after = aim_after;
     g_aim.on.store(true, std::memory_order_release);
@@ -1325,10 +1369,12 @@ void aim_off() {
     std::lock_guard<std::mutex> lock(g_aim.m);
     aim_release();
     LOG("[appearance] shadows: back to the sun's (%llu shadow call(s) on %u object(s); %zu light orientation(s) turned, %llu word(s) written, %llu the "
-        "game had changed meanwhile; the cascades after updateShadowSurface: Link's light %llu time(s), the sun's %llu, both %llu, neither %llu)",
+        "game had changed meanwhile; the cascades after updateShadowSurface: Link's light %llu time(s), the sun's %llu, both %llu, neither %llu; the "
+        "shadow units after the cascade job: Link's light %llu, the sun's %llu, both %llu, neither %llu)",
         (unsigned long long)g_aim.calls, g_aim.objects, g_aim.game_rows.size(), (unsigned long long)g_aim.writes, (unsigned long long)g_aim.kept,
         (unsigned long long)g_aim.casc_ours, (unsigned long long)g_aim.casc_sun, (unsigned long long)g_aim.casc_mixed,
-        (unsigned long long)g_aim.casc_none);
+        (unsigned long long)g_aim.casc_none, (unsigned long long)g_aim.unit_ours, (unsigned long long)g_aim.unit_sun,
+        (unsigned long long)g_aim.unit_mixed, (unsigned long long)g_aim.unit_none);
 }
 void light_on(Cpu* c, uint32_t play, uint32_t link) {
     key_on(play, link);
