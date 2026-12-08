@@ -65,6 +65,7 @@ namespace interp {class NativeResumeBoundaryIssuer {public:static void after_ser
 #include "mods/link_appearance.h"
 #include "mods/dyer_look.h"
 #include "mods/link_masks.h"
+#include "shadow_hook.h"  // (build 21) a mod's change to what the shadows are cast from
 
 
 extern "C" {
@@ -764,6 +765,7 @@ void shadow_cascades_launch() {
 extern "C" void f_027C93A8_orig(Cpu* c);
 extern "C" void hook_027C93A8(Cpu* c) {
     using namespace interp;
+    shadow_hook::Scope aim(2, c->r[3]);  // (build 21, shadow_hook.h)
     g_shadow_view_src = c->r[5];
     g_shadow_proj_src = c->r[6];
     if (g_shadow_sub) {

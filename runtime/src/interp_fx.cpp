@@ -53,6 +53,7 @@
 #include "interp_trail.h"
 #include "runtime.h"
 #include "true60.h"
+#include "shadow_hook.h"  // (build 21) a mod's change to what the shadows are cast from
 
 namespace interp {
 bool enabled();
@@ -2868,6 +2869,7 @@ extern "C" void hook_02736C10(Cpu* c) {
 }
 extern "C" void f_027987BC_orig(Cpu*);
 extern "C" void hook_027987BC(Cpu* c) {
+    shadow_hook::Scope aim(0, c->r[3]);  // (build 21, shadow_hook.h) a mod's change to what the shadows are cast from
     const uint32_t s = c->r[3], n = ld32(s + 0x254), d = ld32(s + 0x264);
     if (!split_blend_on() || n == 0 || n > 8 || d < 0x10000000 || d >= 0x50000000) { f_027987BC_orig(c); return; }
     std::vector<float> cur(n + 1), out, before;
@@ -2895,6 +2897,7 @@ extern "C" void hook_027987BC(Cpu* c) {
 }
 extern "C" void f_027FB678_orig(Cpu*);
 extern "C" void hook_027FB678(Cpu* c) {
+    shadow_hook::Scope aim(1, c->r[3]);  // (build 21, shadow_hook.h)
     const uint32_t e = c->r[3];
     if (!split_blend_on() || e < 0x10000000 || e >= 0x50000000) { f_027FB678_orig(c); return; }
     std::vector<float> cur(4), out;
