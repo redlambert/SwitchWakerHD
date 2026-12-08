@@ -4,7 +4,8 @@
   py D:\\SwitchWaking\\SwitchWakerHD\\tools\\pc\\build.py --card E:
 
   1. saves the newest game log from the card into D:\\SwitchWaking\\SwitchWakerHD\\logs (the last playthrough's), and
-     the colour page's pictures the game wrote into D:\\SwitchWaking\\SwitchWakerHD\\ui-export\\link-appearance
+     the colour page's pictures the game wrote into D:\\SwitchWaking\\SwitchWakerHD\\ui-export\\link-appearance (the
+     Story Notebook page's into ui-export\\story-notebook)
   2. stops if GitHub's Switch check already failed on the latest commit (never waits for it)
   3. brings the latest commit from GitHub onto the PC. A PC file it replaces is copied to D:\\SwitchWaking\\SwitchWakerHD\\backups
      first. It stops instead if a PC file is newer than GitHub and was never uploaded (sync_to_github.py sends it)
@@ -90,18 +91,20 @@ def save_card_log(wwhd):
 
 def save_ui_export(wwhd):
     """(Dec 5 2026) the colour page's pictures the game wrote to the card (ui-export\\link-appearance: one PNG per box
-    and layout-<view>.json) copied to SwitchWakerHD\\ui-export\\link-appearance, to paint over"""
-    src = os.path.join(wwhd, "ui-export", "link-appearance")
-    if not os.path.isdir(src):
-        return
-    dst = os.path.join(g.ROOT, "ui-export", "link-appearance")
-    os.makedirs(dst, exist_ok=True)
-    n = 0
-    for f in sorted(os.listdir(src)):
-        if os.path.isfile(os.path.join(src, f)):
-            shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
-            n += 1
-    print("The colour page's pictures (%d files) saved: %s" % (n, dst))
+    and layout-<view>.json) copied to SwitchWakerHD\\ui-export\\link-appearance, to paint over. (Dec 7 2026) The
+    Story Notebook page's the same way (ui-export\\story-notebook), into their own folder"""
+    for folder, what in (("link-appearance", "The colour page's pictures"), ("story-notebook", "The Story Notebook page's pictures")):
+        src = os.path.join(wwhd, "ui-export", folder)
+        if not os.path.isdir(src):
+            continue
+        dst = os.path.join(g.ROOT, "ui-export", folder)
+        os.makedirs(dst, exist_ok=True)
+        n = 0
+        for f in sorted(os.listdir(src)):
+            if os.path.isfile(os.path.join(src, f)):
+                shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+                n += 1
+        print("%s (%d files) saved: %s" % (what, n, dst))
 
 
 def wait_for_check(sha, no_wait):

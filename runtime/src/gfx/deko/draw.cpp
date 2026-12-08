@@ -10,6 +10,7 @@
 #include "dk_draw.h"
 #include "render_prof.h"
 #include "draw_tag.h"  // (Dec 6 2026) the mods' traced draw passes
+#include "shadow_switch.h"  // (Dec 7 2026, build 19) the sun's shadow map left out while Link's color page asks
 
 #include <algorithm>
 #include <array>
@@ -1676,6 +1677,13 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
         }
     if (!target) {
         skip(g_drawSkips.noTarget);
+        return;
+    }
+    // (Dec 7 2026, build 19) the sun's shadow map (a depth-only 1024 x 1024 target) while Link's color page asks for
+    // it to be left out (shadow_switch.h): its draws skipped, its clears kept, so nothing is in shadow
+    if (target == depth && depth->width == 1024 && depth->height == 1024 &&
+        shadow_switch::off.load(std::memory_order_relaxed)) {
+        shadow_switch::left_out.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     g_drawScale = target->scale;

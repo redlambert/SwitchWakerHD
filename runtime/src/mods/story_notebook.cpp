@@ -18,6 +18,7 @@
 #include "story_notebook_font.h"
 #include "story_notebook_style.h"
 #include "game_look.h"
+#include "story_notebook_skin.h"
 #include "story_notebook_art.h"
 #include "guest_hud.h"
 #include "guest_png.h"
@@ -681,7 +682,14 @@ void publish(const std::vector<Row>& all, const std::vector<Command>* caption = 
     const guestmods::hud::Handle list = store.begin(kOwner, screen);
     if (!list) return;
     std::vector<guestmods::hud::Handle> images;
-    std::vector<Command> cmds = by_layout ? std::vector<Command>{} : render(caption ? *caption : g_page.draw(all), images, screen);
+    std::vector<Command> cmds;
+    if (!by_layout) {
+        std::vector<Command> drawn = caption ? *caption : g_page.draw(all);
+        // (Dec 7 2026, build 19) the page's own pictures and colours (story_notebook_skin.h)
+        if (story_notebook_skin::hook)
+            story_notebook_skin::hook(g_look, drawn, caption ? "caption" : g_page.mode() == Page::Mode::Detail ? "detail" : "list");
+        cmds = render(std::move(drawn), images, screen);
+    }
     g_closing = cmds, g_closing_images = images, g_closing_screen = screen;  // for the closing animation
     fit_to_screen(cmds, screen);
     append_all(list, cmds, images);

@@ -53,6 +53,7 @@
 #include "../screenshot.h"
 #include "../gfx/renderer.h"
 #include "../aspect.h"
+#include "../shadow_switch.h"  // (build 19) the sun's shadow map left out while the page is open
 #include "story_notebook_game.h"
 #include "story_notebook_page.h"
 #include "story_scenes.h"
@@ -351,23 +352,27 @@ struct Stage {
     bool spot = false;    // a spot is used this time (else the close camera around Link, as before)
     enum Phase { kPage, kWalk, kTurn, kSettle } phase = kPage;
     float target[3] = {}, facing = 0;          // the spot (game units) and the way he faces there (radians)
-    float approach[2] = {};                    // a point behind the spot: he walks the last bit facing the right way
-    bool via_approach = false;
     float shot_eye[3] = {}, shot_look[3] = {};  // the shot (world)
     float shot_fovy = 0, game_fovy = 0;        // the shot's zoom (LinkCamera's lens, vertical degrees) and the game's
     float from_eye[3] = {}, from_look[3] = {};  // the game's camera when the walk began
     float glide = 0;                           // 0..1 from the game's camera to the shot
-    float path = 1;                            // the walk's length (game units)
-    int frames = 0, stuck = 0, moving = 0;
+    // (build 19) the camera's glide takes a set time (WWHD_APPEARANCE_GLIDE seconds, default 1.6), whatever the walk
+    // does (build 18 tied it to his progress: with his run it took about a third of a second, Alec's video 18:40)
+    int glide_passes = 48, glide_done = 0;
+    int frames = 0, stuck = 0;
     float best = 0;                            // the nearest he has been to the spot
     float last[2] = {};                        // Link's x / z at the last pass
-    bool mirror = false;                       // the stick's left / right turned out mirrored (found while walking)
-    bool told_mirror = false;
-    float err_plain = 0, err_mirror = 0;       // how far off his steps are from the stick, either way (averaged)
-    float last_stick = 0, last_cam = 0;        // the stick angle and the camera's direction of the last pass
-    bool stick_set = false;
-    float offset = 0;                          // a learned correction of the stick's angle (radians)
-    int taps = 0;                              // turning on the spot: the stick taps so far
+    // (build 19) the way there: points round the places Link keeps out of (the manifest's "avoid": Alec's NoLinkZone
+    // ring around the Fdai), the spot last
+    struct Zone {
+        float x = 0, z = 0, r = 0;
+        std::string name;
+    };
+    std::vector<Zone> zones;
+    float way[8][2] = {};
+    int ways = 0, way_at = 0;
+    bool easing = false;                       // near the spot: the stick let go, he is eased onto it
+    int easing_frames = 0;
     // (Dec 7 2026, build 17d) on the page the right stick turns Link himself where he stands (his facing written
     // each pass), the camera stays on the shot. If the game puts his facing back, the camera turns instead, at
     // most kOrbitLimit either way
@@ -912,22 +917,64 @@ void place_camera(Cpu* c) {
 const uint32_t kPlightSet = GC(0x025564B4), kPlightCut = GC(0x0255A374), kLightCt = GC(0x025637D4);
 const uint32_t kEnvLight = GD(0x10475A68);  // g_env_light (cloud_proto.cpp)
 constexpr uint32_t kEnvBytes = 0x2000;
+// (build 19) Alec (18:42): the point light lit Link brightly but not with the sun's cel band. The game turns an
+// actor's toon light toward a point light near it (settingTevStruct_plightcol_plus moves the tevstr's light position,
+// interp_fx.cpp) and adds its colour: from in front and above, every side the camera sees was lit and washed out. The
+// band in his sunlit screenshot is the sun's, where the HD's shadow map doesn't cover him; his spot is in the tree's
+// shadow. So now, while the page is open at the spot, the sun's shadow map is left out (shadow_switch.h:
+// WWHD_APPEARANCE_SHADOWS=1 in settings.ini [dev] keeps it), and the point light is off unless WWHD_APPEARANCE_LIGHT=1.
+// Where the sun stands against the shot is logged, for turning his light next.
 struct LightTest {
-    bool on = false;
+    bool on = false;        // the point light
+    bool shadows = false;   // the shadow map left out
     int passes = 0;
     std::vector<uint32_t> before;
 } g_light;
 uint32_t light_record() { return game_lights::memory() ? game_lights::memory() + (game_lights::kSlots - 1) * game_lights::kRecordBytes : 0; }
 void light_off(Cpu* c) {
+    if (g_light.shadows) {
+        shadow_switch::off = false;
+        g_light.shadows = false;
+        LOG("[appearance] light test: the sun's shadow map is back (%u of its draws were left out)", shadow_switch::left_out.load());
+    }
     if (!g_light.on) return;
     call(c, kPlightCut, {light_record()});
     g_light.on = false;
     LOG("[appearance] light test: the light over Link off");
 }
-void light_on(Cpu* c, uint32_t link) {
+float wrap_pi(float a) { return float(std::remainder(double(a), 2 * kPi)); }
+// where the sun (or the moon) stands against the shot and Link: the sun packet's position (g_env_light +0xA34, its
+// +0x98: 8000 units from the camera's eye toward it, interp.cpp) from the drawn eye (the camera at play +0x5AF8, +0xDC)
+void log_sun(uint32_t play, uint32_t link) {
+    const uint32_t cam = ld32(play + 0x5AF8);
+    const float t = float(ldf32(kEnvLight + 0x1020));  // the clock in degrees (15 an hour)
+    const int minutes = std::isfinite(t) ? int(std::fmod(std::fmod(t, 360.0f) + 360.0f, 360.0f) * 4) : 0;
+    const uint32_t sun = ld32(kEnvLight + 0xA34);
+    if (!cam || !sun) {
+        LOG("[appearance] light test: no sun to measure (time %02d:%02d)", minutes / 60, minutes % 60);
+        return;
+    }
+    float d[3];
+    for (int i = 0; i < 3; i++) d[i] = float(ldf32(sun + 0x98 + 4 * uint32_t(i))) - float(ldf32(cam + 0xDC + 4 * uint32_t(i)));
+    const float up = std::atan2(d[1], std::hypot(d[0], d[2])) * 180 / float(kPi), az = std::atan2(d[0], d[2]);
+    const float view = std::atan2(g_stage.shot_look[0] - g_stage.shot_eye[0], g_stage.shot_look[2] - g_stage.shot_eye[2]);
+    const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
+    LOG("[appearance] light test: the sun (or moon) is %.0f degrees up, %.0f degrees round from where the camera looks "
+        "(0: behind Link, 180: behind the camera, plus: to the right), %.0f from where Link faces (0: in front of him); time %02d:%02d",
+        up, wrap_pi(az - view) * 180 / kPi, wrap_pi(az - heading) * 180 / kPi, minutes / 60, minutes % 60);
+}
+void light_on(Cpu* c, uint32_t play, uint32_t link) {
+    const char* sh = getenv("WWHD_APPEARANCE_SHADOWS");
+    if (!(sh && *sh == '1') && !g_light.shadows) {
+        shadow_switch::left_out = 0;
+        shadow_switch::off = true;
+        g_light.shadows = true, g_light.passes = 0;
+        LOG("[appearance] light test: the sun's shadow map left out while the page is open (WWHD_APPEARANCE_SHADOWS=1 keeps it)");
+    }
+    log_sun(play, link);
     const char* e = getenv("WWHD_APPEARANCE_LIGHT");
     const uint32_t rec = light_record();
-    if ((e && *e == '0') || !rec || g_light.on) return;
+    if (!(e && *e == '1') || !rec || g_light.on) return;
     const char* pw = getenv("WWHD_APPEARANCE_LIGHT_POWER");
     const float power = pw && *pw ? float(atof(pw)) : 400.0f;
     int rgb[3] = {800, 800, 800};
@@ -953,7 +1000,11 @@ void light_on(Cpu* c, uint32_t link) {
 }
 // 10 passes after it came on: the environment-light words that changed (some change with the time of day anyway)
 void light_tick() {
-    if (!g_light.on || ++g_light.passes != 10 || g_light.before.empty()) return;
+    if (!g_light.on && !g_light.shadows) return;
+    if (++g_light.passes != 10) return;
+    if (g_light.shadows)  // 0 here: the map isn't the 1024 x 1024 target the renderer looks for
+        LOG("[appearance] light test: %u shadow-map draws left out in 10 passes", shadow_switch::left_out.load());
+    if (!g_light.on || g_light.before.empty()) return;
     std::string out;
     int n = 0;
     for (uint32_t i = 0; i < kEnvBytes / 4; i++) {
@@ -972,14 +1023,16 @@ void set_camera(Cpu* c, const float look[3], const float eye[3]) {
     for (int i = 0; i < 3; i++) stf32(g_stage.scratch + 4 * i, look[i]), stf32(g_stage.scratch + 12 + 4 * i, eye[i]);
     call(c, kSetCamera, {g_stage.camera, g_stage.scratch, g_stage.scratch + 12});
 }
-float wrap_pi(float a) { return float(std::remainder(double(a), 2 * kPi)); }
 
 // (Dec 7 2026) Link's color picker mode: the dyer's "appearance_spot" in the manifest (wwhd-mods\export_dyer_props.py
 // writes it from the Blender markers LinkSpot and LinkCamera; the edit folder's manifest is read each time):
 //   "appearance_spot": {"position": {"x", "y", "z"}, "facing": <degrees, the game's angle>,
-//                       "camera": {"eye": {"x", "y", "z"}, "look": {"x", "y", "z"}}}
+//                       "camera": {"eye": {"x", "y", "z"}, "look": {"x", "y", "z"}, "fovy"},
+//                       "avoid": [{"name", "x", "z", "r"}, ...]}   ((build 19, v40 export) places Link keeps out of)
 // No camera: today's close camera, from the spot. False: no spot (the page opens where Link stands, as before)
-bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float look[3], float& fovy) {
+bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float look[3], float& fovy,
+               std::vector<Stage::Zone>& zones) {
+    zones.clear();
     std::span<const uint8_t> bytes;
     if (!guestbuiltin::package_file("builtin:link-appearance", "manifest.json", bytes)) return false;
     mods::json::Value v;
@@ -1011,7 +1064,74 @@ bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float 
     has_shot = cam.type == mods::json::Value::Object && xyz(cam.get("eye"), eye) && xyz(cam.get("look"), look);
     const auto& f = cam.get("fovy");  // (v39 export: LinkCamera's lens)
     fovy = has_shot && f.type == mods::json::Value::Number && f.number > 5 && f.number < 120 ? float(f.number) : 0.0f;
+    // (build 19, v40 export) places Link's middle keeps out of on his way: {"x", "z", "r", "name"}, game units
+    const auto& avoid = spot->get("avoid");
+    if (avoid.type == mods::json::Value::Array)
+        for (const auto& a : avoid.array) {
+            const auto &x = a.get("x"), &z = a.get("z"), &r = a.get("r");
+            if (x.type != mods::json::Value::Number || z.type != mods::json::Value::Number || r.type != mods::json::Value::Number ||
+                !(r.number > 1 && r.number < 2000) || zones.size() >= 8)
+                continue;
+            Stage::Zone zn;
+            zn.x = float(x.number), zn.z = float(z.number), zn.r = float(r.number);
+            zn.name = a.get("name").type == mods::json::Value::String ? a.get("name").string() : "a zone";
+            zones.push_back(zn);
+        }
     return true;
+}
+
+// (build 19) the way from (x, z) to the spot round the zones. The first zone the straight way crosses is gone round:
+// along a tangent from Link to a ring a little wider than the zone, along that ring on its shorter side (a point every
+// 45 degrees at most), and along a tangent to the spot. A zone Link starts in, or that the spot is in, is shrunk to
+// leave them outside it (logged).
+void plan_way(float x, float z) {
+    auto& s = g_stage;
+    for (auto& zn : s.zones) {
+        const float to_spot = std::hypot(s.target[0] - zn.x, s.target[2] - zn.z);
+        if (to_spot < zn.r) {
+            LOG("[appearance] your spot is inside %s (%.0f units from its middle, %.0f round it): kept %.0f units round its "
+                "middle this time; move LinkSpot out of it",
+                zn.name.c_str(), to_spot, zn.r, std::max(0.0f, to_spot - 5));
+            zn.r = std::max(0.0f, to_spot - 5);
+        }
+        const float from_link = std::hypot(x - zn.x, z - zn.z);
+        if (from_link < zn.r) {
+            LOG("[appearance] Link starts inside %s (%.0f units from its middle): kept %.0f units round its middle this time",
+                zn.name.c_str(), from_link, std::max(0.0f, from_link - 5));
+            zn.r = std::max(0.0f, from_link - 5);
+        }
+    }
+    s.ways = 0, s.way_at = 0;
+    const float bx = s.target[0], bz = s.target[2];
+    for (const auto& zn : s.zones) {
+        if (zn.r < 1) continue;
+        const float dx = bx - x, dz = bz - z, len = std::hypot(dx, dz);
+        if (len < 1) break;
+        const float ux = dx / len, uz = dz / len;
+        const float t = std::clamp((zn.x - x) * ux + (zn.z - z) * uz, 0.0f, len);
+        if (std::hypot(zn.x - (x + ux * t), zn.z - (z + uz * t)) >= zn.r) continue;
+        const double two_pi = 2 * kPi;
+        auto wrap2 = [&](double a) { a = std::fmod(a, two_pi); return a < 0 ? a + two_pi : a; };
+        const double ring = zn.r * 1.15 + 10;
+        const double da = std::hypot(x - zn.x, z - zn.z), db = std::hypot(bx - zn.x, bz - zn.z);
+        const double ta = std::atan2(x - zn.x, z - zn.z), tb = std::atan2(bx - zn.x, bz - zn.z);
+        const double aa = std::acos(std::min(1.0, ring / std::max(da, ring))), ab = std::acos(std::min(1.0, ring / std::max(db, ring)));
+        const double ccw = wrap2((tb - ab) - (ta + aa)), cw = wrap2((ta - aa) - (tb + ab));
+        const double from = ccw <= cw ? ta + aa : ta - aa, arc = std::min(ccw, cw), dir = ccw <= cw ? 1.0 : -1.0;
+        const int n = std::clamp(int(std::ceil(arc / (kPi / 4))), 1, 4);
+        for (int i = 0; i <= n && s.ways < 7; i++) {
+            const double a = from + dir * arc * i / n;
+            s.way[s.ways][0] = float(zn.x + std::sin(a) * ring), s.way[s.ways][1] = float(zn.z + std::cos(a) * ring);
+            s.ways++;
+        }
+        std::string list;
+        for (int i = 0; i < s.ways; i++) list += " (" + std::to_string(int(s.way[i][0])) + ", " + std::to_string(int(s.way[i][1])) + ")";
+        LOG("[appearance] Link's way goes round %s (%.0f units round its middle) on its %s side, through%s", zn.name.c_str(), zn.r,
+            dir > 0 ? "one" : "other", list.c_str());
+        break;
+    }
+    if (s.ways == 0 && !s.zones.empty()) LOG("[appearance] Link's way: straight to the spot (clear of your %zu zone(s))", s.zones.size());
+    s.way[s.ways][0] = bx, s.way[s.ways][1] = bz, s.ways++;
 }
 
 // the shot turned `orbit` radians around Link (where he stands now)
@@ -1028,80 +1148,117 @@ void place_shot(Cpu* c, uint32_t link) {
     set_camera(c, look, eye);
 }
 
-// the game's camera to the shot, eased (glide 0..1)
+// the game's camera to the shot, eased (glide 0..1). (build 19) The eye swings round the spot (its direction,
+// distance and height from the spot each eased) instead of a straight line, so it passes round Link rather than
+// through him or the tree; eased in and out more gently (smootherstep)
 void place_glide(Cpu* c) {
-    const float t = std::clamp(g_stage.glide, 0.0f, 1.0f), e = t * t * (3 - 2 * t);
+    const float t = std::clamp(g_stage.glide, 0.0f, 1.0f), e = t * t * t * (t * (t * 6 - 15) + 10);
     if (g_stage.shot_fovy > 0)  // the zoom too, from the game's to LinkCamera's
         aspect::set_shot_fovy(g_stage.game_fovy > 0 ? g_stage.game_fovy + (g_stage.shot_fovy - g_stage.game_fovy) * e : g_stage.shot_fovy);
     float eye[3], look[3];
-    for (int i = 0; i < 3; i++)
-        eye[i] = g_stage.from_eye[i] + (g_stage.shot_eye[i] - g_stage.from_eye[i]) * e,
-        look[i] = g_stage.from_look[i] + (g_stage.shot_look[i] - g_stage.from_look[i]) * e;
+    for (int i = 0; i < 3; i++) look[i] = g_stage.from_look[i] + (g_stage.shot_look[i] - g_stage.from_look[i]) * e;
+    const float px = g_stage.target[0], pz = g_stage.target[2];
+    const float r0 = std::hypot(g_stage.from_eye[0] - px, g_stage.from_eye[2] - pz), r1 = std::hypot(g_stage.shot_eye[0] - px, g_stage.shot_eye[2] - pz);
+    if (r0 > 30 && r1 > 30) {
+        const float a0 = std::atan2(g_stage.from_eye[0] - px, g_stage.from_eye[2] - pz);
+        const float a1 = std::atan2(g_stage.shot_eye[0] - px, g_stage.shot_eye[2] - pz);
+        const float a = a0 + float(std::remainder(double(a1 - a0), 2 * 3.14159265358979)) * e, r = r0 + (r1 - r0) * e;
+        eye[0] = px + std::sin(a) * r, eye[2] = pz + std::cos(a) * r;
+        eye[1] = g_stage.from_eye[1] + (g_stage.shot_eye[1] - g_stage.from_eye[1]) * e;
+    } else {
+        for (int i = 0; i < 3; i++) eye[i] = g_stage.from_eye[i] + (g_stage.shot_eye[i] - g_stage.from_eye[i]) * e;
+    }
     set_camera(c, look, eye);
 }
+// (build 19) the glide one pass further (its set time)
+void glide_pass() {
+    g_stage.glide_done = std::min(g_stage.glide_done + 1, g_stage.glide_passes);
+    g_stage.glide = float(g_stage.glide_done) / float(std::max(1, g_stage.glide_passes));
+}
 
-// (Dec 7 2026) the walk: a stick toward the next point. The game turns the stick by the camera's direction; which way
-// left and right go is found from how he moves in the first steps (a mirror is tried if he goes the wrong way), and a
-// small learned turn corrects the rest. Returns true when he is there (or gave up)
-constexpr float kWalkStick = 1.0f;    // (build 18, Alec: he walked comically slowly) a run
-constexpr float kSlowStick = 0.5f;    // the last bit, so he stops on the spot (0.3 didn't move him: he stopped 21 units short)
-constexpr float kNear = 15.0f;        // at the spot (game units)
-constexpr int kWalkFrames = 210;      // at most 7 s
+// (build 19) Link moved to (x, z) where he stands, as the editor's fly camera and WWHD_LINK_WARP move him (his
+// position's copies and the HD's retained copy, which 0240D130 writes back over him each update)
+void set_place(uint32_t link, float x, float z) {
+    const float y = float(ldf32(link + kPos + 4));
+    for (uint32_t off : {0x2ECu, 0x300u, 0x314u}) stf32(link + off, x), stf32(link + off + 4, y), stf32(link + off + 8, z);
+    stf32(GD(0x1046CD48), x), stf32(GD(0x1046CD4C), y), stf32(GD(0x1046CD50), z);
+}
+
+// (Dec 7 2026) the walk: a stick toward the next point. (build 19) The stick's left and right as the game has them
+// (the "mirrored" guess of builds 17 and 18 is gone: near the spot his steps slid along the Fdai, it guessed wrong
+// and steered him away, log wwhd_2026-12-07_18-38-27; the run that reached the spot steered plain). His facing is
+// turned to his way as he goes (as the right stick turns him on the page), so he sets off at once instead of turning
+// slowly on the spot first and doesn't circle round the spot. Near the spot the stick lets go; once he has nearly
+// stopped he is eased onto it (his position moved a little each pass). Returns true when he is there (or gave up)
+constexpr float kRunStick = 1.0f;     // (build 18, Alec: he walked comically slowly) a run
+constexpr float kWalkStick = 0.5f;    // the rest after his stop, when it leaves him short
+constexpr float kSlideFrom = 12.0f;   // this near, the rest is a short slide (game units)
+constexpr float kTurnRate = 0.6f;     // his facing turned at most this far a pass toward his way (radians, about 34 degrees)
+constexpr float kNextPoint = 30.0f;   // a point of the way passed this near (game units)
+constexpr int kWalkFrames = 240;      // at most 8 s
 bool walk_step(uint32_t link) {
+    auto& s = g_stage;
     const float x = float(ldf32(link + kPos)), z = float(ldf32(link + kPos + 8));
-    const float sx = g_stage.via_approach ? g_stage.approach[0] : g_stage.target[0];
-    const float sz = g_stage.via_approach ? g_stage.approach[1] : g_stage.target[2];
-    const float to_spot = std::hypot(g_stage.target[0] - x, g_stage.target[2] - z);
-    const float dist = std::hypot(sx - x, sz - z);
-    const float mx = x - g_stage.last[0], mz = z - g_stage.last[1], step = std::hypot(mx, mz);
-    g_stage.last[0] = x, g_stage.last[1] = z;
-    g_stage.frames++;
-    if (to_spot < g_stage.best - 2) g_stage.best = to_spot, g_stage.stuck = 0;
-    else g_stage.stuck++;
-    if (g_stage.via_approach && dist < 20) g_stage.via_approach = false;
-    const bool there = !g_stage.via_approach && to_spot < kNear;
-    if (there || g_stage.frames >= kWalkFrames || g_stage.stuck >= 60) {
+    const float step = std::hypot(x - s.last[0], z - s.last[1]);
+    s.last[0] = x, s.last[1] = z;
+    s.frames++;
+    const float to_spot = std::hypot(s.target[0] - x, s.target[2] - z);
+    while (s.way_at < s.ways - 1 && std::hypot(s.way[s.way_at][0] - x, s.way[s.way_at][1] - z) < kNextPoint) s.way_at++;
+    // how much of the way is left (round the zones, his distance to the spot itself can grow for a while)
+    float left = std::hypot(s.way[s.way_at][0] - x, s.way[s.way_at][1] - z);
+    for (int i = s.way_at; i + 1 < s.ways; i++) left += std::hypot(s.way[i + 1][0] - s.way[i][0], s.way[i + 1][1] - s.way[i][1]);
+    if (left < s.best - 2) s.best = left, s.stuck = 0;
+    else s.stuck++;
+    const bool last_leg = s.way_at >= s.ways - 1;
+    const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
+    // the end: the stick let go about where his run's stop carries him to the spot, then eased onto it
+    if (!s.easing && last_leg && to_spot < 24 + step * 2.5f) {
+        s.easing = true, s.easing_frames = 0;
+        LOG("[appearance] walk: %.0f units from the spot at %.1f a pass: the stick lets go", to_spot, step);
+    }
+    if (s.easing) {
         g_steer_x = 0, g_steer_y = 0;
-        if (!there)
-            LOG("[appearance] Link didn't reach his spot (%.0f units away after %.1f s%s): the page opens where he stands", to_spot,
-                g_stage.frames / 30.0f, g_stage.stuck >= 60 ? ", he stopped getting closer" : "");
+        s.easing_frames++;
+        if (to_spot < 1.5f || s.easing_frames > 60) return true;
+        const float want = std::atan2(s.target[0] - x, s.target[2] - z);
+        if (to_spot > kSlideFrom) {
+            // his stop left him short: once he has slowed, he walks the rest (a 0.5 stick: about 5 units a pass, log
+            // wwhd_2026-12-07_18-38-27), still turned to it
+            if (step < 6) {
+                const float next = heading + std::clamp(wrap_pi(want - heading), -kTurnRate, kTurnRate);
+                set_facing(link, int16_t(std::lround(wrap_pi(next) * 32768.0f / float(kPi))));
+                const float cam = std::atan2(float(ldf32(s.camera + kCenter)) - float(ldf32(s.camera + kEye)),
+                                             float(ldf32(s.camera + kCenter + 8)) - float(ldf32(s.camera + kEye + 8)));
+                const float a = wrap_pi(cam - want);
+                g_steer_x = std::sin(a) * kWalkStick, g_steer_y = std::cos(a) * kWalkStick;
+            }
+        } else if (step < 3 || s.easing_frames > 20) {  // the last few units: a short slide (at most 4 units a pass)
+            const float move = std::min(to_spot, std::clamp(to_spot * 0.35f, 1.0f, 4.0f));
+            set_place(link, x + (s.target[0] - x) / to_spot * move, z + (s.target[2] - z) / to_spot * move);
+            s.last[0] = float(ldf32(link + kPos)), s.last[1] = float(ldf32(link + kPos + 8));
+        }
+        return false;
+    }
+    if (s.frames >= kWalkFrames || s.stuck >= 45) {
+        g_steer_x = 0, g_steer_y = 0;
+        LOG("[appearance] Link didn't reach his spot (%.0f units away after %.1f s%s): the page opens where he stands", to_spot,
+            s.frames / 30.0f, s.stuck >= 45 ? ", he stopped getting closer" : "");
         return true;
     }
-    const float want = std::atan2(sx - x, sz - z);  // the game's angle: 0 looks along +z
-    // the camera's direction (from its eye to its center, as set this pass)
-    const float cam = std::atan2(float(ldf32(g_stage.camera + kCenter)) - float(ldf32(g_stage.camera + kEye)),
-                                 float(ldf32(g_stage.camera + kCenter + 8)) - float(ldf32(g_stage.camera + kEye + 8)));
-    if (step > 1.0f && g_stage.stick_set) {  // he moves: which way the stick took him
-        const float went = std::atan2(mx, mz);
-        g_stage.moving++;
-        if (g_stage.moving > 4) {  // (his first steps turn him round)
-            const float plain = std::fabs(wrap_pi(went - (g_stage.last_cam - g_stage.last_stick)));
-            const float mirrored = std::fabs(wrap_pi(went - (g_stage.last_cam + g_stage.last_stick)));
-            g_stage.err_plain = g_stage.err_plain * 0.8f + plain * 0.2f, g_stage.err_mirror = g_stage.err_mirror * 0.8f + mirrored * 0.2f;
-            const bool mirror = g_stage.mirror ? !(g_stage.err_plain < g_stage.err_mirror * 0.6f) : g_stage.err_mirror < g_stage.err_plain * 0.6f;
-            if (mirror != g_stage.mirror) {
-                g_stage.mirror = mirror, g_stage.offset = 0;
-                if (!g_stage.told_mirror)
-                    LOG("[appearance] walk: the stick's left and right go the other way round here (%s)", mirror ? "mirrored" : "back to plain");
-                g_stage.told_mirror = true;
-            } else if (g_stage.moving > 8) {
-                g_stage.offset = std::clamp(g_stage.offset + 0.15f * wrap_pi(want - went), -0.8f, 0.8f);
-            }
-        }
-    }
-    // stick angle s (0: up, positive: right) moves him along cam - s (or cam + s mirrored)
-    const float s = (g_stage.mirror ? wrap_pi(want - cam) : wrap_pi(cam - want)) + (g_stage.mirror ? g_stage.offset : -g_stage.offset);
-    g_stage.last_stick = s, g_stage.last_cam = cam, g_stage.stick_set = true;
-    const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
-    // a run, slowing over the last bit (and while he still turns toward it) so he stops on the spot
-    const float mag = g_stage.via_approach ? kWalkStick
-                      : std::fabs(wrap_pi(heading - want)) > 0.5f ? kSlowStick
-                      : to_spot < 60                              ? kSlowStick
-                                                                  : kWalkStick;
-    if (g_stage.frames % 10 == 1)  // (build 18) how the walk goes, to tune it
-        LOG("[appearance] walk: %.0f units from the spot, %.1f a pass, stick %.2f, heading %.0f (way %.0f)", to_spot, step, mag,
-            heading * 180 / kPi, want * 180 / kPi);
-    g_steer_x = std::sin(s) * mag, g_steer_y = std::cos(s) * mag;
+    const float tx = s.way[s.way_at][0], tz = s.way[s.way_at][1];
+    const float want = std::atan2(tx - x, tz - z);  // the game's angle: 0 looks along +z
+    // his facing turned toward his way (kTurnRate a pass)
+    const float next = heading + std::clamp(wrap_pi(want - heading), -kTurnRate, kTurnRate);
+    set_facing(link, int16_t(std::lround(wrap_pi(next) * 32768.0f / float(kPi))));
+    // the camera's direction (from its eye to its center, as set this pass); stick angle a (0: up, positive: right)
+    // moves him along cam - a
+    const float cam = std::atan2(float(ldf32(s.camera + kCenter)) - float(ldf32(s.camera + kEye)),
+                                 float(ldf32(s.camera + kCenter + 8)) - float(ldf32(s.camera + kEye + 8)));
+    const float a = wrap_pi(cam - want);
+    if (s.frames % 10 == 1)  // how the walk goes, to tune it
+        LOG("[appearance] walk: %.0f units from the spot, %.1f a pass, heading %.0f (way %.0f), point %d of %d", to_spot, step,
+            heading * 180 / kPi, want * 180 / kPi, s.way_at + 1, s.ways);
+    g_steer_x = std::sin(a) * kRunStick, g_steer_y = std::cos(a) * kRunStick;
     return false;
 }
 
@@ -1134,7 +1291,7 @@ bool stage_start(Cpu* c, std::string& why) {
         g_stage.game_fovy = f > 5 && f < 120 ? f : 0.0f;
         LOG("[appearance] the game's camera zoom: vertical FOV %.1f degrees", f);
     }
-    if (read_spot(pos, facing, has_shot, eye, look, fovy)) {
+    if (read_spot(pos, facing, has_shot, eye, look, fovy, g_stage.zones)) {
         const float away = std::hypot(pos[0] - g_stage.link[0], pos[2] - g_stage.link[2]);
         if (away > 1500 || std::fabs(pos[1] - g_stage.link[1]) > 300) {
             LOG("[appearance] Link's spot is %.0f units away: the page opens where he stands", away);
@@ -1153,21 +1310,23 @@ bool stage_start(Cpu* c, std::string& why) {
                 g_stage.shot_eye[i] = eye[i], g_stage.shot_look[i] = look[i];
                 g_stage.from_look[i] = ldf32(camera + kCenter + 4 * uint32_t(i)), g_stage.from_eye[i] = ldf32(camera + kEye + 4 * uint32_t(i));
             }
-            // (Dec 7 2026, build 17b) straight to the spot, then he turns on it (kTurn). Build 17 came in through a point
-            // 90 units behind the spot, which runs him into anything standing behind it (Alec puts the island's Fdai
-            // decoration there, as a backdrop)
-            g_stage.approach[0] = pos[0], g_stage.approach[1] = pos[2];
-            g_stage.via_approach = false;
-            g_stage.path = std::max(1.0f, away);
-            g_stage.glide = 0, g_stage.frames = 0, g_stage.stuck = 0, g_stage.moving = 0, g_stage.offset = 0, g_stage.taps = 0;
-            g_stage.mirror = false, g_stage.told_mirror = false, g_stage.err_plain = 0, g_stage.err_mirror = 0, g_stage.stick_set = false;
-            g_stage.best = away;
+            // (Dec 7 2026, build 17b) to the spot, then he turns on it (kTurn). (build 19) Round the manifest's zones
+            // (Alec's NoLinkZone around the Fdai he puts behind the spot: build 18 ran him into it)
+            g_stage.glide = 0, g_stage.glide_done = 0, g_stage.frames = 0, g_stage.stuck = 0;
+            g_stage.easing = false, g_stage.easing_frames = 0;
+            g_stage.best = 1e9f;
             g_stage.turn_link = true, g_stage.written = 0, g_stage.undone = 0;
             g_stage.last[0] = g_stage.link[0], g_stage.last[1] = g_stage.link[2];
             g_stage.orbit = 0;
-            LOG("[appearance] Link walks to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s, zoom %s", pos[0], pos[1], pos[2],
-                away, facing * 180 / kPi, has_shot ? "the camera glides to your LinkCamera shot" : "no LinkCamera: the close camera at the spot",
-                fovy > 0 ? (std::to_string(int(fovy + 0.5f)) + " degrees (LinkCamera's lens)").c_str() : "the game's own");
+            {
+                const char* gs = getenv("WWHD_APPEARANCE_GLIDE");
+                const float secs = gs && *gs ? float(atof(gs)) : 1.6f;
+                g_stage.glide_passes = std::clamp(int(std::lround(secs * 30)), 1, 300);
+            }
+            plan_way(g_stage.link[0], g_stage.link[2]);
+            LOG("[appearance] Link runs to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s over %.1f s, zoom %s", pos[0], pos[1],
+                pos[2], away, facing * 180 / kPi, has_shot ? "the camera swings to your LinkCamera shot" : "no LinkCamera: the close camera at the spot",
+                g_stage.glide_passes / 30.0f, fovy > 0 ? (std::to_string(int(fovy + 0.5f)) + " degrees (LinkCamera's lens)").c_str() : "the game's own");
         }
     }
     call(c, kStopCamera, {camera});
@@ -1434,9 +1593,7 @@ void logic_service(Cpu* c, bool logic_pass) {
             const bool done = walk_step(link);
             const float x = float(ldf32(link + kPos)), z = float(ldf32(link + kPos + 8));
             const float left = std::hypot(g_stage.target[0] - x, g_stage.target[2] - z);
-            // the camera arrives as he does (at least 0.8 s), never going back
-            const float by_time = g_stage.frames / 24.0f, by_way = 1 - std::min(1.0f, left / g_stage.path);
-            g_stage.glide = std::max(g_stage.glide, std::min(by_time, by_way));
+            glide_pass();  // (build 19) the camera on its own clock
             if (done) {
                 g_steer_x = 0, g_steer_y = 0;
                 g_stage.phase = Stage::kTurn, g_stage.frames = 0;
@@ -1450,7 +1607,7 @@ void logic_service(Cpu* c, bool logic_pass) {
         if (g_stage.phase == Stage::kTurn) {  // (build 18) turned to his way where he stands, about 20 degrees a pass
             g_stage.frames++;
             g_steer_x = 0, g_steer_y = 0;
-            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 10);
+            glide_pass();
             const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
             const float off = wrap_pi(g_stage.facing - heading);
             if (std::fabs(off) < 0.03f || g_stage.frames > 12) {
@@ -1466,11 +1623,11 @@ void logic_service(Cpu* c, bool logic_pass) {
             place_glide(c);
             return;
         }
-        if (g_stage.phase == Stage::kSettle) {  // he comes to a stop while the camera finishes its glide
+        if (g_stage.phase == Stage::kSettle) {  // he stands while the camera finishes its glide
             g_stage.frames++;
-            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 8);
+            glide_pass();
             place_glide(c);
-            if (g_stage.glide >= 1 && g_stage.frames >= 2) g_stage.phase = Stage::kPage, open_page_now(c), light_on(c, link);
+            if (g_stage.glide >= 1 && g_stage.frames >= 2) g_stage.phase = Stage::kPage, open_page_now(c), light_on(c, play, link);
             return;
         }
         light_tick();

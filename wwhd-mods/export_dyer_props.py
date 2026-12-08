@@ -8,7 +8,12 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v39"
+VERSION = "v40"
+# v40, Dec 7 2026: places Link keeps out of on his way to LinkSpot ("avoid" in "appearance_spot"; build 18 ran him into
+# the Fdai behind his spot). Every object whose name starts with NoLinkZone (your ring around the Fdai) is written as a
+# circle Link's middle stays out of: its middle and its widest half-width seen from above (an Empty: its display size).
+# Without a NoLinkZone, the island's things in KEEP_CLEAR within 5 m of LinkSpot are written instead, each its body
+# (THING_BODY) plus Link's (LinkSize's radius, else LINK_BODY). The port walks him round them.
 # v39, Dec 7 2026: Link's color picker mode. An Empty named LinkSpot (its origin on the floor where Link stands, its
 # green Y arrow pointing the way he faces) and a Camera named LinkCamera (the shot while the page is open) are written to
 # the dyer's entry as "appearance_spot": after her talk Link walks to the spot, turns that way, the camera glides from
@@ -257,6 +262,11 @@ WINDFALL_GROUP = "windfall"
 LINK_SPOT = "LinkSpot"      # (v39) Link's color picker mode: where he stands (an Empty) and the shot (a Camera)
 LINK_CAMERA = "LinkCamera"
 LINK_CHEST = 0.44           # metres above the spot the camera's aim is measured at
+NO_LINK_ZONE = "NoLinkZone"  # (v40) objects named so (and .001 ...): circles Link's middle stays out of on his way
+LINK_SIZE = "LinkSize"      # (v40) its radius is Link's body, for the island's things below
+LINK_BODY = 0.35            # Link's body radius without a LinkSize (metres, an estimate)
+THING_BODY = {"Fdai FFFFFF08": 0.60}  # (v40) the island's things' own radius (metres), for when there's no NoLinkZone
+AVOID_NEAR = 5.0            # island things this near LinkSpot are written (metres)
 STAND_COLLECTION = "Dye Stand"
 
 
@@ -662,7 +672,7 @@ def seg_xy(p, a, b):
     return math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy), a[2] + (b[2] - a[2]) * t
 
 
-report = ["Export script %s (Dec 6 2026)" % VERSION]
+report = ["Export script %s (Dec 7 2026)" % VERSION]
 say = report.append
 
 
@@ -1292,6 +1302,52 @@ def main():
                         "" if miss < 0.6 else "; Link is %.2f m to one side of the view's centre (fine if you framed him there)" % miss))
                 else:
                     say("Link's camera: no Camera named %s: the old close camera, from the spot" % LINK_CAMERA)
+                # (v40) the places Link keeps out of on his way
+                def half_width(o):
+                    if o.type == "EMPTY":
+                        return o.empty_display_size * max(abs(o.matrix_world.to_scale().x), abs(o.matrix_world.to_scale().y))
+                    corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
+                    return max(max(c.x for c in corners) - min(c.x for c in corners),
+                               max(c.y for c in corners) - min(c.y for c in corners)) / 2
+
+                def middle(o):
+                    if o.type == "EMPTY":
+                        return o.matrix_world.translation.copy()
+                    corners = [o.matrix_world @ Vector(c) for c in o.bound_box]
+                    return Vector(((min(c.x for c in corners) + max(c.x for c in corners)) / 2,
+                                   (min(c.y for c in corners) + max(c.y for c in corners)) / 2, at.z))
+
+                avoid = []
+                for o in sorted((o for o in bpy.data.objects if o.name.startswith(NO_LINK_ZONE)), key=lambda o: o.name):
+                    m, r = middle(o), half_width(o)
+                    if r < 0.05:
+                        say("%s: too small to use (%.2f m)" % (o.name, r))
+                        continue
+                    mx, _, mz = game(m)
+                    avoid.append({"name": o.name, "x": mx, "z": mz, "r": round(r * 100, 1)})
+                    say("Link's way: keeps out of %s, %.2f m round (%.1f, %.1f); LinkSpot is %.2f m from its middle%s" % (
+                        o.name, r, mx, mz, (Vector((m.x, m.y)) - Vector((at.x, at.y))).length,
+                        "" if (Vector((m.x, m.y)) - Vector((at.x, at.y))).length > r else
+                        " (INSIDE it: move LinkSpot out, or the port shrinks the ring)"))
+                if not avoid:
+                    size = bpy.data.objects.get(LINK_SIZE)
+                    body = half_width(size) if size else LINK_BODY
+                    for name, (reach, high) in KEEP_CLEAR.items():
+                        e = bpy.data.objects.get(name)
+                        if not e or name not in THING_BODY:
+                            continue
+                        m = e.matrix_world.translation
+                        if (Vector((m.x, m.y)) - Vector((at.x, at.y))).length > AVOID_NEAR:
+                            continue
+                        r = THING_BODY[name] + body
+                        mx, _, mz = game(m)
+                        avoid.append({"name": name, "x": mx, "z": mz, "r": round(r * 100, 1)})
+                        say("Link's way: keeps out of %s (no %s object): %.2f m round (%.1f, %.1f), its %.2f m and Link's %.2f m%s" % (
+                            name, NO_LINK_ZONE, r, mx, mz, THING_BODY[name], body, "" if size else " (no LinkSize: an estimate)"))
+                if avoid:
+                    spot["avoid"] = avoid
+                else:
+                    say("Link's way: nothing to keep out of (no %s object, no island thing near LinkSpot): straight there" % NO_LINK_ZONE)
                 actors["dyer"]["appearance_spot"] = spot
         lamp_pieces = [bpy.data.objects[n] for n, g in taken.items() if g == "lamp"]
         for fid, (lamp_name, empty_name) in FLAMES.items():
