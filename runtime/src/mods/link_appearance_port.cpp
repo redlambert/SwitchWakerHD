@@ -54,6 +54,7 @@
 #include "../gfx/renderer.h"
 #include "../aspect.h"
 #include "../shadow_switch.h"  // (build 19) the sun's shadow map left out while the page is open
+#include "../tev_hook.h"  // (build 20) Link's own light while the page is open
 #include "story_notebook_game.h"
 #include "story_notebook_page.h"
 #include "story_scenes.h"
@@ -931,7 +932,9 @@ struct LightTest {
     std::vector<uint32_t> before;
 } g_light;
 uint32_t light_record() { return game_lights::memory() ? game_lights::memory() + (game_lights::kSlots - 1) * game_lights::kRecordBytes : 0; }
+void key_off();
 void light_off(Cpu* c) {
+    key_off();
     if (g_light.shadows) {
         shadow_switch::off = false;
         g_light.shadows = false;
@@ -963,7 +966,88 @@ void log_sun(uint32_t play, uint32_t link) {
         "(0: behind Link, 180: behind the camera, plus: to the right), %.0f from where Link faces (0: in front of him); time %02d:%02d",
         up, wrap_pi(az - view) * 180 / kPi, wrap_pi(az - heading) * 180 / kPi, minutes / 60, minutes % 60);
 }
+// (build 20) Link's own light while the page is open at his spot. Alec (19:22): turning the tree's shadow off is
+// not enough (at 12:00 the sun was 57 degrees up and 17 degrees from where the camera looks: behind Link, log
+// wwhd_2026-12-07_19-25-26); he wants it from slightly to the camera's right, about 3/4 of Link lit and 1/4 in
+// shade (19:30). Each actor's light state (dKy_tevstr_c, actor +0x110, interp.cpp) holds the world position its
+// toon light comes from (+0x84, which settingTevStruct_plightcol_plus eases toward a near point light, interp_fx.cpp).
+// After settingTevStruct sets Link's (tev_hook.h), that position is put far off in the wanted direction, so only his
+// light changes: the sun's colour, the time and everything else stay the game's. The game's copy in camera space
+// (+0x0) is written too when the first call shows it is the world one turned by the view matrix (view +0x1E4).
+// WWHD_APPEARANCE_KEY=<round>,<up> in degrees (default 45,40: round from the camera to its right; negative: its
+// left); WWHD_APPEARANCE_KEY=0 leaves Link's light alone.
+constexpr uint32_t kTevstr = 0x110, kTevLightWorld = 0x84, kTevLightView = 0x0;
+struct KeyLight {
+    std::atomic<bool> on{false};
+    uint32_t link = 0, play = 0;
+    float world[3] = {};
+    int calls = 0;
+    bool checked = false, view_too = false;
+} g_key;
+void key_after(uint32_t /*type*/, uint32_t pos, uint32_t tevstr) {
+    if (!g_key.on.load(std::memory_order_relaxed)) return;
+    const uint32_t link = g_key.link;
+    if (!link || (tevstr != link + kTevstr && pos != link + kPos)) return;
+    const uint32_t view = ld32(g_key.play + 0x5FA4);
+    float m[12] = {};
+    for (int i = 0; i < 12; i++) m[i] = view ? float(ldf32(view + 0x1E4 + 4 * uint32_t(i))) : 0.0f;
+    auto turn = [&](const float w[3], float out[3]) {
+        for (int r = 0; r < 3; r++) out[r] = m[r * 4] * w[0] + m[r * 4 + 1] * w[1] + m[r * 4 + 2] * w[2] + m[r * 4 + 3];
+    };
+    if (!g_key.checked) {  // the first call: what the game had, and whether +0x0 is +0x84 in camera space
+        g_key.checked = true;
+        float w[3], v[3], t[3];
+        for (int i = 0; i < 3; i++)
+            w[i] = float(ldf32(tevstr + kTevLightWorld + 4 * uint32_t(i))), v[i] = float(ldf32(tevstr + kTevLightView + 4 * uint32_t(i)));
+        turn(w, t);
+        const float err = std::hypot(std::hypot(t[0] - v[0], t[1] - v[1]), t[2] - v[2]), size = std::hypot(std::hypot(v[0], v[1]), v[2]);
+        g_key.view_too = view && size > 1 && err < size * 0.02f;
+        LOG("[appearance] Link's light: his light state at %08X (%s); the game's light at world (%.0f, %.0f, %.0f), camera (%.0f, %.0f, %.0f), "
+            "the world one turned (%.0f, %.0f, %.0f): %s",
+            tevstr, tevstr == link + kTevstr ? "Link +0x110" : "found by his position", w[0], w[1], w[2], v[0], v[1], v[2], t[0], t[1], t[2],
+            g_key.view_too ? "the same, both written" : "not the same, only the world one written");
+    }
+    for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightWorld + 4 * uint32_t(i), g_key.world[i]);
+    if (g_key.view_too) {
+        float t[3];
+        turn(g_key.world, t);
+        for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightView + 4 * uint32_t(i), t[i]);
+    }
+    g_key.calls++;
+}
+void key_on(uint32_t play, uint32_t link) {
+    float round_deg = 45, up_deg = 40;
+    if (const char* e = getenv("WWHD_APPEARANCE_KEY")) {
+        if (std::strcmp(e, "0") == 0) {
+            LOG("[appearance] Link's light: the game's (WWHD_APPEARANCE_KEY=0)");
+            return;
+        }
+        sscanf(e, "%f,%f", &round_deg, &up_deg);
+    }
+    // from Link toward the camera (the shot's eye), turned toward the camera's right (place_camera: looking along -f,
+    // its right is (f.z, -f.x))
+    const float lx = float(ldf32(link + kPos)), ly = float(ldf32(link + kPos + 4)), lz = float(ldf32(link + kPos + 8));
+    float fx = g_stage.shot_eye[0] - lx, fz = g_stage.shot_eye[2] - lz;
+    const float d = std::hypot(fx, fz);
+    if (d < 1) return;
+    fx /= d, fz /= d;
+    const float a = round_deg * float(kPi) / 180, u = up_deg * float(kPi) / 180;
+    const float hx = fx * std::cos(a) + fz * std::sin(a), hz = fz * std::cos(a) - fx * std::sin(a);
+    constexpr float kFar = 10000;  // far off, as the sun's is (a near point would light him unevenly from head to feet)
+    g_key.world[0] = lx + hx * std::cos(u) * kFar, g_key.world[1] = ly + 44 + std::sin(u) * kFar, g_key.world[2] = lz + hz * std::cos(u) * kFar;
+    g_key.link = link, g_key.play = play, g_key.calls = 0, g_key.checked = false;
+    tev_hook::after = key_after;
+    g_key.on = true;
+    LOG("[appearance] Link's light: from %.0f degrees round to the camera's %s, %.0f degrees up (WWHD_APPEARANCE_KEY=<round>,<up>)",
+        std::fabs(round_deg), round_deg >= 0 ? "right" : "left", up_deg);
+}
+void key_off() {
+    if (!g_key.on) return;
+    g_key.on = false;
+    LOG("[appearance] Link's light: back to the game's (%d of his light settings changed)", g_key.calls);
+}
 void light_on(Cpu* c, uint32_t play, uint32_t link) {
+    key_on(play, link);
     const char* sh = getenv("WWHD_APPEARANCE_SHADOWS");
     if (!(sh && *sh == '1') && !g_light.shadows) {
         shadow_switch::left_out = 0;

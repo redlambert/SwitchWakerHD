@@ -1,3 +1,4 @@
+#include "tev_hook.h"  // (build 20) a mod's change to a light state after settingTevStruct
 #include <thread>
 #include <chrono>
 #include <atomic>
@@ -641,7 +642,9 @@ extern "C" void hook_025626A4(Cpu* c) {
     static FILE* f = getenv("WWHD_TEVLOG") ? fopen(getenv("WWHD_TEVLOG"), "w") : nullptr;
     if (f) fprintf(f, "%llu %d %d %08X %08X %08X\n", (unsigned long long)interp::logic_steps(), interp::hold_pass() ? 0 : 1, (int)c->r[4], c->r[5], c->r[6], c->lr);
     interp_tevstr_keep(c->r[6]);  // (interp.cpp: passes without logic leave it as the step's logic left it)
+    const uint32_t type = c->r[4], pos = c->r[5], tevstr = c->r[6];
     f_025626A4_orig(c);
+    if (auto after = tev_hook::after) after(type, pos, tevstr);  // (build 20, tev_hook.h)
 }
 void interp_exact_cull(Cpu* c, void (*orig)(Cpu*));  // interp.cpp
 // debug: WWHD_CULLLOG=path: fopAcM_cullingCheck (025D6CE8): step, full, actor, result
