@@ -7,7 +7,8 @@
 # The runtime's f_XXXXXXXX_orig still links: the recompiler forwards it to the game's function.
 # (Dec 7 2026, build 22) 027987BC (updateShadowSurface) and 027FB678 (uploadShadowEnvironment) are no longer left
 # out: Link's color picker mode casts the shadows from Link's light through them (shadow_hook.h). A few calls a frame
-# on the render threads; at 30 fps their interpolation code calls the game's function straight away.
+# on the render threads; at 30 fps their interpolation code calls the game's function straight away. (build 24)
+# 027C93A8 (the shadow cascade job's setup) too: the same mode turns the shadows' light before the cascades are fitted.
 020CDF78  # interp_fx.cpp: daBoomerang_blur_c::draw: boomerang trail drawn at the pass fraction (interp_fx.cpp)
 02103B30  # interp_fx.cpp: daBwdg_packet_c::prepare: Molgera's sand floor heights between the steps (interp_fx.cpp)
 0215F9E4  # interp_fx.cpp: daGFlag_packet_c::update: boat-race goal flag cloth between the steps (interp_fx.cpp)
@@ -52,7 +53,6 @@
 02612E64  # resmgr_sync.cpp: ResMgr_loadArchive: an archive from a loaded pack only when its heap holds it (resmgr_fit.
 02732D3C  # interp_fx.cpp: HD 3D layer overlay pass: the frame blur's per-frame share of a logic step (interp_fx.cpp)
 02736C10  # interp_fx.cpp: hdLayerShadow drawShadowPass: cascade split distances put back after the pass is painted (
-027C93A8  # interp.cpp: shadow cascade setup (worker): the step's exact camera on passes before a logic pass (inte
 027F093C  # j3d_draw_guard.cpp: J3DDrawBuffer::frameInit
 027F0C14  # j3d_draw_guard.cpp: J3DDrawBuffer::entryZSort: a packet in a bucket already is not entered again
 027F0DA8  # j3d_draw_guard.cpp: J3DDrawBuffer::entryNonSort

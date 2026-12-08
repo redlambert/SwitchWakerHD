@@ -984,37 +984,86 @@ struct KeyLight {
     std::atomic<bool> on{false};
     uint32_t link = 0, play = 0;
     float world[3] = {};
-    int calls = 0;
+    int calls = 0, view_calls = 0;
     bool checked = false, view_too = false;
 } g_key;
+// (build 24) Link's light in the copy his shading reads. Builds 20 to 23 wrote only the world copy (+0x84): the camera
+// copy (+0x0) never matched play +0x5FA4's matrix (+0x1E4), so it was left as the game's, and in Alec's 01:00 video
+// nothing on Link's front changed in any test. The log's numbers: the camera copy is the world one seen from the
+// shot's eye ((23841, 77782, -155024) less the eye (3135, 508, -201388) turned about the up axis is (-15079, 77274,
+// -48488): same length, same height). So now, at each call, the matrix that turns the game's own world copy into its
+// camera copy is found (j3dSys's view matrix GD 104B45F8, then play's +0x1E4, each as it is and transposed; else
+// the turn about the up axis that maps them, from the camera's eye play +0x5AF8 +0xDC) and Link's light goes into
+// both copies through it. Logged once: which one matched and how close
+const uint32_t kJ3dView = GD(0x104B45F8);
+bool key_view(uint32_t tevstr, const float w[3], float out[3], int& how) {
+    float gw[3], gv[3];
+    for (int i = 0; i < 3; i++)
+        gw[i] = float(ldf32(tevstr + kTevLightWorld + 4 * uint32_t(i))), gv[i] = float(ldf32(tevstr + kTevLightView + 4 * uint32_t(i)));
+    const float size = std::hypot(std::hypot(gv[0], gv[1]), gv[2]);
+    if (!(size > 1)) return false;
+    auto close = [&](const float t[3]) { return std::hypot(std::hypot(t[0] - gv[0], t[1] - gv[1]), t[2] - gv[2]) < size * 0.02f; };
+    const uint32_t pv = ld32(g_key.play + 0x5FA4);
+    const uint32_t mats[2] = {kJ3dView, pv ? pv + 0x1E4 : 0};
+    for (int k = 0; k < 4; k++) {
+        const uint32_t a = mats[k / 2];
+        if (!a) continue;
+        float m[12];
+        for (int i = 0; i < 12; i++) m[i] = float(ldf32(a + 4 * uint32_t(i)));
+        const bool tr = k % 2;
+        auto turn = [&](const float v[3], float o[3]) {
+            for (int r = 0; r < 3; r++)
+                o[r] = (tr ? m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] : m[r * 4] * v[0] + m[r * 4 + 1] * v[1] + m[r * 4 + 2] * v[2]) + m[r * 4 + 3];
+        };
+        float t[3];
+        turn(gw, t);
+        if (!close(t)) continue;
+        turn(w, out);
+        how = k;
+        return true;
+    }
+    // the turn about the up axis from the eye
+    const uint32_t cam = ld32(g_key.play + 0x5AF8);
+    if (!cam) return false;
+    float e[3], u[3];
+    for (int i = 0; i < 3; i++) e[i] = float(ldf32(cam + 0xDC + 4 * uint32_t(i))), u[i] = gw[i] - e[i];
+    const float uh = std::hypot(u[0], u[2]), vh = std::hypot(gv[0], gv[2]);
+    if (!(uh > 1) || std::fabs(uh - vh) > size * 0.02f || std::fabs(u[1] - gv[1]) > size * 0.02f) return false;
+    const float a = std::atan2(u[2], u[0]) - std::atan2(gv[2], gv[0]);
+    const float c = std::cos(a), s = std::sin(a);
+    const float d[3] = {w[0] - e[0], w[1] - e[1], w[2] - e[2]};
+    out[0] = d[0] * c + d[2] * s, out[1] = d[1], out[2] = -d[0] * s + d[2] * c;
+    // (the same turn on the game's own: it must give its camera copy back)
+    const float t[3] = {u[0] * c + u[2] * s, u[1], -u[0] * s + u[2] * c};
+    if (!close(t)) return false;
+    how = 4;
+    return true;
+}
 void key_after(uint32_t /*type*/, uint32_t pos, uint32_t tevstr) {
     if (!g_key.on.load(std::memory_order_relaxed)) return;
     const uint32_t link = g_key.link;
     if (!link || (tevstr != link + kTevstr && pos != link + kPos)) return;
-    const uint32_t view = ld32(g_key.play + 0x5FA4);
-    float m[12] = {};
-    for (int i = 0; i < 12; i++) m[i] = view ? float(ldf32(view + 0x1E4 + 4 * uint32_t(i))) : 0.0f;
-    auto turn = [&](const float w[3], float out[3]) {
-        for (int r = 0; r < 3; r++) out[r] = m[r * 4] * w[0] + m[r * 4 + 1] * w[1] + m[r * 4 + 2] * w[2] + m[r * 4 + 3];
-    };
-    if (!g_key.checked) {  // the first call: what the game had, and whether +0x0 is +0x84 in camera space
+    float v[3];
+    int how = -1;
+    const bool view = key_view(tevstr, g_key.world, v, how);
+    if (!g_key.checked) {
         g_key.checked = true;
-        float w[3], v[3], t[3];
+        float w[3], gv[3];
         for (int i = 0; i < 3; i++)
-            w[i] = float(ldf32(tevstr + kTevLightWorld + 4 * uint32_t(i))), v[i] = float(ldf32(tevstr + kTevLightView + 4 * uint32_t(i)));
-        turn(w, t);
-        const float err = std::hypot(std::hypot(t[0] - v[0], t[1] - v[1]), t[2] - v[2]), size = std::hypot(std::hypot(v[0], v[1]), v[2]);
-        g_key.view_too = view && size > 1 && err < size * 0.02f;
-        LOG("[appearance] Link's light: his light state at %08X (%s); the game's light at world (%.0f, %.0f, %.0f), camera (%.0f, %.0f, %.0f), "
-            "the world one turned (%.0f, %.0f, %.0f): %s",
-            tevstr, tevstr == link + kTevstr ? "Link +0x110" : "found by his position", w[0], w[1], w[2], v[0], v[1], v[2], t[0], t[1], t[2],
-            g_key.view_too ? "the same, both written" : "not the same, only the world one written");
+            w[i] = float(ldf32(tevstr + kTevLightWorld + 4 * uint32_t(i))), gv[i] = float(ldf32(tevstr + kTevLightView + 4 * uint32_t(i)));
+        static const char* const kHow[] = {"j3dSys's view matrix", "j3dSys's view matrix, transposed", "play's +0x1E4 matrix",
+                                           "play's +0x1E4 matrix, transposed", "the turn about the up axis from the camera's eye"};
+        LOG("[appearance] Link's light: his light state at %08X (%s); the game's light at world (%.0f, %.0f, %.0f), camera (%.0f, %.0f, %.0f); %s",
+            tevstr, tevstr == link + kTevstr ? "Link +0x110" : "found by his position", w[0], w[1], w[2], gv[0], gv[1], gv[2],
+            view ? (std::string("the camera copy written too, through ") + kHow[how]).c_str()
+                 : "NO way found from the world copy to the camera copy: only the world one written");
+        if (view) LOG("[appearance] Link's light: written at world (%.0f, %.0f, %.0f), camera (%.0f, %.0f, %.0f)", g_key.world[0], g_key.world[1],
+                      g_key.world[2], v[0], v[1], v[2]);
     }
     for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightWorld + 4 * uint32_t(i), g_key.world[i]);
-    if (g_key.view_too) {
-        float t[3];
-        turn(g_key.world, t);
-        for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightView + 4 * uint32_t(i), t[i]);
+    if (view) {
+        for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightView + 4 * uint32_t(i), v[i]);
+        g_key.view_calls++;
     }
     g_key.calls++;
 }
@@ -1038,7 +1087,7 @@ void key_on(uint32_t play, uint32_t link) {
     const float hx = fx * std::cos(a) + fz * std::sin(a), hz = fz * std::cos(a) - fx * std::sin(a);
     constexpr float kFar = 10000;  // far off, as the sun's is (a near point would light him unevenly from head to feet)
     g_key.world[0] = lx + hx * std::cos(u) * kFar, g_key.world[1] = ly + 44 + std::sin(u) * kFar, g_key.world[2] = lz + hz * std::cos(u) * kFar;
-    g_key.link = link, g_key.play = play, g_key.calls = 0, g_key.checked = false;
+    g_key.link = link, g_key.play = play, g_key.calls = 0, g_key.view_calls = 0, g_key.checked = false;
     tev_hook::after = key_after;
     g_key.on = true;
     LOG("[appearance] Link's light: from %.0f degrees round to the camera's %s, %.0f degrees up (WWHD_APPEARANCE_KEY=<round>,<up>)",
@@ -1047,43 +1096,39 @@ void key_on(uint32_t play, uint32_t link) {
 void key_off() {
     if (!g_key.on) return;
     g_key.on = false;
-    LOG("[appearance] Link's light: back to the game's (%d of his light settings changed)", g_key.calls);
+    LOG("[appearance] Link's light: back to the game's (%d of his light settings changed, %d with the camera copy too)", g_key.calls, g_key.view_calls);
 }
 // (build 21) The shadows cast from Link's light. Alec (22:18): shadows on (Link, the Fdai and what else stands
 // there cast them), his light on about 3/4 of him with the cel band, and the time and the game's settings untouched.
-// (build 23) What the 00:16 log (build 22) showed: updateShadowSurface (027987BC) ran (its surface holds no unit
-// vector), uploadShadowEnvironment (027FB678) ran 176975 times on 1651 different objects while the page was open (it
-// is not one environment: it uploads many), and three objects 0x860 apart next to the layer (3B5B17B0, 3B5B2010,
-// 3B5B2810) hold the sun's direction exactly at +0x94; another (487409FC) holds a vector 10 degrees off it at +0x2A8
-// and +0x2F0. Build 22 never wrote them: it gave up after 4 calls and moved the sun's position during the calls
-// instead, which changed nothing (the shadows still came from the sun). Which of these the shadows are cast from is
-// not known, so this build tries them in turn while the page is open, 5 seconds each, over and over (seconds since
-// the page opened: 0-5 test 0, 5-10 test 1, ...), and logs each change:
-//   0  the game's own (the sun's shadows, nothing changed)
-//   1  the exact sun-direction spots (within 3 degrees) written only during their own upload calls
-//   2  the exact spots written all the time (each frame and before every shadow call), put back on leaving the test
-//   3  test 2 plus the near spots (3 to 14 degrees off, e.g. 487409FC +0x2A8 / +0x2F0)
-//   4  the sun's position (g_env_light +0xA34, +0x98) moved to Link's light's direction all the time: this also turns
-//      the world's light (shown so the difference is visible)
-// WWHD_APPEARANCE_SHADOW_AIM=<0..4> holds one test; =leave leaves the shadow map out (builds 19, 20); =off: test 0.
+// (build 24) What the 01:00 log and video (build 23's five tests) showed: three objects 0x860 apart next to the
+// layer (3B5B17B0, 3B5B2010, 3B5B2810) hold the shadows' light orientation: three rows at +0x74, +0x84, +0x94 (a 3x4
+// rotation, no translation; the last row the sun's direction). The shadow cascades ("shadow_unit_0", 3B5A6C18, from
+// the surface's +0x2C0) carry the same rows, worked out from it. Writing only the last row (tests 2 and 3) made the
+// background's shadows change and flicker: half a rotation, and the game rewriting it. So now the whole orientation
+// is turned: the rotation that takes the sun's direction to Link's light's is applied to the game's own three rows
+// (kept from the last time they held the sun's), each pass of the page (place_shot) and before every shadow call:
+// updateShadowSurface 027987BC, uploadShadowEnvironment 027FB678 and (build 24: no longer left out on the Switch) the
+// cascade job's setup 027C93A8, which fits the cascades around the view. Written only while the rows still form a
+// rotation holding the sun's direction or ours (an object since freed is left alone). After each updateShadowSurface
+// the cascades are read: how many frames they follow Link's light, the sun's, or neither, logged at close.
+// WWHD_APPEARANCE_SHADOW_AIM=off: the sun's shadows; =leave: the shadow map left out (builds 19, 20)
 struct ShadowAim {
     std::atomic<bool> on{false};
+    bool turning = true;
     float dir[3] = {}, sun[3] = {};  // toward Link's light; toward the sun when the page opened
+    float q[9] = {};                 // the rotation taking sun to dir
     std::mutex m;
     struct Spot { uint32_t addr; float sign, deg; };
     std::vector<Spot> spots;  // every match found so far (each address once)
     std::set<uint32_t> scanned, spot_addrs;
-    int fixed = -1;           // a held test (WWHD_APPEARANCE_SHADOW_AIM=0..4), else -1: in turn
-    int test = 0;
-    std::chrono::steady_clock::time_point opened;
-    std::map<uint32_t, uint32_t> saved;   // persistent writes: the game's word before the first one
+    std::map<uint32_t, std::array<float, 9>> game_rows;  // per orientation (its last row's address): the game's rows
+    std::map<uint32_t, uint32_t> saved;   // written words: the game's word before the first write
     std::map<uint32_t, uint32_t> written; // and the word written
     uint64_t calls = 0, writes = 0, kept = 0;
-    int logged = 0, dumps = 0;
+    uint64_t casc_ours = 0, casc_sun = 0, casc_none = 0, casc_mixed = 0;
+    int logged = 0, dumps = 0, casc_logged = 0;
     unsigned objects = 0;
 } g_aim;
-struct AimWrite { uint32_t addr, old, ours; };
-thread_local std::vector<AimWrite> t_aim_writes;
 bool aim_guest(uint32_t a) { return a >= 0x10000000 && a < 0x4FFFF000; }
 float aim_dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 // unit vectors in [a, a + n) near the sun's direction (within 14 degrees, or its opposite): returned; logged when
@@ -1133,42 +1178,78 @@ void aim_hold(uint32_t addr, float v) {
     g_aim.written[addr] = ld32(addr);
     g_aim.writes++;
 }
-// (under g_aim.m) the persistent writes put back (a word the game changed since keeps the game's)
+// (under g_aim.m) the writes put back (a word the game changed since keeps the game's)
 void aim_release() {
     for (const auto& [addr, old] : g_aim.saved)
         if (ld32(addr) == g_aim.written[addr]) st32(addr, old);
         else g_aim.kept++;
     g_aim.saved.clear(), g_aim.written.clear();
 }
-// (under g_aim.m) the current test's persistent writes, again (each frame and before every shadow call)
+// the rotation (row-major 3x3) taking unit a to unit b
+void aim_rotation(const float a[3], const float b[3], float r[9]) {
+    const float v[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    const float c = aim_dot(a, b), k = 1.0f / std::max(1e-6f, 1.0f + c);
+    const float vx[9] = {0, -v[2], v[1], v[2], 0, -v[0], -v[1], v[0], 0};
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            float vv = 0;
+            for (int t = 0; t < 3; t++) vv += vx[i * 3 + t] * vx[t * 3 + j];
+            r[i * 3 + j] = (i == j ? 1.0f : 0.0f) + vx[i * 3 + j] + vv * k;
+        }
+}
+// (under g_aim.m) the light orientations turned to Link's light (each pass and before every shadow call)
 void aim_apply() {
-    if (g_aim.test == 2 || g_aim.test == 3) {
-        for (const auto& s : g_aim.spots) {
-            if (s.deg >= 3 && g_aim.test == 2) continue;
-            // only while the words still hold the sun's direction or ours (an object since freed and its memory used
-            // for something else is left alone)
-            float v[3];
-            for (int i = 0; i < 3; i++) v[i] = float(ldf32(s.addr + 4 * uint32_t(i)));
-            if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]) || std::fabs(std::sqrt(aim_dot(v, v)) - 1) > 0.01f) continue;
-            if (std::fabs(aim_dot(v, g_aim.sun)) < 0.97f && std::fabs(aim_dot(v, g_aim.dir)) < 0.999f) continue;
-            for (int i = 0; i < 3; i++) aim_hold(s.addr + 4 * uint32_t(i), s.sign * g_aim.dir[i]);
+    if (!g_aim.turning) return;
+    for (const auto& sp : g_aim.spots) {
+        if (sp.deg >= 3 || sp.addr < 0x10000020) continue;
+        float r[3][3];
+        for (int k = 0; k < 3; k++)
+            for (int i = 0; i < 3; i++) r[k][i] = float(ldf32(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i)));
+        bool rot = true;
+        for (int k = 0; k < 3 && rot; k++) {
+            if (!std::isfinite(r[k][0]) || !std::isfinite(r[k][1]) || !std::isfinite(r[k][2]) || std::fabs(aim_dot(r[k], r[k]) - 1) > 0.02f) rot = false;
+            for (int l = k + 1; l < 3 && rot; l++)
+                if (std::fabs(aim_dot(r[k], r[l])) > 0.02f) rot = false;
         }
-    } else if (g_aim.test == 4) {
-        const uint32_t sun = ld32(kEnvLight + 0xA34), play = g_key.play, cam = play ? ld32(play + 0x5AF8) : 0;
-        if (!aim_guest(sun) || !aim_guest(cam)) return;
-        float eye[3], dist = 0;
-        for (int i = 0; i < 3; i++) {
-            eye[i] = float(ldf32(cam + 0xDC + 4 * uint32_t(i)));
-            const float s = float(ldf32(sun + 0x98 + 4 * uint32_t(i))) - eye[i];
-            dist += s * s;
+        if (!rot) continue;
+        const float sun_d = aim_dot(r[2], g_aim.sun) * sp.sign, ours_d = aim_dot(r[2], g_aim.dir) * sp.sign;
+        auto& game = g_aim.game_rows[sp.addr];
+        if (sun_d > 0.999f) {  // the game's own: kept (the sun moves with the clock)
+            for (int k = 0; k < 3; k++)
+                for (int i = 0; i < 3; i++) game[k * 3 + i] = r[k][i];
+        } else if (ours_d < 0.999f || std::fabs(game[8]) + std::fabs(game[7]) + std::fabs(game[6]) == 0) {
+            continue;  // neither the sun's nor ours
         }
-        dist = std::sqrt(dist);
-        if (!(dist > 1)) dist = 8000;
-        for (int i = 0; i < 3; i++) aim_hold(sun + 0x98 + 4 * uint32_t(i), eye[i] + g_aim.dir[i] * dist);
+        for (int k = 0; k < 3; k++)
+            for (int i = 0; i < 3; i++) {
+                float v = 0;
+                for (int t = 0; t < 3; t++) v += g_aim.q[i * 3 + t] * game[k * 3 + t];
+                aim_hold(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i), v);
+            }
+    }
+}
+// (under g_aim.m) after updateShadowSurface: do the cascades follow Link's light, the sun's, or neither?
+void aim_check_cascades(uint32_t surface) {
+    const uint32_t n = ld32(surface + 0x254), casc = ld32(surface + 0x2C0);
+    if (n == 0 || n > 8 || !aim_guest(casc) || !aim_guest(casc + n * 0x5B4)) return;
+    int ours = 0, sun = 0;
+    for (uint32_t o = 0; o + 12 <= n * 0x5B4; o += 4) {
+        float v[3];
+        for (int i = 0; i < 3; i++) v[i] = float(ldf32(casc + o + 4 * uint32_t(i)));
+        if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]) || std::fabs(aim_dot(v, v) - 1) > 0.02f) continue;
+        if (std::fabs(aim_dot(v, g_aim.dir)) > 0.999f) ours++;
+        else if (std::fabs(aim_dot(v, g_aim.sun)) > 0.999f) sun++;
+    }
+    if (ours && !sun) g_aim.casc_ours++;
+    else if (sun && !ours) g_aim.casc_sun++;
+    else if (ours && sun) g_aim.casc_mixed++;
+    else g_aim.casc_none++;
+    if (g_aim.casc_logged < 3) {
+        g_aim.casc_logged++;
+        LOG("[appearance] shadows: the cascades after updateShadowSurface: %d vector(s) of Link's light, %d of the sun's", ours, sun);
     }
 }
 void aim_before(int kind, uint32_t obj) {
-    t_aim_writes.clear();
     if (!g_aim.on.load(std::memory_order_acquire)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     g_aim.calls++;
@@ -1177,65 +1258,27 @@ void aim_before(int kind, uint32_t obj) {
         std::vector<ShadowAim::Spot> found;
         if (kind == 0) {
             aim_scan("the shadow surface", obj, 0x2C0, true, &found);
-            aim_scan("its layer (not written)", obj - 0x610, 0x610, true, nullptr);
             const uint32_t n = ld32(obj + 0x254), casc = ld32(obj + 0x2C0);
             if (n > 0 && n <= 8) aim_scan("its cascades (not written)", casc, n * 0x5B4, true, nullptr);
-            static bool env_logged = false;
-            if (!env_logged) env_logged = true, aim_scan("g_env_light (not written)", kEnvLight, 0x1100, true, nullptr);
         } else if (kind == 1) {
             aim_scan("an uploaded environment", obj, 0x400, false, &found);
         } else {
             aim_scan("the culling cascade job's object (r3, not written)", obj, 0x400, true, nullptr);
         }
-        for (const auto& s : found)
-            if (g_aim.spot_addrs.insert(s.addr).second) g_aim.spots.push_back(s);
+        for (const auto& sp : found)
+            if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
     }
-    if (kind == 2) return;
-    if (g_aim.test == 1) {
-        for (const auto& s : g_aim.spots) {
-            if (s.deg >= 3 || s.addr < obj || s.addr >= obj + 0x400) continue;
-            for (int i = 0; i < 3; i++) {
-                const uint32_t a = s.addr + 4 * uint32_t(i);
-                const uint32_t old = ld32(a);
-                stf32(a, s.sign * g_aim.dir[i]);
-                t_aim_writes.push_back({a, old, ld32(a)});
-            }
-            g_aim.writes++;
-        }
-    } else {
-        aim_apply();
-    }
+    aim_apply();
 }
-void aim_after(int kind, uint32_t /*obj*/) {
-    if (kind == 2 || t_aim_writes.empty()) return;
+void aim_after(int kind, uint32_t obj) {
+    if (kind != 0 || !g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
-    for (auto it = t_aim_writes.rbegin(); it != t_aim_writes.rend(); ++it)
-        if (ld32(it->addr) == it->ours) st32(it->addr, it->old);
-    t_aim_writes.clear();
+    aim_check_cascades(obj);
 }
-const char* aim_test_name(int t) {
-    switch (t) {
-    case 0: return "the game's own (the sun's shadows)";
-    case 1: return "the exact sun-direction spots, during their own upload calls";
-    case 2: return "the exact spots, all the time";
-    case 3: return "the exact and the near spots, all the time";
-    default: return "the sun's position moved (the world's light turns too)";
-    }
-}
-// each pass while the page is open (place_shot): the test of this moment, and its writes again
+// each pass while the page is open (place_shot)
 void aim_tick() {
     if (!g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
-    const float secs = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_aim.opened).count();
-    const int test = g_aim.fixed >= 0 ? g_aim.fixed : int(secs / 5) % 5;
-    if (test != g_aim.test) {
-        aim_release();
-        g_aim.test = test;
-        int exact = 0;
-        for (const auto& s : g_aim.spots) exact += s.deg < 3;
-        LOG("[appearance] shadows test %d at %.1f s after the page opened: %s (%d exact spot(s), %zu in all)", test, secs, aim_test_name(test), exact,
-            g_aim.spots.size());
-    }
     aim_apply();
 }
 void aim_on(uint32_t play, uint32_t link) {
@@ -1264,30 +1307,28 @@ void aim_on(uint32_t play, uint32_t link) {
     const float dl = std::sqrt(aim_dot(d, d)), sl = std::sqrt(aim_dot(s, s));
     if (!(dl > 0) || !(sl > 0)) return;
     for (int i = 0; i < 3; i++) g_aim.dir[i] = d[i] / dl, g_aim.sun[i] = s[i] / sl;
-    g_aim.fixed = mode == "off" ? 0 : (mode.size() == 1 && mode[0] >= '0' && mode[0] <= '4') ? mode[0] - '0' : -1;
-    g_aim.test = g_aim.fixed >= 0 ? g_aim.fixed : 0;
-    g_aim.spots.clear(), g_aim.spot_addrs.clear(), g_aim.scanned.clear(), g_aim.saved.clear(), g_aim.written.clear();
+    aim_rotation(g_aim.sun, g_aim.dir, g_aim.q);
+    g_aim.turning = mode != "off" && mode != "0";
+    g_aim.spots.clear(), g_aim.spot_addrs.clear(), g_aim.scanned.clear(), g_aim.saved.clear(), g_aim.written.clear(), g_aim.game_rows.clear();
     g_aim.calls = g_aim.writes = g_aim.kept = 0;
-    g_aim.objects = 0;
-    g_aim.opened = std::chrono::steady_clock::now();
+    g_aim.casc_ours = g_aim.casc_sun = g_aim.casc_none = g_aim.casc_mixed = 0;
+    g_aim.objects = 0, g_aim.casc_logged = 0;
     shadow_hook::before = aim_before;
     shadow_hook::after = aim_after;
     g_aim.on.store(true, std::memory_order_release);
-    LOG("[appearance] shadows: cast from Link's light (%.2f, %.2f, %.2f) while the page is open; the sun's direction (%.2f, %.2f, %.2f), "
-        "%.0f degrees apart; %s", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0], g_aim.sun[1], g_aim.sun[2],
-        std::acos(std::clamp(aim_dot(g_aim.dir, g_aim.sun), -1.0f, 1.0f)) * 180 / float(kPi),
-        g_aim.fixed >= 0 ? "one test held (WWHD_APPEARANCE_SHADOW_AIM)" : "tests 0 to 4 in turn, 5 seconds each");
-    LOG("[appearance] shadows test 0 at 0.0 s after the page opened: %s", aim_test_name(g_aim.test));
+    LOG("[appearance] shadows: %s Link's light (%.2f, %.2f, %.2f) while the page is open; the sun's direction (%.2f, %.2f, %.2f), %.0f degrees apart",
+        g_aim.turning ? "cast from" : "the sun's (WWHD_APPEARANCE_SHADOW_AIM=off), not", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0],
+        g_aim.sun[1], g_aim.sun[2], std::acos(std::clamp(aim_dot(g_aim.dir, g_aim.sun), -1.0f, 1.0f)) * 180 / float(kPi));
 }
 void aim_off() {
     if (!g_aim.on.exchange(false)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     aim_release();
-    int exact = 0;
-    for (const auto& s : g_aim.spots) exact += s.deg < 3;
-    LOG("[appearance] shadows: back to the sun's (%llu shadow call(s) on %u object(s); %zu spot(s), %d exact; %llu write(s); %llu word(s) the game "
-        "had changed meanwhile, left as the game's)", (unsigned long long)g_aim.calls, g_aim.objects, g_aim.spots.size(), exact,
-        (unsigned long long)g_aim.writes, (unsigned long long)g_aim.kept);
+    LOG("[appearance] shadows: back to the sun's (%llu shadow call(s) on %u object(s); %zu light orientation(s) turned, %llu word(s) written, %llu the "
+        "game had changed meanwhile; the cascades after updateShadowSurface: Link's light %llu time(s), the sun's %llu, both %llu, neither %llu)",
+        (unsigned long long)g_aim.calls, g_aim.objects, g_aim.game_rows.size(), (unsigned long long)g_aim.writes, (unsigned long long)g_aim.kept,
+        (unsigned long long)g_aim.casc_ours, (unsigned long long)g_aim.casc_sun, (unsigned long long)g_aim.casc_mixed,
+        (unsigned long long)g_aim.casc_none);
 }
 void light_on(Cpu* c, uint32_t play, uint32_t link) {
     key_on(play, link);
