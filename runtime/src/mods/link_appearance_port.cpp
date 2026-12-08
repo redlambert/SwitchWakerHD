@@ -909,7 +909,7 @@ void place_camera(Cpu* c) {
 // to see whether such a light gives him the bright cel-shading band. WWHD_APPEARANCE_LIGHT=0 in settings.ini [dev]
 // leaves it out; WWHD_APPEARANCE_LIGHT_POWER (default 400) and WWHD_APPEARANCE_LIGHT_COLOUR (r,g,b, default
 // 800,800,800; the lamps hold 600,400,120) change it. The game's environment-light words it changes are logged.
-constexpr uint32_t kPlightSet = GC(0x025564B4), kPlightCut = GC(0x0255A374), kLightCt = GC(0x025637D4);
+const uint32_t kPlightSet = GC(0x025564B4), kPlightCut = GC(0x0255A374), kLightCt = GC(0x025637D4);
 const uint32_t kEnvLight = GD(0x10475A68);  // g_env_light (cloud_proto.cpp)
 constexpr uint32_t kEnvBytes = 0x2000;
 struct LightTest {
