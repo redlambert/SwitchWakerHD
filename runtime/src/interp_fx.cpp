@@ -54,6 +54,7 @@
 #include "runtime.h"
 #include "true60.h"
 #include "shadow_hook.h"  // (build 21) a mod's change to what the shadows are cast from
+#include "sun_hook.h"  // (build 26) a mod's change to the sun's direction, where the game places the sun
 
 namespace interp {
 bool enabled();
@@ -2868,6 +2869,22 @@ extern "C" void hook_02736C10(Cpu* c) {
     g_split_put_back.clear();
 }
 extern "C" void f_027987BC_orig(Cpu*);
+// (build 26, sun_hook.h) dKyr_sun_move (02565E0C): the sun placed 8000 units from the eye each logic step; a mod
+// may move it right after, on this thread (Link's color picker mode: the sun at Link's light's direction)
+extern "C" void f_02565E0C_orig(Cpu* c);
+extern "C" void hook_02565E0C(Cpu* c) {
+    f_02565E0C_orig(c);
+    if (auto f = sun_hook::after_move) f();
+}
+// (build 26, sun_hook.h) set_light_direction (02527FE0): an HD light's direction; watched (and turned) by a mod
+extern "C" void f_02527FE0_orig(Cpu* c);
+extern "C" void hook_02527FE0(Cpu* c) {
+    auto f = sun_hook::light_dir;
+    const uint32_t light = c->r[3], value = c->r[4], lr = uint32_t(c->lr);
+    if (f) f(light, value, lr, true);
+    f_02527FE0_orig(c);
+    if (f) f(light, value, lr, false);
+}
 extern "C" void hook_027987BC(Cpu* c) {
     shadow_hook::Scope aim(0, c->r[3]);  // (build 21, shadow_hook.h) a mod's change to what the shadows are cast from
     const uint32_t s = c->r[3], n = ld32(s + 0x254), d = ld32(s + 0x264);

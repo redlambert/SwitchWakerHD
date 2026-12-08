@@ -56,6 +56,7 @@
 #include "../shadow_switch.h"  // (build 19) the sun's shadow map left out while the page is open
 #include "../tev_hook.h"  // (build 20) Link's own light while the page is open
 #include "../shadow_hook.h"  // (build 21) the shadows cast from Link's light while the page is open
+#include "../sun_hook.h"  // (build 26) the sun moved to Link's light's direction where the game places it
 #include "story_notebook_game.h"
 #include "story_notebook_page.h"
 #include "story_scenes.h"
@@ -935,9 +936,22 @@ struct LightTest {
 uint32_t light_record() { return game_lights::memory() ? game_lights::memory() + (game_lights::kSlots - 1) * game_lights::kRecordBytes : 0; }
 void key_off();
 void aim_off();
-void light_off(Cpu* c) {
-    key_off();
-    aim_off();
+void key_finish();
+void aim_finish();
+void ease_begin(int dir);
+void ease_stop();
+// (build 26) the page closing: the light eases back (key_after and dKyr_sun_move carry it on after the page and let
+// go at the end); `at_once` when the scene itself goes (the stage stopped without the page's own close)
+void light_off(Cpu* c, bool at_once = false) {
+    if (at_once) {
+        ease_stop();
+        key_finish();
+        aim_finish();
+    } else {
+        ease_begin(-1);
+        key_off();
+        aim_off();
+    }
     if (g_light.shadows) {
         shadow_switch::off = false;
         g_light.shadows = false;
@@ -980,6 +994,40 @@ void log_sun(uint32_t play, uint32_t link) {
 // WWHD_APPEARANCE_KEY=<round>,<up> in degrees (default 45,40: round from the camera to its right; negative: its
 // left); WWHD_APPEARANCE_KEY=0 leaves Link's light alone.
 constexpr uint32_t kTevstr = 0x110, kTevLightWorld = 0x84, kTevLightView = 0x0;
+// (build 26) Alec (Dec 8 15:05): the change of light must not snap; the scene's light shifts smoothly to the page's
+// light and back. One ease for both Link's light and the sun: 0 = the game's, 1 = the page's, eased in and out
+// (smoothstep) over WWHD_APPEARANCE_LIGHT_EASE seconds (default 1.6, the camera's swing). light_on starts it toward
+// 1, light_off back toward 0 (from wherever it is); at 0 the page's light lets go (key_finish, aim_finish)
+struct LightEase {
+    std::mutex m;
+    std::chrono::steady_clock::time_point start{};
+    float from = 0, secs = 1.6f;
+    int dir = 0;  // +1 toward the page's light, -1 back to the game's, 0 still
+} g_ease;
+float ease_raw_locked() {
+    if (g_ease.dir == 0) return g_ease.from;
+    const float el = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_ease.start).count();
+    return std::clamp(g_ease.from + float(g_ease.dir) * el / std::max(0.05f, g_ease.secs), 0.0f, 1.0f);
+}
+void ease_begin(int dir) {
+    std::lock_guard<std::mutex> lock(g_ease.m);
+    const float now = ease_raw_locked();
+    if (const char* e = getenv("WWHD_APPEARANCE_LIGHT_EASE")) g_ease.secs = std::max(0.0f, float(atof(e)));
+    g_ease.from = g_ease.secs <= 0 ? (dir > 0 ? 1.0f : 0.0f) : now;
+    g_ease.start = std::chrono::steady_clock::now();
+    g_ease.dir = dir;
+}
+void ease_stop() {
+    std::lock_guard<std::mutex> lock(g_ease.m);
+    g_ease.from = 0, g_ease.dir = 0;
+}
+// the eased amount of the page's light (0..1) and whether it is on its way back to the game's
+float ease_now(bool* closing = nullptr) {
+    std::lock_guard<std::mutex> lock(g_ease.m);
+    const float r = ease_raw_locked();
+    if (closing) *closing = g_ease.dir < 0;
+    return r * r * (3 - 2 * r);
+}
 struct KeyLight {
     std::atomic<bool> on{false};
     uint32_t link = 0, play = 0;
@@ -1039,13 +1087,26 @@ bool key_view(uint32_t tevstr, const float w[3], float out[3], int& how) {
     how = 4;
     return true;
 }
+void key_finish();
 void key_after(uint32_t /*type*/, uint32_t pos, uint32_t tevstr) {
     if (!g_key.on.load(std::memory_order_relaxed)) return;
     const uint32_t link = g_key.link;
     if (!link || (tevstr != link + kTevstr && pos != link + kPos)) return;
+    // (build 26) eased: the game's light (as settingTevStruct just set it) moved toward Link's light by the ease
+    bool closing = false;
+    const float e = ease_now(&closing);
+    if (closing && e <= 0) {
+        key_finish();
+        return;
+    }
+    float w[3];
+    for (int i = 0; i < 3; i++) {
+        const float gw = float(ldf32(tevstr + kTevLightWorld + 4 * uint32_t(i)));
+        w[i] = std::isfinite(gw) ? gw + (g_key.world[i] - gw) * e : g_key.world[i];
+    }
     float v[3];
     int how = -1;
-    const bool view = key_view(tevstr, g_key.world, v, how);
+    const bool view = key_view(tevstr, w, v, how);
     if (!g_key.checked) {
         g_key.checked = true;
         float w[3], gv[3];
@@ -1060,7 +1121,7 @@ void key_after(uint32_t /*type*/, uint32_t pos, uint32_t tevstr) {
         if (view) LOG("[appearance] Link's light: written at world (%.0f, %.0f, %.0f), camera (%.0f, %.0f, %.0f)", g_key.world[0], g_key.world[1],
                       g_key.world[2], v[0], v[1], v[2]);
     }
-    for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightWorld + 4 * uint32_t(i), g_key.world[i]);
+    for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightWorld + 4 * uint32_t(i), w[i]);
     if (view) {
         for (int i = 0; i < 3; i++) stf32(tevstr + kTevLightView + 4 * uint32_t(i), v[i]);
         g_key.view_calls++;
@@ -1093,10 +1154,13 @@ void key_on(uint32_t play, uint32_t link) {
     LOG("[appearance] Link's light: from %.0f degrees round to the camera's %s, %.0f degrees up (WWHD_APPEARANCE_KEY=<round>,<up>)",
         std::fabs(round_deg), round_deg >= 0 ? "right" : "left", up_deg);
 }
-void key_off() {
-    if (!g_key.on) return;
-    g_key.on = false;
+// (build 26) at the end of the ease back (or at once when the scene goes): the game's light again
+void key_finish() {
+    if (!g_key.on.exchange(false)) return;
     LOG("[appearance] Link's light: back to the game's (%d of his light settings changed, %d with the camera copy too)", g_key.calls, g_key.view_calls);
+}
+void key_off() {
+    if (g_key.on) LOG("[appearance] Link's light: easing back to the game's");
 }
 // (build 21) The shadows cast from Link's light. Alec (22:18): shadows on (Link, the Fdai and what else stands
 // there cast them), his light on about 3/4 of him with the cel band, and the time and the game's settings untouched.
@@ -1129,6 +1193,13 @@ struct ShadowAim {
     uint64_t unit_ours = 0, unit_sun = 0, unit_none = 0, unit_mixed = 0;
     int logged = 0, dumps = 0, casc_logged = 0, unit_logged = 0;
     unsigned objects = 0;
+    // (build 26) the sun moved where the game places it (sun_hook.h)
+    uint32_t play = 0;
+    uint32_t sun_saved[3] = {}, sun_ours[3] = {};  // the game's last position words, and ours
+    bool sun_held = false;
+    uint64_t moves = 0, tick_moves = 0, dir_calls = 0, dir_turned = 0;
+    int move_logged = 0, dir_logged = 0;
+    unsigned ticks = 0;
 } g_aim;
 bool aim_guest(uint32_t a) { return a >= 0x10000000 && a < 0x4FFFF000; }
 float aim_dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -1198,52 +1269,6 @@ void aim_rotation(const float a[3], const float b[3], float r[9]) {
             r[i * 3 + j] = (i == j ? 1.0f : 0.0f) + vx[i * 3 + j] + vv * k;
         }
 }
-// (under g_aim.m) a write that skips a word already holding the value (build 24 wrote 11.8 million words in one page)
-void aim_set(uint32_t addr, float v) {
-    uint32_t bits;
-    std::memcpy(&bits, &v, 4);
-    if (ld32(addr) == bits) return;
-    aim_hold(addr, v);
-}
-// (under g_aim.m) the light turned to Link's light (each pass and before every shadow call). A spot that is the last
-// row of a 3-row rotation (rows 0x10 apart) has its whole rotation turned; a spot on its own is set to Link's light's
-// direction (its sign kept). (build 25) spots also come from the shadow units (shadow_unit_0..2, the cascade job's
-// objects: build 24's log showed the shadow maps drawn from the sun in 1151 of 1151 frames, because only the three
-// objects used when the shadows are laid onto the world were turned: that mismatch was the flicker)
-void aim_apply() {
-    if (!g_aim.turning) return;
-    for (const auto& sp : g_aim.spots) {
-        if (sp.deg >= 3 || sp.addr < 0x10000020) continue;
-        float r[3][3];
-        for (int k = 0; k < 3; k++)
-            for (int i = 0; i < 3; i++) r[k][i] = float(ldf32(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i)));
-        bool rot = true;
-        for (int k = 0; k < 3 && rot; k++) {
-            if (!std::isfinite(r[k][0]) || !std::isfinite(r[k][1]) || !std::isfinite(r[k][2]) || std::fabs(aim_dot(r[k], r[k]) - 1) > 0.02f) rot = false;
-            for (int l = k + 1; l < 3 && rot; l++)
-                if (std::fabs(aim_dot(r[k], r[l])) > 0.02f) rot = false;
-        }
-        const float sun_d = aim_dot(r[2], g_aim.sun) * sp.sign, ours_d = aim_dot(r[2], g_aim.dir) * sp.sign;
-        if (!std::isfinite(r[2][0]) || std::fabs(aim_dot(r[2], r[2]) - 1) > 0.02f || (sun_d < 0.999f && ours_d < 0.999f)) continue;  // not the sun's, not ours
-        if (!rot) {  // a direction on its own
-            for (int i = 0; i < 3; i++) aim_set(sp.addr + 4 * uint32_t(i), sp.sign * g_aim.dir[i]);
-            continue;
-        }
-        auto& game = g_aim.game_rows[sp.addr];
-        if (sun_d > 0.999f) {  // the game's own: kept (the sun moves with the clock)
-            for (int k = 0; k < 3; k++)
-                for (int i = 0; i < 3; i++) game[k * 3 + i] = r[k][i];
-        } else if (std::fabs(game[8]) + std::fabs(game[7]) + std::fabs(game[6]) == 0) {
-            continue;
-        }
-        for (int k = 0; k < 3; k++)
-            for (int i = 0; i < 3; i++) {
-                float v = 0;
-                for (int t = 0; t < 3; t++) v += g_aim.q[i * 3 + t] * game[k * 3 + t];
-                aim_set(sp.addr - 0x20 + 0x10 * uint32_t(k) + 4 * uint32_t(i), v);
-            }
-    }
-}
 // (under g_aim.m) after the cascade job's setup: does the shadow unit now hold Link's light, the sun's, or both?
 void aim_check_unit(uint32_t unit) {
     if (!aim_guest(unit) || !aim_guest(unit + 0x5B4)) return;
@@ -1310,7 +1335,7 @@ void aim_before(int kind, uint32_t obj) {
         for (const auto& sp : found)
             if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
     }
-    aim_apply();
+    // (build 26) nothing written here any more: the sun itself is moved (aim_sun_place); this only reads
 }
 void aim_after(int kind, uint32_t obj) {
     if (kind == 1 || !g_aim.on.load(std::memory_order_relaxed)) return;
@@ -1318,11 +1343,123 @@ void aim_after(int kind, uint32_t obj) {
     if (kind == 0) aim_check_cascades(obj);
     else aim_check_unit(obj);
 }
-// each pass while the page is open (place_shot)
+// (build 26, under g_aim.m) the sun put at Link's light's direction, as far from the eye as the game put it.
+// The game's position kept (it moves with the clock) to put back when the page closes
+bool aim_sun_place(const char* when) {
+    const uint32_t sun = ld32(kEnvLight + 0xA34), cam = g_aim.play ? ld32(g_aim.play + 0x5AF8) : 0;
+    if (!aim_guest(sun) || !aim_guest(cam)) return false;
+    float p[3], e[3], s[3];
+    for (int i = 0; i < 3; i++) {
+        p[i] = float(ldf32(sun + 0x98 + 4 * uint32_t(i)));
+        e[i] = float(ldf32(cam + 0xDC + 4 * uint32_t(i)));
+        s[i] = p[i] - e[i];
+    }
+    const float dist = std::sqrt(aim_dot(s, s));
+    if (!(dist > 1) || !std::isfinite(dist)) return false;
+    bool ours_already = g_aim.sun_held;
+    for (int i = 0; i < 3 && ours_already; i++) ours_already = ld32(sun + 0x98 + 4 * uint32_t(i)) == g_aim.sun_ours[i];
+    if (!ours_already)  // the game's own placement: kept
+        for (int i = 0; i < 3; i++) g_aim.sun_saved[i] = ld32(sun + 0x98 + 4 * uint32_t(i));
+    // (build 26) eased: from the game's direction toward Link's light's
+    const float k = ease_now();
+    float gd[3], to[3];
+    for (int i = 0; i < 3; i++) {
+        float w;
+        std::memcpy(&w, &g_aim.sun_saved[i], 4);
+        gd[i] = w - e[i];
+    }
+    const float gdl = std::sqrt(aim_dot(gd, gd));
+    for (int i = 0; i < 3; i++) to[i] = (gdl > 0 ? gd[i] / gdl : g_aim.dir[i]) * (1 - k) + g_aim.dir[i] * k;
+    const float tl = std::sqrt(aim_dot(to, to));
+    if (!(tl > 1e-3f)) return false;
+    for (int i = 0; i < 3; i++) {
+        stf32(sun + 0x98 + 4 * uint32_t(i), e[i] + to[i] / tl * dist);
+        g_aim.sun_ours[i] = ld32(sun + 0x98 + 4 * uint32_t(i));
+    }
+    g_aim.sun_held = true;
+    if (g_aim.move_logged < 3) {
+        g_aim.move_logged++;
+        float g[3];
+        for (int i = 0; i < 3; i++) std::memcpy(&g[i], &g_aim.sun_saved[i], 4), g[i] -= e[i];
+        const float gl = std::sqrt(aim_dot(g, g));
+        LOG("[appearance] shadows: the sun moved %s: the game's at (%.2f, %.2f, %.2f) from the eye, now Link's light's (%.2f, %.2f, %.2f), %.0f units out "
+            "(%s)", when, gl > 0 ? g[0] / gl : 0.0f, gl > 0 ? g[1] / gl : 0.0f, gl > 0 ? g[2] / gl : 0.0f, g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], dist,
+            ours_already ? "it still held ours: the game did not place it since" : "the game had just placed it");
+    }
+    return true;
+}
+// (build 26) right after dKyr_sun_move places the sun (logic thread, sun_hook.h)
+void aim_finish();
+void aim_after_move() {
+    if (!g_aim.on.load(std::memory_order_acquire)) return;
+    bool closing = false;
+    if (ease_now(&closing) <= 0 && closing) {  // eased all the way back: the game's sun, as it just placed it
+        {
+            std::lock_guard<std::mutex> lock(g_aim.m);
+            g_aim.sun_held = false;
+        }
+        aim_finish();
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_aim.m);
+    if (!g_aim.turning) return;
+    if (aim_sun_place("right after the game placed it (dKyr_sun_move)")) g_aim.moves++;
+}
+// (build 26) set_light_direction (02527FE0): logged; a direction it is handed that is the sun's (within 3 degrees,
+// or the opposite) is turned to Link's light's for the call and put back after
+struct DirSwap { uint32_t value = 0; uint32_t words[3] = {}; bool on = false; };
+thread_local DirSwap t_dir;
+void aim_light_dir(uint32_t light, uint32_t value, uint32_t lr, bool before) {
+    if (!g_aim.on.load(std::memory_order_acquire)) return;
+    std::lock_guard<std::mutex> lock(g_aim.m);
+    if (!before) {
+        if (t_dir.on && t_dir.value == value)
+            for (int i = 0; i < 3; i++) st32(value + 4 * uint32_t(i), t_dir.words[i]);
+        t_dir.on = false;
+        return;
+    }
+    g_aim.dir_calls++;
+    float v[3] = {0, 0, 0};
+    const bool ptr = aim_guest(value) && aim_guest(value + 12);
+    if (ptr)
+        for (int i = 0; i < 3; i++) v[i] = float(ldf32(value + 4 * uint32_t(i)));
+    const float len = ptr ? std::sqrt(aim_dot(v, v)) : 0.0f;
+    float sd = 0, od = 0;
+    if (len > 0 && std::isfinite(len)) {
+        for (int i = 0; i < 3; i++) v[i] /= len;
+        sd = aim_dot(v, g_aim.sun), od = aim_dot(v, g_aim.dir);
+    }
+    const bool turn = g_aim.turning && std::fabs(sd) > 0.9986f && std::fabs(od) < 0.999f;
+    if (g_aim.dir_logged < 12) {
+        g_aim.dir_logged++;
+        LOG("[appearance] shadows: set_light_direction(light %08X, %08X) from %08X: %s (%.3f, %.3f, %.3f) length %.3f, %.0f degrees from the sun's, %.0f "
+            "from Link's light's%s", light, value, lr, ptr ? "a direction" : "not an address:", v[0], v[1], v[2], len,
+            std::acos(std::clamp(std::fabs(sd), 0.0f, 1.0f)) * 180 / float(kPi), std::acos(std::clamp(std::fabs(od), 0.0f, 1.0f)) * 180 / float(kPi),
+            turn ? ": turned to Link's light's" : "");
+    }
+    if (!turn) return;
+    const float sign = sd > 0 ? 1.0f : -1.0f, k = ease_now();
+    float to[3];
+    for (int i = 0; i < 3; i++) to[i] = v[i] * (1 - k) + sign * g_aim.dir[i] * k;  // (build 26) eased
+    const float tl = std::sqrt(aim_dot(to, to));
+    if (!(tl > 1e-3f)) return;
+    t_dir.value = value, t_dir.on = true;
+    for (int i = 0; i < 3; i++) {
+        t_dir.words[i] = ld32(value + 4 * uint32_t(i));
+        stf32(value + 4 * uint32_t(i), to[i] / tl * len);
+    }
+    g_aim.dir_turned++;
+}
+// each pass while the page is open (place_shot): only when dKyr_sun_move has not run for 30 passes is the sun moved
+// from here (the build 23 way, which races the game's own placement: logged)
 void aim_tick() {
     if (!g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
-    aim_apply();
+    g_aim.ticks++;
+    if (!g_aim.turning || g_aim.moves || g_aim.ticks < 30) return;
+    if (g_aim.tick_moves == 0)
+        LOG("[appearance] shadows: dKyr_sun_move has not run in 30 passes of the page: the sun moved from the page's pass instead (this can flicker)");
+    if (aim_sun_place("from the page's pass")) g_aim.tick_moves++;
 }
 void aim_on(uint32_t play, uint32_t link) {
     const char* e = getenv("WWHD_APPEARANCE_SHADOW_AIM");
@@ -1357,17 +1494,37 @@ void aim_on(uint32_t play, uint32_t link) {
     g_aim.casc_ours = g_aim.casc_sun = g_aim.casc_none = g_aim.casc_mixed = 0;
     g_aim.unit_ours = g_aim.unit_sun = g_aim.unit_none = g_aim.unit_mixed = 0;
     g_aim.objects = 0, g_aim.casc_logged = 0, g_aim.unit_logged = 0;
+    g_aim.play = play, g_aim.sun_held = false, g_aim.moves = g_aim.tick_moves = g_aim.dir_calls = g_aim.dir_turned = 0;
+    g_aim.move_logged = g_aim.dir_logged = 0, g_aim.ticks = 0;
     shadow_hook::before = aim_before;
     shadow_hook::after = aim_after;
+    sun_hook::after_move = aim_after_move;
+    sun_hook::light_dir = aim_light_dir;
     g_aim.on.store(true, std::memory_order_release);
     LOG("[appearance] shadows: %s Link's light (%.2f, %.2f, %.2f) while the page is open; the sun's direction (%.2f, %.2f, %.2f), %.0f degrees apart",
-        g_aim.turning ? "cast from" : "the sun's (WWHD_APPEARANCE_SHADOW_AIM=off), not", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0],
+        g_aim.turning ? "the sun moved to (the whole scene lit and shadowed from)" : "the sun's (WWHD_APPEARANCE_SHADOW_AIM=off), not", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0],
         g_aim.sun[1], g_aim.sun[2], std::acos(std::clamp(aim_dot(g_aim.dir, g_aim.sun), -1.0f, 1.0f)) * 180 / float(kPi));
 }
+// (build 26) the page closed: the sun eases back to the game's (aim_after_move), then aim_finish lets go
 void aim_off() {
+    if (g_aim.on.load()) LOG("[appearance] shadows: the sun easing back to the game's");
+}
+void aim_finish() {
     if (!g_aim.on.exchange(false)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     aim_release();
+    // (build 26) the game's own sun put back (the next dKyr_sun_move places it anyway), unless the game moved it since
+    if (g_aim.sun_held) {
+        const uint32_t sun = ld32(kEnvLight + 0xA34);
+        bool ours = aim_guest(sun);
+        for (int i = 0; i < 3 && ours; i++) ours = ld32(sun + 0x98 + 4 * uint32_t(i)) == g_aim.sun_ours[i];
+        if (ours)
+            for (int i = 0; i < 3; i++) st32(sun + 0x98 + 4 * uint32_t(i), g_aim.sun_saved[i]);
+        g_aim.sun_held = false;
+    }
+    LOG("[appearance] shadows: the sun moved to Link's light's direction %llu time(s) right after the game placed it, %llu from the page's pass; "
+        "set_light_direction called %llu time(s), %llu of them handed the sun's direction and turned",
+        (unsigned long long)g_aim.moves, (unsigned long long)g_aim.tick_moves, (unsigned long long)g_aim.dir_calls, (unsigned long long)g_aim.dir_turned);
     LOG("[appearance] shadows: back to the sun's (%llu shadow call(s) on %u object(s); %zu light orientation(s) turned, %llu word(s) written, %llu the "
         "game had changed meanwhile; the cascades after updateShadowSurface: Link's light %llu time(s), the sun's %llu, both %llu, neither %llu; the "
         "shadow units after the cascade job: Link's light %llu, the sun's %llu, both %llu, neither %llu)",
@@ -1377,6 +1534,7 @@ void aim_off() {
         (unsigned long long)g_aim.unit_mixed, (unsigned long long)g_aim.unit_none);
 }
 void light_on(Cpu* c, uint32_t play, uint32_t link) {
+    ease_begin(+1);  // (build 26) from wherever the ease is (a page opened again while easing back carries on)
     key_on(play, link);
     // (build 21) the shadow map kept, cast from Link's light (aim_on); WWHD_APPEARANCE_SHADOW_AIM=leave leaves it out as
     // builds 19 and 20 did (WWHD_APPEARANCE_SHADOWS is no longer read)
@@ -1765,7 +1923,7 @@ void stage_stop(Cpu* c, bool ours) {
     g_stage.on = false;
     g_walking = false, g_steer_x = 0, g_steer_y = 0;
     aspect::set_shot_fovy(0);  // the game's own zoom again
-    light_off(c);
+    light_off(c, !ours);
 }
 
 void close_page(Cpu* c, bool keep, bool ours) {
