@@ -38,6 +38,7 @@
 #include "console_language.h"
 #include "game_look.h"
 #include "aspect.h"
+#include "game_lights.h"
 #include "game_settings_text.h"
 #include "guest_builtin.h"
 #include "mod_json.h"
@@ -302,6 +303,13 @@ constexpr uint32_t kCenter = 0x10, kEye = 0x1C, kActive = 0x4;  // dCamera_c
 constexpr uint32_t kPos = 0x314, kAngleY = 0x32A;                // fopAc_ac_c (shape_angle.y, savestate.cpp)
 constexpr uint32_t kCurrentAngleY = 0x322;                       // (Dec 7 2026) current.angle.y: pos +0x314, angle +0x320
 constexpr float kOrbitLimit = 0.785f;                            // 45 degrees (the camera's turn, when Link's can't be)
+// (build 18) Link's facing, the way WWHD_LINK_WARP and the editor's fly camera set it: current.angle.y, shape_angle.y
+// and the HD's retained copies of his heading, which 0240D130 writes back over him each update (build 17d wrote only
+// the first two: the game put them back, log wwhd_2026-12-07_18-07-11)
+void set_facing(uint32_t link, int16_t a) {
+    st16(link + kCurrentAngleY, uint16_t(a)), st16(link + kAngleY, uint16_t(a));
+    st16(GD(0x1046CD12), uint16_t(a)), st16(GD(0x1046CD0A), uint16_t(a));
+}
 const uint32_t kIngameUi = GD(0x101F8344);
 constexpr uint32_t kUiItemScreen = 0x17C;
 
@@ -637,9 +645,49 @@ constexpr float kSkinScale = 1.5f;  // a 1080p screen's pixels per page unit
 std::map<std::string, std::shared_ptr<guestmods::hud::Pixels>> g_skin_files;  // by file name (null: none)
 std::map<std::string, std::set<std::pair<int, int>>> g_skin_sizes;              // the sizes each box was drawn at
 std::set<std::string> g_exported_views, g_exported_files;
+// (build 18) the player's pictures read and decoded on a thread of their own as soon as the dyer's talk ends, so the
+// page's first frame doesn't (log wwhd_2026-12-07_18-07-11: 608 ms and 170 ms frames as the page opened)
+std::mutex g_preload_mu;
+std::map<std::string, std::shared_ptr<guestmods::hud::Pixels>> g_preloaded;  // by file name (null: none)
+void preload_skins() {
+    static bool started = false;
+    if (started) return;
+    started = true;
+    std::thread([] {
+        const auto t0 = std::chrono::steady_clock::now();
+        unsigned n = 0;
+        for (const std::string& name : ui_skin::names()) {
+            if (ui_skin::flipped(name)) continue;
+            const std::string file = name + ".png";
+            std::shared_ptr<guestmods::hud::Pixels> px;
+            std::span<const uint8_t> bytes;
+            if (guestbuiltin::package_file("builtin:link-appearance", "assets/ui/" + file, bytes)) {
+                try {
+                    px = std::make_shared<guestmods::hud::Pixels>(guestmods::hud::decode_png(bytes));
+                    n++;
+                } catch (const std::exception&) {
+                    px.reset();  // (said when the page asks for it)
+                }
+            }
+            std::lock_guard<std::mutex> l(g_preload_mu);
+            g_preloaded.emplace(file, px);
+        }
+        LOG("[appearance] %u of your pictures read ahead in %lld ms", n,
+            (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+    }).detach();
+}
 std::shared_ptr<guestmods::hud::Pixels> skin_file(const std::string& file) {
     auto it = g_skin_files.find(file);
     if (it != g_skin_files.end()) return it->second;
+    {
+        std::lock_guard<std::mutex> l(g_preload_mu);
+        auto pre = g_preloaded.find(file);
+        if (pre != g_preloaded.end() && pre->second) {
+            LOG("[appearance] your picture assets/ui/%s (%ux%u) is drawn instead of the game's (read ahead)", file.c_str(), pre->second->width,
+                pre->second->height);
+            return g_skin_files[file] = pre->second;
+        }
+    }
     std::shared_ptr<guestmods::hud::Pixels> px;
     std::span<const uint8_t> bytes;
     if (guestbuiltin::package_file("builtin:link-appearance", "assets/ui/" + file, bytes)) {
@@ -777,15 +825,11 @@ void export_skins(const std::vector<Command>& cmds) {
     }).detach();
 }
 
-void publish(Cpu* c, std::vector<Command> cmds) {
-    auto& store = guestmods::hud::store();
-    if (cmds.empty()) {
-        store.drop(kOwner);
-        return;
-    }
+// the menu art from the item screen (built with the stage; plain boxes when it can't be read); (build 18) also asked for
+// as the walk to Link's spot begins, so the page's first frame needn't
+void read_menu_art() {
     const auto& ui = story_notebook::game_ui();
     g_look.ui = &ui;
-    // the menu art from the item screen (built with the stage; plain boxes when it can't be read)
     const uint32_t ingame = ld32(kIngameUi);
     const uint32_t items = (ingame & 3) == 0 && ingame >= mem::kMem2Start && ingame < mem::kMem2End - 0x24C ? ld32(ingame + kUiItemScreen) : 0;
     if (ui.art && items && items != g_art_menu) {
@@ -796,15 +840,38 @@ void publish(Cpu* c, std::vector<Command> cmds) {
         g_look.forget_boxes();
         LOG("[appearance] menu art %s%s%s", g_look.art_ok ? "read" : "not read (plain boxes)", why.empty() ? "" : ": ", why.c_str());
     }
+}
+
+void publish(Cpu* c, std::vector<Command> cmds) {
+    auto& store = guestmods::hud::store();
+    if (cmds.empty()) {
+        store.drop(kOwner);
+        return;
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    read_menu_art();
+    const auto& ui = story_notebook::game_ui();
     if (ui.prompts) g_look.prompts = ui.prompts();
     hook_skins();
     export_skins(cmds);
+    const auto t1 = std::chrono::steady_clock::now();
     g_look.load_glyphs(c, story_notebook::font::texts_of(cmds));
+    const auto t2 = std::chrono::steady_clock::now();
     const uint32_t screen = 0;  // the TV: the page goes with Link in play
     const guestmods::hud::Handle list = store.begin(kOwner, screen);
     if (!list) return;
     std::vector<guestmods::hud::Handle> images;
     cmds = g_look.render(std::move(cmds), images, screen);
+    {  // (build 18) where a slow frame of the page goes (the first ones after it opens)
+        static int told = 0;
+        const auto ms = [](auto a, auto b) { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count(); };
+        const auto t3 = std::chrono::steady_clock::now();
+        if (ms(t0, t3) > 30 && told < 8) {
+            told++;
+            LOG("[appearance] a slow page frame: %lld ms (art and pictures %lld, glyphs %lld, composing %lld)", ms(t0, t3), ms(t0, t1), ms(t1, t2),
+                ms(t2, t3));
+        }
+    }
     for (Command& k : cmds) k.anchor = guestmods::hud::Anchor::Right;  // (the page keeps to the picture's right edge: 4:3 to 32:9)
     g_look.append(list, cmds, images);
     // (Dec 7 2026) a page the HUD refused is not drawn at all: said once, so an invisible page shows in the log
@@ -835,6 +902,69 @@ void place_camera(Cpu* c) {
     const double ctr[3] = {g_stage.link[0] + rx * shift, g_stage.link[1] + look_up, g_stage.link[2] + rz * shift};
     for (int i = 0; i < 3; i++) stf32(g_stage.scratch + 4 * i, float(ctr[i])), stf32(g_stage.scratch + 12 + 4 * i, float(eye[i]));
     call(c, kSetCamera, {g_stage.camera, g_stage.scratch, g_stage.scratch + 12});
+}
+
+// (build 18) the light test: while the page is open at Link's spot, a white point light of the port's own (the game's
+// LIGHT_INFLUENCE, game_lights.h: the kind the lamps and the dyer's PortLight1 are) just above Link, in front of him,
+// to see whether such a light gives him the bright cel-shading band. WWHD_APPEARANCE_LIGHT=0 in settings.ini [dev]
+// leaves it out; WWHD_APPEARANCE_LIGHT_POWER (default 400) and WWHD_APPEARANCE_LIGHT_COLOUR (r,g,b, default
+// 800,800,800; the lamps hold 600,400,120) change it. The game's environment-light words it changes are logged.
+constexpr uint32_t kPlightSet = GC(0x025564B4), kPlightCut = GC(0x0255A374), kLightCt = GC(0x025637D4);
+const uint32_t kEnvLight = GD(0x10475A68);  // g_env_light (cloud_proto.cpp)
+constexpr uint32_t kEnvBytes = 0x2000;
+struct LightTest {
+    bool on = false;
+    int passes = 0;
+    std::vector<uint32_t> before;
+} g_light;
+uint32_t light_record() { return game_lights::memory() ? game_lights::memory() + (game_lights::kSlots - 1) * game_lights::kRecordBytes : 0; }
+void light_off(Cpu* c) {
+    if (!g_light.on) return;
+    call(c, kPlightCut, {light_record()});
+    g_light.on = false;
+    LOG("[appearance] light test: the light over Link off");
+}
+void light_on(Cpu* c, uint32_t link) {
+    const char* e = getenv("WWHD_APPEARANCE_LIGHT");
+    const uint32_t rec = light_record();
+    if ((e && *e == '0') || !rec || g_light.on) return;
+    const char* pw = getenv("WWHD_APPEARANCE_LIGHT_POWER");
+    const float power = pw && *pw ? float(atof(pw)) : 400.0f;
+    int rgb[3] = {800, 800, 800};
+    if (const char* col = getenv("WWHD_APPEARANCE_LIGHT_COLOUR")) sscanf(col, "%d,%d,%d", &rgb[0], &rgb[1], &rgb[2]);
+    // above his head, a little toward the camera
+    const float lx = float(ldf32(link + kPos)), ly = float(ldf32(link + kPos + 4)), lz = float(ldf32(link + kPos + 8));
+    float dx = g_stage.shot_eye[0] - lx, dz = g_stage.shot_eye[2] - lz;
+    const float d = std::hypot(dx, dz);
+    if (d > 1) dx /= d, dz /= d;
+    const float x = lx + dx * 50, y = ly + 90, z = lz + dz * 50;
+    g_light.before.assign(kEnvBytes / 4, 0);
+    for (uint32_t i = 0; i < kEnvBytes / 4; i++) g_light.before[i] = ld32(kEnvLight + 4 * i);
+    call(c, kPlightCut, {rec});
+    std::memset(mem::ptr(rec), 0, game_lights::kRecordBytes);
+    call(c, kLightCt, {rec});
+    stf32(rec + game_lights::kPos, x), stf32(rec + game_lights::kPos + 4, y), stf32(rec + game_lights::kPos + 8, z);
+    for (int i = 0; i < 3; i++) st16(rec + game_lights::kColor + 2 * uint32_t(i), uint16_t(rgb[i]));
+    st16(rec + game_lights::kColor + 6, 255);
+    stf32(rec + game_lights::kPower, power), stf32(rec + game_lights::kFlicker, 0.0f);
+    call(c, kPlightSet, {rec});
+    g_light.on = true, g_light.passes = 0;
+    LOG("[appearance] light test: a point light over Link at %.1f %.1f %.1f, colour %d %d %d, power %.0f", x, y, z, rgb[0], rgb[1], rgb[2], power);
+}
+// 10 passes after it came on: the environment-light words that changed (some change with the time of day anyway)
+void light_tick() {
+    if (!g_light.on || ++g_light.passes != 10 || g_light.before.empty()) return;
+    std::string out;
+    int n = 0;
+    for (uint32_t i = 0; i < kEnvBytes / 4; i++) {
+        const uint32_t now = ld32(kEnvLight + 4 * i);
+        if (now == g_light.before[i]) continue;
+        if (++n > 48) continue;
+        char b[64];
+        std::snprintf(b, sizeof b, " +%X %08X>%08X (%g>%g)", 4 * i, g_light.before[i], now, double(u32_as_f32(g_light.before[i])), double(u32_as_f32(now)));
+        out += b;
+    }
+    LOG("[appearance] light test: %d environment-light word(s) changed:%s", n, out.c_str());
 }
 
 // (Dec 7 2026) the camera at a center and an eye
@@ -913,8 +1043,9 @@ void place_glide(Cpu* c) {
 // (Dec 7 2026) the walk: a stick toward the next point. The game turns the stick by the camera's direction; which way
 // left and right go is found from how he moves in the first steps (a mirror is tried if he goes the wrong way), and a
 // small learned turn corrects the rest. Returns true when he is there (or gave up)
-constexpr float kWalkStick = 0.55f;   // a walk, not a run
-constexpr float kNear = 10.0f;        // at the spot (game units)
+constexpr float kWalkStick = 1.0f;    // (build 18, Alec: he walked comically slowly) a run
+constexpr float kSlowStick = 0.5f;    // the last bit, so he stops on the spot (0.3 didn't move him: he stopped 21 units short)
+constexpr float kNear = 15.0f;        // at the spot (game units)
 constexpr int kWalkFrames = 210;      // at most 7 s
 bool walk_step(uint32_t link) {
     const float x = float(ldf32(link + kPos)), z = float(ldf32(link + kPos + 8));
@@ -962,10 +1093,14 @@ bool walk_step(uint32_t link) {
     const float s = (g_stage.mirror ? wrap_pi(want - cam) : wrap_pi(cam - want)) + (g_stage.mirror ? g_stage.offset : -g_stage.offset);
     g_stage.last_stick = s, g_stage.last_cam = cam, g_stage.stick_set = true;
     const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
-    // the last bit slower (and slow while he still turns toward it), so he stops on the spot
+    // a run, slowing over the last bit (and while he still turns toward it) so he stops on the spot
     const float mag = g_stage.via_approach ? kWalkStick
-                      : std::fabs(wrap_pi(heading - want)) > 0.3f ? 0.3f
-                                                                  : std::max(0.3f, kWalkStick * std::min(1.0f, to_spot / 40));
+                      : std::fabs(wrap_pi(heading - want)) > 0.5f ? kSlowStick
+                      : to_spot < 60                              ? kSlowStick
+                                                                  : kWalkStick;
+    if (g_stage.frames % 10 == 1)  // (build 18) how the walk goes, to tune it
+        LOG("[appearance] walk: %.0f units from the spot, %.1f a pass, stick %.2f, heading %.0f (way %.0f)", to_spot, step, mag,
+            heading * 180 / kPi, want * 180 / kPi);
     g_steer_x = std::sin(s) * mag, g_steer_y = std::cos(s) * mag;
     return false;
 }
@@ -1038,6 +1173,8 @@ bool stage_start(Cpu* c, std::string& why) {
     call(c, kStopCamera, {camera});
     call(c, kHideHud);
     if (g_stage.spot) {
+        preload_skins();   // (build 18) the page's pictures, on a thread
+        read_menu_art();   // and the menu art, now (the camera's glide starts slowly) instead of in the page's first frame
         place_glide(c);
         g_steer_x = 0, g_steer_y = 0;
         g_walking = true;
@@ -1058,6 +1195,7 @@ void stage_stop(Cpu* c, bool ours) {
     g_stage.on = false;
     g_walking = false, g_steer_x = 0, g_steer_y = 0;
     aspect::set_shot_fovy(0);  // the game's own zoom again
+    light_off(c);
 }
 
 void close_page(Cpu* c, bool keep, bool ours) {
@@ -1309,38 +1447,33 @@ void logic_service(Cpu* c, bool logic_pass) {
             place_glide(c);
             return;
         }
-        if (g_stage.phase == Stage::kTurn) {  // facing more than 15 degrees off: up to 4 short taps toward his way
+        if (g_stage.phase == Stage::kTurn) {  // (build 18) turned to his way where he stands, about 20 degrees a pass
             g_stage.frames++;
-            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 30);
+            g_steer_x = 0, g_steer_y = 0;
+            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 10);
             const float heading = float(int16_t(ld16(link + kAngleY))) * float(kPi) / 32768.0f;
             const float off = wrap_pi(g_stage.facing - heading);
-            const int beat = (g_stage.frames - 1) % 8;  // a tap: 2 passes of stick, 6 to stop
-            if (beat == 0 && (std::fabs(off) < 0.26f || g_stage.taps >= 4)) {
-                g_walking = false, g_steer_x = 0, g_steer_y = 0;
+            if (std::fabs(off) < 0.03f || g_stage.frames > 12) {
+                g_walking = false;
                 g_stage.phase = Stage::kSettle, g_stage.frames = 0;
-                if (g_stage.taps)
-                    LOG("[appearance] Link turned on his spot with %d tap(s): facing %.0f (wanted %.0f), %.1f units from it", g_stage.taps,
-                        heading * 180 / kPi, g_stage.facing * 180 / kPi,
-                        std::hypot(g_stage.target[0] - float(ldf32(link + kPos)), g_stage.target[2] - float(ldf32(link + kPos + 8))));
-            } else if (beat < 2) {
-                if (beat == 0) g_stage.taps++;
-                const float cam = std::atan2(float(ldf32(g_stage.camera + kCenter)) - float(ldf32(g_stage.camera + kEye)),
-                                             float(ldf32(g_stage.camera + kCenter + 8)) - float(ldf32(g_stage.camera + kEye + 8)));
-                const float sa = g_stage.mirror ? wrap_pi(g_stage.facing - cam) : wrap_pi(cam - g_stage.facing);
-                g_steer_x = std::sin(sa) * 0.3f, g_steer_y = std::cos(sa) * 0.3f;
+                LOG("[appearance] Link turned on his spot: facing %.0f (wanted %.0f), %.1f units from it", heading * 180 / kPi,
+                    g_stage.facing * 180 / kPi,
+                    std::hypot(g_stage.target[0] - float(ldf32(link + kPos)), g_stage.target[2] - float(ldf32(link + kPos + 8))));
             } else {
-                g_steer_x = 0, g_steer_y = 0;
+                const float next = heading + std::clamp(off, -0.35f, 0.35f);
+                set_facing(link, int16_t(std::lround(wrap_pi(next) * 32768.0f / float(kPi))));
             }
             place_glide(c);
             return;
         }
         if (g_stage.phase == Stage::kSettle) {  // he comes to a stop while the camera finishes its glide
             g_stage.frames++;
-            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 15);
+            g_stage.glide = std::min(1.0f, g_stage.glide + 1.0f / 8);
             place_glide(c);
-            if (g_stage.glide >= 1 && g_stage.frames >= 6) g_stage.phase = Stage::kPage, open_page_now(c);
+            if (g_stage.glide >= 1 && g_stage.frames >= 2) g_stage.phase = Stage::kPage, open_page_now(c), light_on(c, link);
             return;
         }
+        light_tick();
         // the page: the right stick turns Link where he stands (right: his front toward the screen's right); the
         // camera holds the shot
         if (g_stage.turn_link) {
@@ -1363,7 +1496,7 @@ void logic_service(Cpu* c, bool logic_pass) {
                 }
                 if (g_stage.written != 0 || std::fabs(g_stage.turn) > 0) {  // once turned, held there
                     const int16_t a = int16_t(std::lround(g_stage.link_yaw * 32768.0f / float(kPi)));
-                    st16(link + kCurrentAngleY, uint16_t(a)), st16(link + kAngleY, uint16_t(a));
+                    set_facing(link, a);
                     g_stage.written = a ? a : 1;
                 }
                 g_stage.orbit = 0;
