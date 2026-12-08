@@ -61,10 +61,39 @@ std::shared_ptr<guestmods::hud::Pixels> file(const std::string& name) {
     g_files[name] = px;
     return px;
 }
-// the player's picture for a box drawn at w x h picture pixels: the one of that size first
+// the player's picture for a box drawn at w x h picture pixels: the one of that size first; then (build 22) the
+// player's sized picture of this box nearest that size, when within 12 % each way; then <name>.png; then any sized one.
+// Alec (23:20): builds 19 to 21 exported some boxes during the page's opening animation (at 96.5 % of their size:
+// tab_261x69 for a 270 x 72 tab), so the names he painted never matched the size the page asks for, and those boxes
+// were not drawn at all (the cursor's sizes were never looked up either). The sizes come from g_sizes (every size a
+// box was drawn at this session, its laid-out one and the animation's)
+std::set<std::string> g_told_near;
 std::shared_ptr<guestmods::hud::Pixels> for_box(const std::string& name, int w, int h) {
     if (auto p = file(ui_skin::file_name(name, w, h))) return p;
-    return file(name + ".png");
+    std::shared_ptr<guestmods::hud::Pixels> best;
+    std::pair<int, int> best_size{0, 0};
+    float best_off = 1e9f;
+    for (const auto& [fw, fh] : g_sizes[name]) {
+        if (fw == w && fh == h) continue;
+        const float off = std::fabs(std::log(float(fw) / float(w))) + std::fabs(std::log(float(fh) / float(h)));
+        if (off >= best_off) continue;
+        if (auto p = file(ui_skin::file_name(name, fw, fh))) best = p, best_off = off, best_size = {fw, fh};
+    }
+    const bool near = best && std::fabs(std::log(float(best_size.first) / float(w))) < 0.12f &&
+                      std::fabs(std::log(float(best_size.second) / float(h))) < 0.12f;
+    auto told = [&](const char* how) {
+        const std::string key = name + ":" + std::to_string(w) + "x" + std::to_string(h);
+        if (g_told_near.insert(key).second)
+            LOG("[notebook] %s (%dx%d) has no picture of its size: your %s is drawn %s", name.c_str(), w, h,
+                ui_skin::file_name(name, best_size.first, best_size.second).c_str(), how);
+    };
+    if (near) {
+        told("stretched to it");
+        return best;
+    }
+    if (auto p = file(name + ".png")) return p;
+    if (best) told("stretched to it (more than 12 % off its size)");
+    return best;
 }
 bool has(const std::string& box) {
     const std::string name = bare(box);
@@ -142,15 +171,25 @@ void swap_colors(std::vector<Command>& cmds) {
 std::set<std::string> g_views, g_written;
 void export_view(const game_look::Look& look, const std::vector<Command>& cmds, const std::string& view) {
     std::vector<ui_skin::Placed> placed;
+    bool animating = false;
     for (const Command& c : cmds) {
         if (!style::marker(c)) continue;
         const std::string name = bare(style::box_name(c.text));
         const int pw = int(std::lround(c.w * kScale)), ph = int(std::lround(c.h * kScale));
         if (pw <= 0 || ph <= 0) continue;
-        if (name != "cursor") g_sizes[name].insert({pw, ph});
-        placed.push_back({name, c.x, c.y, c.w, c.h, pw, ph});
+        // (build 22) the size the box was laid out at (the opening animation scales only the picture): the size the
+        // page asks the player's pictures for, so the one the export names them by
+        int bw = 0, bh = 0;
+        style::box_size(c.text, bw, bh);
+        const int lw = bw > 0 ? int(std::lround(bw * kScale)) : pw, lh = bh > 0 ? int(std::lround(bh * kScale)) : ph;
+        g_sizes[name].insert({pw, ph});
+        g_sizes[name].insert({lw, lh});
+        if (name != "cursor" && (lw != pw || lh != ph)) animating = true;
+        placed.push_back({name, c.x, c.y, c.w, c.h, lw, lh});
     }
-    if (placed.empty() || g_views.count(view) || !look.art_ok) return;
+    // (build 22) not exported while the page is still opening (its boxes drawn smaller than laid out): the next
+    // frame's are
+    if (placed.empty() || animating || g_views.count(view) || !look.art_ok) return;
     g_views.insert(view);
     // composed and written on a thread of its own, only the pictures not on the card yet (the page opens without a pause)
     const std::string dir = host::config_dir() + "/ui-export/story-notebook";
