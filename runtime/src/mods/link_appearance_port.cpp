@@ -1281,6 +1281,51 @@ void aim_rotation(const float a[3], const float b[3], float r[9]) {
             r[i * 3 + j] = (i == j ? 1.0f : 0.0f) + vx[i * 3 + j] + vv * k;
         }
 }
+// (build 27b) build 24's working light, back: the three light-orientation objects (3B5B17B0 and the two 0x860 after it,
+// rows +0x74/+0x84/+0x94, found by the scans of updateShadowSurface and uploadShadowEnvironment) turned from the sun's
+// direction to Link's light's, eased. Build 24 lit Link this way ("The light works now"); the shadow maps themselves
+// stay the sun's, which is the occasional flicker it showed. The shadow units (the cascade job's) are NOT written
+// (build 25 did, and Link went flat). The real fix waits on the code report (tools/pc/code_report.py)
+void aim_apply() {
+    if (!g_aim.turning) return;
+    const float k = ease_now();
+    float target[3];
+    for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
+    const float tl = std::sqrt(aim_dot(target, target));
+    if (!(tl > 1e-3f)) return;
+    for (int i = 0; i < 3; i++) target[i] /= tl;
+    aim_rotation(g_aim.sun, target, g_aim.q);
+    for (const auto& sp : g_aim.spots) {
+        if (sp.deg >= 3 || sp.addr < 0x10000020) continue;
+        float r[3][3];
+        for (int kk = 0; kk < 3; kk++)
+            for (int i = 0; i < 3; i++) r[kk][i] = float(ldf32(sp.addr - 0x20 + 0x10 * uint32_t(kk) + 4 * uint32_t(i)));
+        bool rot = true;
+        for (int kk = 0; kk < 3 && rot; kk++) {
+            if (!std::isfinite(r[kk][0]) || !std::isfinite(r[kk][1]) || !std::isfinite(r[kk][2]) || std::fabs(aim_dot(r[kk], r[kk]) - 1) > 0.02f) rot = false;
+            for (int l = kk + 1; l < 3 && rot; l++)
+                if (std::fabs(aim_dot(r[kk], r[l])) > 0.02f) rot = false;
+        }
+        if (!rot) continue;
+        const float sun_d = aim_dot(r[2], g_aim.sun) * sp.sign;
+        auto& game = g_aim.game_rows[sp.addr];
+        if (sun_d > 0.999f) {  // the game's own this frame: kept (the sun moves with the clock)
+            for (int kk = 0; kk < 3; kk++)
+                for (int i = 0; i < 3; i++) game[kk * 3 + i] = r[kk][i];
+        } else if (std::fabs(game[8]) + std::fabs(game[7]) + std::fabs(game[6]) == 0) {
+            continue;  // never seen holding the sun's: not ours to write
+        }
+        for (int kk = 0; kk < 3; kk++)
+            for (int i = 0; i < 3; i++) {
+                float v = 0;
+                for (int t = 0; t < 3; t++) v += g_aim.q[i * 3 + t] * game[kk * 3 + t];
+                const uint32_t a = sp.addr - 0x20 + 0x10 * uint32_t(kk) + 4 * uint32_t(i);
+                uint32_t bits;
+                std::memcpy(&bits, &v, 4);
+                if (ld32(a) != bits) aim_hold(a, v);
+            }
+    }
+}
 // (under g_aim.m) after the cascade job's setup: does the shadow unit now hold Link's light, the sun's, or both?
 void aim_check_unit(uint32_t unit) {
     if (!aim_guest(unit) || !aim_guest(unit + 0x5B4)) return;
@@ -1328,8 +1373,13 @@ void aim_check_cascades(uint32_t surface) {
         LOG("[appearance] shadows: the cascades after updateShadowSurface: %d vector(s) of Link's light, %d of the sun's", ours, sun);
     }
 }
+void aim_finish();
 void aim_before(int kind, uint32_t obj) {
     if (!g_aim.on.load(std::memory_order_acquire)) return;
+    if (bool closing = false; ease_now(&closing) <= 0 && closing) {  // (build 27b) eased all the way back
+        aim_finish();
+        return;
+    }
     std::lock_guard<std::mutex> lock(g_aim.m);
     g_aim.calls++;
     if (g_aim.scanned.size() < 20000 && g_aim.scanned.insert(obj).second) {
@@ -1342,12 +1392,12 @@ void aim_before(int kind, uint32_t obj) {
         } else if (kind == 1) {
             aim_scan("an uploaded environment", obj, 0x400, false, &found);
         } else {
-            aim_scan("a shadow unit (the cascade job's r3)", obj, 0x5B4, true, &found);
+            aim_scan("a shadow unit (the cascade job's r3)", obj, 0x5B4, true, nullptr);  // read only (build 27b)
         }
         for (const auto& sp : found)
             if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
     }
-    // (build 26) nothing written here any more: the sun itself is moved (aim_sun_place); this only reads
+    aim_apply();  // (build 27b) build 24's working light
 }
 void aim_after(int kind, uint32_t obj) {
     if (kind == 1 || !g_aim.on.load(std::memory_order_relaxed)) return;
@@ -1468,7 +1518,8 @@ void aim_tick() {
     if (!g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     g_aim.ticks++;
-    if (!g_aim.turning || g_aim.moves || g_aim.ticks < 30) return;
+    aim_apply();  // (build 27b)
+    if (!g_aim.turning || g_aim.moves || g_aim.ticks < 30 || !sun_hook::after_move) return;
     if (g_aim.tick_moves == 0)
         LOG("[appearance] shadows: dKyr_sun_move has not run in 30 passes of the page: the sun moved from the page's pass instead (this can flicker)");
     if (aim_sun_place("from the page's pass")) g_aim.tick_moves++;
@@ -1522,7 +1573,7 @@ void aim_on(uint32_t play, uint32_t link) {
 }
 // (build 26) the page closed: the sun eases back to the game's (aim_after_move), then aim_finish lets go
 void aim_off() {
-    if (g_aim.on.load()) LOG("[appearance] shadows: the sun easing back to the game's");
+    if (g_aim.on.load()) LOG("[appearance] shadows: the shadows' light easing back to the sun's");
 }
 void aim_finish() {
     if (!g_aim.on.exchange(false)) return;
