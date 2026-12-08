@@ -8,7 +8,12 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v40"
+VERSION = "v41"
+# v41, Dec 8 2026: the light on Link while the page is open comes from YOUR Sun light named LinkLight (its rotation:
+# the way its light travels, its -Z; where it stands doesn't matter). Written to "appearance_spot" as "light": the
+# direction from Link toward the light, in the game's axes. Without it the port's own (45 degrees to the camera's
+# right, 40 up). Lines are cast from Link (feet, chest, head) toward the light through your scene and the first thing
+# each hits is reported: that is what would shade his front once the shadows follow his light.
 # v40, Dec 7 2026: places Link keeps out of on his way to LinkSpot ("avoid" in "appearance_spot"; build 18 ran him into
 # the Fdai behind his spot). Every object whose name starts with NoLinkZone (your ring around the Fdai) is written as a
 # circle Link's middle stays out of: its middle and its widest half-width seen from above (an Empty: its display size).
@@ -261,6 +266,7 @@ WATER_REACH = 5.0
 WINDFALL_GROUP = "windfall"
 LINK_SPOT = "LinkSpot"      # (v39) Link's color picker mode: where he stands (an Empty) and the shot (a Camera)
 LINK_CAMERA = "LinkCamera"
+LINK_LIGHT = "LinkLight"    # (v41) a Sun light: the light on Link while the page is open
 LINK_CHEST = 0.44           # metres above the spot the camera's aim is measured at
 NO_LINK_ZONE = "NoLinkZone"  # (v40) objects named so (and .001 ...): circles Link's middle stays out of on his way
 LINK_SIZE = "LinkSize"      # (v40) its radius is Link's body, for the island's things below
@@ -1302,6 +1308,45 @@ def main():
                         "" if miss < 0.6 else "; Link is %.2f m to one side of the view's centre (fine if you framed him there)" % miss))
                 else:
                     say("Link's camera: no Camera named %s: the old close camera, from the spot" % LINK_CAMERA)
+                # (v41) Link's light: YOUR Sun light LinkLight
+                ll = bpy.data.objects.get(LINK_LIGHT)
+                if ll and not (ll.type == "LIGHT" and ll.data.type == "SUN"):
+                    say("%s: a %s, not a Sun light: not used" % (LINK_LIGHT, ll.type.title() if ll.type != "LIGHT" else ll.data.type.title() + " light"))
+                    ll = None
+                if ll:
+                    travel = (ll.matrix_world.to_3x3() @ Vector((0, 0, -1))).normalized()  # a light shines along its -Z
+                    toward = -travel                                                       # from Link toward the light
+                    dx, dy, dz = toward.x, toward.z, -toward.y                             # game axes (as game())
+                    spot["light"] = {"x": round(dx, 5), "y": round(dy, 5), "z": round(dz, 5)}
+                    up = math.degrees(math.asin(max(-1.0, min(1.0, toward.z))))
+                    face = ls.matrix_world.to_3x3() @ Vector((0, 1, 0))
+                    flat_t, flat_f = Vector((toward.x, toward.y)), Vector((face.x, face.y))
+                    side = ""
+                    if flat_t.length > 1e-4 and flat_f.length > 1e-4:
+                        ang = math.degrees(flat_f.angle_signed(flat_t))
+                        side = ", %.0f degrees round from where Link faces (%s)" % (abs(ang), "0: straight in front" if abs(ang) < 1 else
+                               ("his left" if ang > 0 else "his right") if abs(ang) < 90 else "behind him")
+                    say("Link's light: %s, toward the light (%.3f, %.3f, %.3f) in the game, %.0f degrees up%s" % (
+                        LINK_LIGHT, dx, dy, dz, up, side))
+                    if up < 5:
+                        say("Link's light: %s is nearly level or below Link: it lights him from the side or underneath" % LINK_LIGHT)
+                    if "camera" in spot:
+                        e = spot["camera"]["eye"]
+                        to_cam = Vector((e["x"] - gx, e["z"] - gz))
+                        if to_cam.length > 1e-3 and Vector((dx, dz)).length > 1e-4 and to_cam.normalized().dot(Vector((dx, dz)).normalized()) < 0:
+                            say("Link's light: it comes from BEHIND Link as LinkCamera sees him: his front will be in shade")
+                    # what stands between Link and the light (your scene as it is: hidden objects are not hit)
+                    dg = bpy.context.evaluated_depsgraph_get()
+                    for label, h in (("feet", 0.08), ("chest", LINK_CHEST), ("head", 0.75)):
+                        origin = at + Vector((0, 0, h)) + toward * 0.25  # clear of Link's own model
+                        hit, where, _n, _i, obj, _m = bpy.context.scene.ray_cast(dg, origin, toward, distance=300.0)
+                        if hit:
+                            say("Link's light: from his %s toward it, %s is hit %.2f m away: it would shade him there" % (
+                                label, obj.name if obj else "something", (where - origin).length + 0.25))
+                        else:
+                            say("Link's light: from his %s toward it, nothing in the way (300 m)" % label)
+                else:
+                    say("Link's light: no Sun light named %s: the port's own (45 degrees to the camera's right, 40 up)" % LINK_LIGHT)
                 # (v40) the places Link keeps out of on his way
                 def half_width(o):
                     if o.type == "EMPTY":

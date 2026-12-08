@@ -1028,6 +1028,8 @@ float ease_now(bool* closing = nullptr) {
     if (closing) *closing = g_ease.dir < 0;
     return r * r * (3 - 2 * r);
 }
+// (build 27, v41 export) YOUR Sun light LinkLight: the direction from Link toward the light, game axes (read_spot)
+struct SpotLight { bool has = false; float dir[3] = {}; } g_spot_light;
 struct KeyLight {
     std::atomic<bool> on{false};
     uint32_t link = 0, play = 0;
@@ -1148,10 +1150,20 @@ void key_on(uint32_t play, uint32_t link) {
     const float hx = fx * std::cos(a) + fz * std::sin(a), hz = fz * std::cos(a) - fx * std::sin(a);
     constexpr float kFar = 10000;  // far off, as the sun's is (a near point would light him unevenly from head to feet)
     g_key.world[0] = lx + hx * std::cos(u) * kFar, g_key.world[1] = ly + 44 + std::sin(u) * kFar, g_key.world[2] = lz + hz * std::cos(u) * kFar;
+    if (g_spot_light.has) {  // (build 27) YOUR LinkLight wins
+        for (int i = 0; i < 3; i++) g_key.world[i] = (i == 0 ? lx : i == 1 ? ly + 44 : lz) + g_spot_light.dir[i] * kFar;
+        const float t[3] = {fx, 0, fz};
+        const float upd = std::asin(std::clamp(g_spot_light.dir[1], -1.0f, 1.0f)) * 180 / float(kPi);
+        const float fl = std::hypot(g_spot_light.dir[0], g_spot_light.dir[2]);
+        const float to_cam = fl > 1e-4f ? std::acos(std::clamp((g_spot_light.dir[0] * t[0] + g_spot_light.dir[2] * t[2]) / fl, -1.0f, 1.0f)) * 180 / float(kPi) : 0.0f;
+        LOG("[appearance] Link's light: from your LinkLight (%.3f, %.3f, %.3f): %.0f degrees up, %.0f degrees round from the camera's side%s", g_spot_light.dir[0],
+            g_spot_light.dir[1], g_spot_light.dir[2], upd, to_cam, to_cam > 90 ? " (BEHIND Link as the camera sees him)" : "");
+    }
     g_key.link = link, g_key.play = play, g_key.calls = 0, g_key.view_calls = 0, g_key.checked = false;
     tev_hook::after = key_after;
     g_key.on = true;
-    LOG("[appearance] Link's light: from %.0f degrees round to the camera's %s, %.0f degrees up (WWHD_APPEARANCE_KEY=<round>,<up>)",
+    if (!g_spot_light.has)
+    LOG("[appearance] Link's light: from %.0f degrees round to the camera's %s, %.0f degrees up (no LinkLight; WWHD_APPEARANCE_KEY=<round>,<up>)",
         std::fabs(round_deg), round_deg >= 0 ? "right" : "left", up_deg);
 }
 // (build 26) at the end of the ease back (or at once when the scene goes): the game's light again
@@ -1498,7 +1510,10 @@ void aim_on(uint32_t play, uint32_t link) {
     g_aim.move_logged = g_aim.dir_logged = 0, g_aim.ticks = 0;
     shadow_hook::before = aim_before;
     shadow_hook::after = aim_after;
-    sun_hook::after_move = aim_after_move;
+    // (build 27) off unless WWHD_APPEARANCE_SUN_MOVE=1: build 26's log showed the shadows don't follow the sun's position
+    // (moved 818 times, the shadow units held the sun's direction every time)
+    if (const char* sm = getenv("WWHD_APPEARANCE_SUN_MOVE"); sm && *sm == '1') sun_hook::after_move = aim_after_move;
+    else sun_hook::after_move = nullptr;
     sun_hook::light_dir = aim_light_dir;
     g_aim.on.store(true, std::memory_order_release);
     LOG("[appearance] shadows: %s Link's light (%.2f, %.2f, %.2f) while the page is open; the sun's direction (%.2f, %.2f, %.2f), %.0f degrees apart",
@@ -1632,6 +1647,15 @@ bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float 
     has_shot = cam.type == mods::json::Value::Object && xyz(cam.get("eye"), eye) && xyz(cam.get("look"), look);
     const auto& f = cam.get("fovy");  // (v39 export: LinkCamera's lens)
     fovy = has_shot && f.type == mods::json::Value::Number && f.number > 5 && f.number < 120 ? float(f.number) : 0.0f;
+    // (build 27, v41 export) "light": YOUR Sun light LinkLight, the direction from Link toward it
+    g_spot_light.has = false;
+    if (float d[3]; spot->get("light").type == mods::json::Value::Object && xyz(spot->get("light"), d)) {
+        const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (l > 0.5f && l < 1.5f) {
+            g_spot_light.has = true;
+            for (int i = 0; i < 3; i++) g_spot_light.dir[i] = d[i] / l;
+        }
+    }
     // (build 19, v40 export) places Link's middle keeps out of on his way: {"x", "z", "r", "name"}, game units
     const auto& avoid = spot->get("avoid");
     if (avoid.type == mods::json::Value::Array)
