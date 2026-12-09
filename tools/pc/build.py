@@ -171,8 +171,28 @@ def run(cmd, what):
     print("\n> " + " ".join('"%s"' % c if " " in c else c for c in cmd), flush=True)
     p = subprocess.Popen(cmd, cwd=g.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          encoding="utf-8", errors="replace")
+    # (Dec 8 2026) the game build's compile steps ("[n/total]" lines from ninja) as one progress bar with the time left;
+    # every line still goes to the log file whole, and anything else prints as before
+    started, shown = time.time(), False
     for line in p.stdout:
+        m = re.match(r"\[(\d+)/(\d+)\]", line)
+        if m and isinstance(sys.stdout, Tee):
+            n, total = int(m.group(1)), max(1, int(m.group(2)))
+            sys.stdout.f.write(line)
+            spent = time.time() - started
+            left = spent / n * (total - n) if n else 0
+            bar = "#" * int(30 * n / total)
+            sys.stdout.out.write("\r  [%-30s] %3d%%  %d of %d  about %d min %02d s left   " %
+                                 (bar, 100 * n // total, n, total, int(left) // 60, int(left) % 60))
+            sys.stdout.out.flush()
+            shown = True
+            continue
+        if shown:
+            sys.stdout.out.write("\n")
+            shown = False
         sys.stdout.write(line)
+    if shown:
+        sys.stdout.out.write("\n")
     if p.wait() != 0:
         g.fail("%s failed (exit code %d). Send me %s" % (what, p.returncode, sys.stdout.f.name))
 

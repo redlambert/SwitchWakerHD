@@ -993,6 +993,7 @@ void key_off();
 void aim_off();
 void key_finish();
 void aim_finish();
+std::atomic<float> g_glide_light{-1.0f};  // (build 34) see ease_raw_locked
 void ease_begin(int dir);
 void ease_stop();
 void ease_set_secs(float s);
@@ -1000,6 +1001,7 @@ void light_on(Cpu* c, uint32_t play, uint32_t link);
 // (build 26) the page closing: the light eases back (key_after and dKyr_sun_move carry it on after the page and let
 // go at the end); `at_once` when the scene itself goes (the stage stopped without the page's own close)
 void light_off(Cpu* c, bool at_once = false) {
+    g_glide_light.store(-1.0f, std::memory_order_relaxed);  // (build 34) the next opening starts its own
     if (at_once) {
         ease_stop();
         key_finish();
@@ -1061,7 +1063,14 @@ struct LightEase {
     float from = 0, secs = 1.6f;
     int dir = 0;  // +1 toward the page's light, -1 back to the game's, 0 still
 } g_ease;
+// (build 34) while the page opens, the light follows the camera's swing itself (glide_pass sets this, 0..1; -1 = the
+// clock as before): Alec's 20:04 video showed every shadow switching in one frame as the dyer's talk ended, before
+// Link moved. Now the light and the shadows change step by step with the camera, done when it arrives
 float ease_raw_locked() {
+    if (g_ease.dir > 0) {
+        const float g = g_glide_light.load(std::memory_order_relaxed);
+        if (g >= 0) return std::clamp(g, 0.0f, 1.0f);
+    }
     if (g_ease.dir == 0) return g_ease.from;
     const float el = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_ease.start).count();
     return std::clamp(g_ease.from + float(g_ease.dir) * el / std::max(0.05f, g_ease.secs), 0.0f, 1.0f);
@@ -1468,7 +1477,9 @@ void lobj_turn(uint32_t surface) {
     // (Link's own path shadow, a crisp map shadow, proves he is in the shadow maps): the maps were drawn from LinkLight
     // but whatever reads the object later in the frame (the shadow test's setup) got the sun's again, so every lookup
     // missed. Already ours (the game hasn't rewritten it since): nothing to do
-    if (g_lobj.held && g_lobj.addr == o) {
+    bool fading_closing = false;
+    const float fade = ease_now(&fading_closing);  // (build 34) 0 = the game's light .. 1 = LinkLight's, with the camera
+    if (g_lobj.held && g_lobj.addr == o && fade >= 1.0f) {
         bool ours = true;
         for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(o + 4 * w) == g_lobj.written[w];
         if (ours) return;
@@ -1499,7 +1510,9 @@ void lobj_turn(uint32_t surface) {
     // (build 30) the shadows' direction is not eased: build 29's 18:37 session showed terrible shadow flicker while it
     // eased (every shadow in the scene swinging 105 degrees in 1.6 s, the maps and the shadow test turned at slightly
     // different moments of the ease). It changes at once, while the camera swings; Link's own light still eases
-    const float k = 1.0f;
+    // (build 34) eased again, now with the camera's swing (build 30 snapped it after build 29's flicker, which came with
+    // the second light turn, gone since build 32): the direction turns and the light comes in from far away
+    const float k = fading_closing ? 1.0f : std::clamp(fade, 0.0f, 1.0f);
     float target[3], q[9];
     for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
     const float tl = std::sqrt(aim_dot(target, target));
@@ -1517,6 +1530,10 @@ void lobj_turn(uint32_t surface) {
     float at[3];
     for (int i = 0; i < 3; i++)
         at[i] = g_spot_light.has_at ? g_spot_light.at[i] : g_stage.link[i] + (i == 1 ? 44.0f : 0.0f) + target[i] * 300.0f;
+    // (build 34) the fade: the light starts about as far away as the game's own (100000 units back along it, where
+    // nothing nearby is cut) and comes in to LinkLight as the camera swings in
+    const float back = (1.0f - k) * (1.0f - k) * 100000.0f;
+    for (int i = 0; i < 3; i++) at[i] += target[i] * back;
     const float reach = std::sqrt((at[0] - g_stage.link[0]) * (at[0] - g_stage.link[0]) + (at[1] - g_stage.link[1]) * (at[1] - g_stage.link[1]) +
                                   (at[2] - g_stage.link[2]) * (at[2] - g_stage.link[2]));
     if (g_lobj.logged <= 3 && g_lobj.turned == 0) {
@@ -1547,7 +1564,7 @@ void lobj_turn(uint32_t surface) {
     if (rowmaj || colmaj) {
         for (int kk = 0; kk < 3; kk++)  // the light's position: view = R * (p - at)
             stf32(o + 0x10 * uint32_t(kk) + 12, -(nr[kk][0] * at[0] + nr[kk][1] * at[1] + nr[kk][2] * at[2]));
-        const float N = 1.0f, F = reach + 3000.0f;  // in front of the light along -z (OpenGL's -1..1)
+        const float N = 1.0f, F = reach + back + 3000.0f;  // in front of the light along -z (OpenGL's -1..1)
         stf32(o + 0x30 + 4 * i22, -2.0f / (F - N));
         stf32(o + 0x30 + 4 * uint32_t(i23), -(F + N) / (F - N));
         if (!g_lobj.clip_held) {  // depth clipping on in the shadow maps: what is behind the light is cut, not flattened
@@ -2027,6 +2044,7 @@ void place_glide(Cpu* c) {
 void glide_pass() {
     g_stage.glide_done = std::min(g_stage.glide_done + 1, g_stage.glide_passes);
     g_stage.glide = float(g_stage.glide_done) / float(std::max(1, g_stage.glide_passes));
+    g_glide_light.store(g_stage.glide, std::memory_order_relaxed);  // (build 34) the light's fade with the swing
 }
 
 // (build 19) Link moved to (x, z) where he stands, as the editor's fly camera and WWHD_LINK_WARP move him (his
@@ -2183,6 +2201,7 @@ bool stage_start(Cpu* c, std::string& why) {
             // (Dec 8 2026, build 28) Alec: the light must be fully in place by the time Link and the camera are. It now
             // starts with the camera's swing and eases in over the same time (WWHD_APPEARANCE_LIGHT_EASE still wins)
             ease_set_secs(g_stage.glide_passes / 30.0f);
+            g_glide_light.store(has_shot ? 0.0f : -1.0f, std::memory_order_relaxed);  // (build 34) starts at the game's light
             light_on(c, play, link);
             LOG("[appearance] Link's light: easing in with the camera's swing (%.1f s)", g_stage.glide_passes / 30.0f);
         }
