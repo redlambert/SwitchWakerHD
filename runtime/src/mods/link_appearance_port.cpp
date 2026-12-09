@@ -1915,16 +1915,81 @@ void aim_finish() {
 // (build 36) Alec (23:13): at night the page has no sun to light Link. A plain night light instead, nothing more
 // particular: "enough light that it's not stupid to try and change colors at this time of day", faded in and out with
 // the same ease as everything else. One point light of the game's own kind (the light test's record, slot 7 of the
-// port's lights), at YOUR LinkLight's position when it is within kNightNear of Link, else above Link toward the camera;
-// its reach (power) covers Link with room to spare, its colour (a bright warm white) scales with the ease, no flicker.
+// port's lights), at YOUR LinkLight's position when it is within kNightNear of Link, else above Link toward the camera.
 // Night: before 6:00 or from 18:00 by the game's clock (as the port's own lamps decide day and night)
-constexpr float kNightNear = 1500.0f, kNightReachMin = 1200.0f;
-constexpr int kNightColour[3] = {1000, 920, 780};
+//
+// (build 38) Alec (17:34): build 36's light was "comically too bright" (colour 1000 920 780, reach 1200 or more: the
+// whole yard washed lime). His reference is how Link looks while talking to the dyer at night: lit by the lamps around
+// him only. So the night light now copies that: when the dyer's talk ends (look_guard), the light each lamp near Link
+// gives him is measured (every point light the game and the port have registered: colour x (1 - distance / power),
+// the GameCube's point-light falloff, unconfirmed for HD); the strongest lamp's colour and power (its pool's size) are
+// used, and the light is placed so it gives Link at the page's spot what the lamps gave him at the talk, minus what
+// they still give him there. WWHD_APPEARANCE_NIGHT_LEVEL in settings.ini [dev] scales it (default 1.0; 0.5 half as
+// bright, 2 twice) without a new build
+constexpr float kNightNear = 1500.0f;
+constexpr int kNightFallbackColour[3] = {600, 400, 120};  // the port's lamps (when no lamp is near Link)
+constexpr float kNightFallbackPower = 400.0f, kNightFallbackLevel = 0.5f;
 struct NightLight {
     bool on = false, rose = false;
     float full[3] = {};
     float last = -1;
 } g_night;
+// the lamps' light on Link at the dyer's talk's end (look_guard): measured once per page
+struct NightRef {
+    bool taken = false, found = false;
+    float level = 0;           // the strongest lamp's (1 - d / power) at Link
+    float rgb[3] = {};         // the lamps' summed colour on Link (colour x level)
+    int colour[3] = {};        // the strongest lamp's colour
+    float power = 0;           // and its power
+    uint32_t record = 0;
+} g_night_ref;
+struct LampSeen { uint32_t rec; float pos[3]; int colour[3]; float power; };
+std::vector<LampSeen> lamps_now() {
+    std::vector<LampSeen> out;
+    std::vector<uint32_t> recs;
+    if (const uint32_t m = game_lights::memory())
+        for (uint32_t i = 0; i + 1 < game_lights::kSlots; i++) recs.push_back(m + i * game_lights::kRecordBytes);
+    {
+        std::lock_guard<std::mutex> l(game_lights::mu());
+        for (const auto& sn : game_lights::seen())
+            if (sn.kind == 0) recs.push_back(sn.record);
+    }
+    for (uint32_t r : recs) {
+        if (!r || (r & 3) || !aim_guest(r) || !aim_guest(r + game_lights::kRecordBytes)) continue;
+        LampSeen L{r, {}, {}, float(ldf32(r + game_lights::kPower))};
+        for (int i = 0; i < 3; i++) L.pos[i] = float(ldf32(r + game_lights::kPos + 4 * uint32_t(i)));
+        for (int i = 0; i < 3; i++) L.colour[i] = int(int16_t(ld16(r + game_lights::kColor + 2 * uint32_t(i))));
+        if (!std::isfinite(L.power) || L.power <= 1 || (L.colour[0] <= 0 && L.colour[1] <= 0 && L.colour[2] <= 0)) continue;
+        if (!std::isfinite(L.pos[0]) || !std::isfinite(L.pos[1]) || !std::isfinite(L.pos[2])) continue;
+        out.push_back(L);
+    }
+    return out;
+}
+float lamp_level(const LampSeen& L, const float p[3]) {
+    const float d = std::sqrt((L.pos[0] - p[0]) * (L.pos[0] - p[0]) + (L.pos[1] - p[1]) * (L.pos[1] - p[1]) + (L.pos[2] - p[2]) * (L.pos[2] - p[2]));
+    return std::max(0.0f, 1.0f - d / L.power);
+}
+void night_reference(uint32_t link) {
+    NightRef& R = g_night_ref;
+    R = NightRef{};
+    R.taken = true;
+    if (!link || !aim_guest(link + kPos + 12)) return;
+    const float p[3] = {float(ldf32(link + kPos)), float(ldf32(link + kPos + 4)) + 50.0f, float(ldf32(link + kPos + 8))};
+    for (const LampSeen& L : lamps_now()) {
+        if (L.rec == light_record()) continue;  // ours
+        const float k = lamp_level(L, p);
+        if (k <= 0) continue;
+        for (int i = 0; i < 3; i++) R.rgb[i] += float(L.colour[i]) * k;
+        if (k > R.level) {
+            R.found = true, R.level = k, R.power = L.power, R.record = L.rec;
+            for (int i = 0; i < 3; i++) R.colour[i] = L.colour[i];
+        }
+        LOG("[appearance] night light reference: lamp %08X colour %d %d %d power %.0f gives Link %.2f at the talk's end", L.rec,
+            L.colour[0], L.colour[1], L.colour[2], double(L.power), double(k));
+    }
+    if (!R.found) LOG("[appearance] night light reference: no lamp reaches Link at the talk's end (the fallback: colour %d %d %d, power %.0f, level %.2f)",
+                      kNightFallbackColour[0], kNightFallbackColour[1], kNightFallbackColour[2], double(kNightFallbackPower), double(kNightFallbackLevel));
+}
 bool night_now(int* minutesOut = nullptr) {
     const float t = float(ldf32(kEnvLight + 0x1020));  // the clock in degrees (15 an hour)
     const int minutes = std::isfinite(t) ? int(std::fmod(std::fmod(t, 360.0f) + 360.0f, 360.0f) * 4) : 12 * 60;
@@ -1950,35 +2015,73 @@ void night_light_on(Cpu* c, uint32_t link) {
         LOG("[appearance] night light: on again while fading (%02d:%02d)", minutes / 60, minutes % 60);
         return;
     }
+    if (!g_night_ref.taken) {
+        LOG("[appearance] night light: the talk's end was not measured (the page opened another way): measured now");
+        night_reference(link);
+    }
+    const NightRef& R = g_night_ref;
     const float lx = float(ldf32(link + kPos)), ly = float(ldf32(link + kPos + 4)), lz = float(ldf32(link + kPos + 8));
-    float at[3];
-    const char* where = "YOUR LinkLight";
-    float d = 0;
-    if (g_spot_light.has_at) d = std::sqrt((g_spot_light.at[0] - lx) * (g_spot_light.at[0] - lx) + (g_spot_light.at[1] - ly) * (g_spot_light.at[1] - ly) +
-                                           (g_spot_light.at[2] - lz) * (g_spot_light.at[2] - lz));
-    if (g_spot_light.has_at && d <= kNightNear) {
-        for (int i = 0; i < 3; i++) at[i] = g_spot_light.at[i];
+    const float p[3] = {lx, ly + 50.0f, lz};
+    // what the lamps still give Link at the page's spot (the same lamps, measured the same way)
+    float there[3] = {};
+    for (const LampSeen& L : lamps_now()) {
+        if (L.rec == rec) continue;
+        const float k = lamp_level(L, p);
+        for (int i = 0; i < 3; i++) there[i] += float(L.colour[i]) * k;
+    }
+    const int* colour = R.found ? R.colour : kNightFallbackColour;
+    const float power = R.found ? R.power : kNightFallbackPower;
+    float want[3], need = 0;  // the light Link had at the talk, what is missing of it now (in units of `colour`)
+    for (int i = 0; i < 3; i++) want[i] = R.found ? R.rgb[i] : float(kNightFallbackColour[i]) * kNightFallbackLevel;
+    {
+        float best = 0;
+        for (int i = 0; i < 3; i++)
+            if (colour[i] > 0 && float(colour[i]) > best) best = float(colour[i]), need = (want[i] - there[i]) / float(colour[i]);
+    }
+    float scale = 1.0f;
+    if (const char* e = getenv("WWHD_APPEARANCE_NIGHT_LEVEL"); e && *e) {
+        const float v = float(atof(e));
+        if (std::isfinite(v) && v >= 0) scale = v;
+    }
+    need = std::clamp(need * scale, 0.0f, 0.95f);
+    if (need <= 0.01f) {
+        LOG("[appearance] night light NOT on at %02d:%02d: the lamps give Link at the page's spot %.0f %.0f %.0f, as much as at the talk's end "
+            "(%.0f %.0f %.0f) x %.2f", minutes / 60, minutes % 60, double(there[0]), double(there[1]), double(there[2]),
+            double(want[0]), double(want[1]), double(want[2]), double(scale));
+        return;
+    }
+    // where: toward YOUR LinkLight when it is set and near, else toward the camera and up; at the distance where the
+    // falloff gives Link `need` (d = power x (1 - need)), 40 units at the nearest
+    float dir[3];
+    const char* where = "toward YOUR LinkLight";
+    float dl = 0;
+    if (g_spot_light.has_at) dl = std::sqrt((g_spot_light.at[0] - lx) * (g_spot_light.at[0] - lx) + (g_spot_light.at[1] - p[1]) * (g_spot_light.at[1] - p[1]) +
+                                            (g_spot_light.at[2] - lz) * (g_spot_light.at[2] - lz));
+    if (g_spot_light.has_at && dl > 1 && dl <= kNightNear) {
+        for (int i = 0; i < 3; i++) dir[i] = (g_spot_light.at[i] - p[i]) / dl;
     } else {
-        where = g_spot_light.has_at ? "above Link toward the camera (LinkLight is too far)" : "above Link toward the camera (no LinkLight position)";
+        where = g_spot_light.has_at ? "toward the camera and up (LinkLight is too far)" : "toward the camera and up (no LinkLight position)";
         float dx = g_stage.shot_eye[0] - lx, dz = g_stage.shot_eye[2] - lz;
         const float h = std::hypot(dx, dz);
         if (h > 1) dx /= h, dz /= h;
-        at[0] = lx + dx * 120, at[1] = ly + 160, at[2] = lz + dz * 120;
-        d = std::sqrt(120.0f * 120.0f + 160.0f * 160.0f);
+        dir[0] = dx * 0.6f, dir[1] = 0.8f, dir[2] = dz * 0.6f;
     }
-    const float power = std::max(kNightReachMin, d * 2.5f);
+    const float d = std::max(40.0f, power * (1.0f - need));
+    const float at[3] = {p[0] + dir[0] * d, p[1] + dir[1] * d, p[2] + dir[2] * d};
     call(c, kPlightCut, {rec});
     std::memset(mem::ptr(rec), 0, game_lights::kRecordBytes);
     call(c, kLightCt, {rec});
     stf32(rec + game_lights::kPos, at[0]), stf32(rec + game_lights::kPos + 4, at[1]), stf32(rec + game_lights::kPos + 8, at[2]);
-    for (int i = 0; i < 3; i++) st16(rec + game_lights::kColor + 2 * uint32_t(i), 0), g_night.full[i] = float(kNightColour[i]);
+    for (int i = 0; i < 3; i++) st16(rec + game_lights::kColor + 2 * uint32_t(i), 0), g_night.full[i] = float(colour[i]);
     st16(rec + game_lights::kColor + 6, 255);
     stf32(rec + game_lights::kPower, power), stf32(rec + game_lights::kFlicker, 0.0f);
     call(c, kPlightSet, {rec});
     g_night.on = true, g_night.rose = false, g_night.last = -1;
-    LOG("[appearance] night light on at %02d:%02d: point light %08X at %.0f %.0f %.0f (%s, %.0f units from Link), colour %d %d %d at "
-        "full, reach %.0f, fading in with the camera's swing", minutes / 60, minutes % 60, rec, at[0], at[1], at[2], where, d,
-        kNightColour[0], kNightColour[1], kNightColour[2], power);
+    LOG("[appearance] night light on at %02d:%02d: point light %08X at %.0f %.0f %.0f (%s, %.0f units from Link), colour %d %d %d power %.0f "
+        "(%s); Link had %.0f %.0f %.0f from the lamps at the talk's end and has %.0f %.0f %.0f at the page's spot; level %.2f (x %.2f), "
+        "fading in with the camera's swing", minutes / 60, minutes % 60, rec, at[0], at[1], at[2], where, d, colour[0], colour[1], colour[2],
+        double(power), R.found ? "the strongest lamp's at the talk" : "the fallback", double(want[0]), double(want[1]), double(want[2]),
+        double(there[0]), double(there[1]), double(there[2]), double(need), double(scale));
 }
 // each logic pass: the colour follows the ease (0 = dark, 1 = full); cut once it has eased back to nothing
 void night_light_service(Cpu* c) {
@@ -2659,18 +2762,19 @@ void look_guard_finish(const char* why) {
         (unsigned long long)g.passes, why, (unsigned long long)g.neck_calls, (unsigned long long)g.neck_skipped,
         g.neck_calls ? "" : " (it NEVER ran while the page was up: the hook on 02400C4C is not reached)",
         where.empty() ? " nothing (no one was in any slot)" : where.c_str());
+    g_night_ref = NightRef{};  // (build 38) measured again at the next talk's end
     if (g.restore_kept)
         LOG("[appearance] Link's head: %llu word(s) were changed by the game during setNeckAngle: the game's value kept",
             (unsigned long long)g.restore_kept);
     g = LookGuard{};
 }
 void look_guard(Cpu* c, uint32_t play) {
-    (void)play;
     LookGuard& g = g_look_guard;
     if (!g.on) {
         g.dyer = story_actors::actor_address(c, "link-appearance", "dyer");
         g.pid = g.dyer ? ld32(g.dyer + 4) : 0;
         g.on = true;
+        night_reference(play ? ld32(play + kPlayer) : 0);  // (build 38) the lamps' light on Link at the talk's end
         LOG("[appearance] Link's head: no one to look at from now until the page closes (the dyer %08X, process %08X%s)",
             g.dyer, g.pid, g.dyer ? "" : ", not found: everyone is still hidden from his head");
     }

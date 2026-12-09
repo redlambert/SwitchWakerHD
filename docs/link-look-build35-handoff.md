@@ -257,9 +257,30 @@ kept request but +0x65B4 still pointed at her (and it crashed, cause not found: 
 - `tools/switch/hot_sections.ld`: setNeckAngle's place in the hot order now names f_02400C4C_orig
 - `story_actors.cpp`'s request hooks (36d) stay in and pass everything on, as in 36e
 
-### Not yet tested
-- 36: the night light (before 6:00 or from 18:00 game time)
-- 37: Link's head during the page
+### Confirmed by Alec (Dec 9 2026, 17:34)
+- 37: "link no longer looks at the dyer, we did it"
+
+### Build
+Changes wwhd.nro: the full game build.
+
+## Build 38: the night light as the lamps light Link at the talk (Dec 9 2026, 17:34)
+
+Alec tested build 36's night light: "way too bright, like comically too bright" (colour 1000 920 780, reach 1200 or
+more: the whole yard washed lime and Link blown out). His reference screenshot is Link at night while the dyer's
+dialogue is up: lit only by the lamps around him, warm, a moderate pool of light on the ground.
+
+- `runtime/src/mods/link_appearance_port.cpp`
+  - `night_reference` (from look_guard, the dyer's talk's end): every point light registered (the port's 7 lamp slots
+    and the game's own, game_lights::seen) measured at Link (+50 up): colour x (1 - distance / power), the GameCube
+    point-light falloff (unconfirmed for HD). Kept: the summed colour on Link and the strongest lamp's colour and power
+  - `night_light_on`: the strongest lamp's colour and power (the same size of pool); placed toward YOUR LinkLight (or
+    toward the camera and up) at distance power x (1 - need), where need = what Link had at the talk minus what the
+    lamps still give him at the page's spot. Not on at all when the lamps already give him as much
+  - fallback with no lamp near: colour 600 400 120 (the port's lamps), power 400, level 0.5
+  - `WWHD_APPEARANCE_NIGHT_LEVEL` in settings.ini [dev]: scales `need` (default 1.0) without a new build
+  - log: `night light reference: lamp ... gives Link ...` per lamp, `night light on at ...` with Link's light at the
+    talk and at the spot, the level and the scale, or `night light NOT on ...` with why
+  - the reference is cleared when the page closes and measured again at the next talk's end
 
 ### Build
 Changes wwhd.nro: the full game build.
