@@ -102,7 +102,7 @@ def offset_hits(lines, pairs):
     found = []
     text = "\n".join(lines)
     for dec, hx in pairs:
-        if re.search(r"(?<![0-9A-Za-z_])(?:%d|0x%X|0x%x)u?(?![0-9A-Za-z_])" % (dec, hx, hx), text):
+        if re.search(r"(?<![0-9A-Za-z_])(?:%d|0x0*%X|0x0*%x)u?(?![0-9A-Za-z_])" % (dec, hx, hx), text):
             found.append("+0x%X" % hx)
     return found
 
@@ -178,8 +178,12 @@ def main():
         if len(o) == 3:
             orient_rank.append((3, ad, o))
         text = "\n".join(b[1])
+        low = text.lower()
         for g in GLOBALS:
-            if g in text or ("0x%s" % g.lower()) in text.lower():
+            hi, lo = int(g[:4], 16), int(g[4:], 16)
+            if lo >= 0x8000:
+                hi += 1  # addi's sign
+            if g.lower() in low or (re.search(r"0x0*%x0000u" % hi, low) and re.search(r"0x0*%xu" % lo, low)):
                 glob_hits[g].append(ad)
     unit_rank.sort(key=lambda t: (-t[0], t[1]))
     orient_rank.sort(key=lambda t: t[1])

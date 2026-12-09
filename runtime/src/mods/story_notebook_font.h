@@ -15,6 +15,7 @@
 // border of at least kMinBorder pixels.
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,11 @@
 namespace story_notebook::font {
 
 using guestmods::hud::Command;
+
+// (Dec 8 2026) the outline of bold text: around light letters (default a dark green-grey, 2C3A2E) and around dark
+// letters (default white). The port's choice, not the game's: each page sets its own from its colors.json
+// ("outline-light-text", "outline-dark-text") when it reads it. RRGGBB
+inline std::atomic<uint32_t> g_outline_light_text{0x2C3A2E}, g_outline_dark_text{0xFFFFFF};
 
 // the private-use characters of the game's button pictures (the icon glyphs of its message font)
 inline constexpr uint32_t kButtonA = 0xE000, kButtonB = 0xE001;
@@ -439,7 +445,8 @@ private:
         const Face* second = message ? &main : fallback;
         const float fill[3] = {float(rgb >> 16 & 255), float(rgb >> 8 & 255), float(rgb & 255)};
         const bool light = fill[0] * 0.3f + fill[1] * 0.59f + fill[2] * 0.11f > 140.0f;
-        const float border[3] = {light ? 44.0f : 255.0f, light ? 58.0f : 255.0f, light ? 46.0f : 255.0f};
+        const uint32_t ol = light ? g_outline_light_text.load(std::memory_order_relaxed) : g_outline_dark_text.load(std::memory_order_relaxed);
+        const float border[3] = {float(ol >> 16 & 255), float(ol >> 8 & 255), float(ol & 255)};
         // plain text keeps the letters, bold text draws the border in the border colour around them
         const int margin = 2, stride = w + 2 * margin + 2;
         std::vector<float> letters(size_t(stride) * h, 0.0f), edge(letters.size(), 0.0f);

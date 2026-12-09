@@ -122,6 +122,7 @@ const ColorKey kColorKeys[] = {
     {"shade", page::kShade},
 };
 std::map<uint32_t, uint32_t> g_swap;  // the game's RRGGBB -> the player's RRGGBBAA
+uint32_t g_outline_light = 0x2C3A2E, g_outline_dark = 0xFFFFFF;  // (Dec 8 2026) the notebook's own text outlines
 void read_colors() {
     static bool read = false;
     if (read) return;
@@ -142,6 +143,12 @@ void read_colors() {
         for (const ColorKey& c : kColorKeys)
             if (key == c.key) k = &c;
         const bool ok = (hex.size() == 6 || hex.size() == 8) && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+        // (Dec 8 2026) the bold text's outline: around light letters, around dark letters (RRGGBB; alpha ignored)
+        if (ok && (key == "outline-light-text" || key == "outline-dark-text")) {
+            const uint32_t rgb = uint32_t(strtoul(hex.substr(0, 6).c_str(), nullptr, 16));
+            (key == "outline-light-text" ? g_outline_light : g_outline_dark) = rgb;
+            continue;
+        }
         if (!k || !ok) {
             LOG("[notebook] colors.json: \"%s\": \"%s\" is not used (a known name and RRGGBB or RRGGBBAA)", key.c_str(), value.string().c_str());
             continue;
@@ -258,6 +265,9 @@ void install(game_look::Look& look) {
 void run(game_look::Look& look, std::vector<Command>& cmds, const char* view) {
     install(look);
     read_colors();
+    // (Dec 8 2026) the notebook's own outlines each frame (the colour page sets its own when it opens)
+    story_notebook::font::g_outline_light_text.store(g_outline_light, std::memory_order_relaxed);
+    story_notebook::font::g_outline_dark_text.store(g_outline_dark, std::memory_order_relaxed);
     export_view(look, cmds, view);
     swap_colors(cmds);
 }

@@ -552,6 +552,7 @@ const ColorKey kColorKeys[] = {
 };
 void read_colors() {
     g_page.colors = page::Page::Colors{};
+    story_notebook::font::g_outline_light_text = 0x2C3A2E, story_notebook::font::g_outline_dark_text = 0xFFFFFF;  // (Dec 8) defaults
     std::span<const uint8_t> bytes;
     if (!guestbuiltin::package_file("builtin:link-appearance", "assets/ui/colors.json", bytes)) return;
     mods::json::Value v;
@@ -569,6 +570,13 @@ void read_colors() {
         for (const ColorKey& c : kColorKeys)
             if (key == c.key) k = &c;
         const bool ok = (hex.size() == 6 || hex.size() == 8) && hex.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+        // (Dec 8 2026) the bold text's outline: around light letters, around dark letters (RRGGBB; alpha ignored)
+        if (ok && (key == "outline-light-text" || key == "outline-dark-text")) {
+            const uint32_t rgb = uint32_t(strtoul(hex.substr(0, 6).c_str(), nullptr, 16));
+            (key == "outline-light-text" ? story_notebook::font::g_outline_light_text : story_notebook::font::g_outline_dark_text) = rgb;
+            set++;
+            continue;
+        }
         if (!k || !ok) {
             LOG("[appearance] colors.json: \"%s\": \"%s\" is not used (a known name and RRGGBB or RRGGBBAA)", key.c_str(), value.string().c_str());
             continue;
@@ -710,10 +718,34 @@ std::shared_ptr<guestmods::hud::Pixels> skin_file(const std::string& file) {
     g_skin_files[file] = px;
     return px;
 }
-// the player's picture for a box drawn at w x h picture pixels: the one of that size first
+// the player's picture for a box drawn at w x h picture pixels: the one of that size first; then (Dec 8 2026) the
+// player's size-named picture of this box nearest that size, within 12 % each way (the sizes drawn this session, and
+// every size within 6 pixels: the cursor pulses, so cursor_603x108.png serves the mixer's whole pulse, 597x102 to
+// 609x114, and never the colors view's, about 603x84); then <name>.png
+std::set<std::string> g_told_near;
 std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w, int h) {
     if (!ui_skin::skinnable(name)) return nullptr;
     if (auto p = skin_file(ui_skin::file_name(name, w, h))) return p;
+    std::shared_ptr<guestmods::hud::Pixels> best;
+    std::pair<int, int> best_size{0, 0};
+    float best_off = 1e9f;
+    auto consider = [&](int fw, int fh) {
+        if ((fw == w && fh == h) || fw <= 0 || fh <= 0) return;
+        if (std::fabs(std::log(float(fw) / float(w))) >= 0.12f || std::fabs(std::log(float(fh) / float(h))) >= 0.12f) return;
+        const float off = std::fabs(std::log(float(fw) / float(w))) + std::fabs(std::log(float(fh) / float(h)));
+        if (off >= best_off) return;
+        if (auto p = skin_file(ui_skin::file_name(name, fw, fh))) best = p, best_off = off, best_size = {fw, fh};
+    };
+    for (const auto& [fw, fh] : g_skin_sizes[name]) consider(fw, fh);
+    for (int dy = -6; dy <= 6; dy++)
+        for (int dx = -6; dx <= 6; dx++) consider(w + dx, h + dy);
+    if (best) {
+        const std::string key = name + ":" + std::to_string(best_size.first) + "x" + std::to_string(best_size.second);
+        if (g_told_near.insert(key).second)
+            LOG("[appearance] %s drawn at %dx%d: your %s is used (the nearest size within 12%%)", name.c_str(), w, h,
+                ui_skin::file_name(name, best_size.first, best_size.second).c_str());
+        return best;
+    }
     return skin_file(name + ".png");
 }
 bool has_skin(const std::string& box) {
@@ -780,7 +812,7 @@ void export_skins(const std::vector<Command>& cmds) {
     for (const Command& c : cmds) {
         if (!style::marker(c)) continue;
         const std::string name = style::box_name(c.text).substr(3);
-        if (!ui_skin::skinnable(name) || ui_skin::player_only(name)) continue;
+        if (!ui_skin::skinnable(name)) continue;  // (Dec 8 2026) the player-only pictures too: their sizes go into layout-*.json
         const int pw = int(std::lround(c.w * kSkinScale)), ph = int(std::lround(c.h * kSkinScale));
         if (name != "cursor") g_skin_sizes[name].insert({pw, ph});
         placed.push_back({name, c.x, c.y, c.w, c.h, pw, ph});
@@ -794,6 +826,7 @@ void export_skins(const std::vector<Command>& cmds) {
     bool cursor = false;
     std::error_code ec;
     for (const ui_skin::Placed& b : placed) {
+        if (ui_skin::player_only(b.name)) continue;  // no game art to export for them (their size is in the layout file)
         if (b.name == "cursor" && cursor) continue;
         cursor |= b.name == "cursor";
         const std::string file = ui_skin::file_name(b.name, b.pw, b.ph);
@@ -940,6 +973,8 @@ void key_finish();
 void aim_finish();
 void ease_begin(int dir);
 void ease_stop();
+void ease_set_secs(float s);
+void light_on(Cpu* c, uint32_t play, uint32_t link);
 // (build 26) the page closing: the light eases back (key_after and dKyr_sun_move carry it on after the page and let
 // go at the end); `at_once` when the scene itself goes (the stage stopped without the page's own close)
 void light_off(Cpu* c, bool at_once = false) {
@@ -1016,6 +1051,10 @@ void ease_begin(int dir) {
     g_ease.from = g_ease.secs <= 0 ? (dir > 0 ? 1.0f : 0.0f) : now;
     g_ease.start = std::chrono::steady_clock::now();
     g_ease.dir = dir;
+}
+void ease_set_secs(float s) {
+    std::lock_guard<std::mutex> lock(g_ease.m);
+    if (!getenv("WWHD_APPEARANCE_LIGHT_EASE")) g_ease.secs = std::max(0.05f, s);
 }
 void ease_stop() {
     std::lock_guard<std::mutex> lock(g_ease.m);
@@ -1373,6 +1412,68 @@ void aim_check_cascades(uint32_t surface) {
         LOG("[appearance] shadows: the cascades after updateShadowSurface: %d vector(s) of Link's light, %d of the sun's", ours, sun);
     }
 }
+// (build 29) THE SHADOWS' SOURCE, from the game's own code (gen.zip, Dec 8): updateShadowSurface (027987BC) calls the
+// cascade job (027C93A8) once per shadow unit with r4 = the shadow surface + 0xEAC, and the job's first call (0278D668)
+// copies that object's 48 bytes (three rows of four floats) into the unit (+0x134 on): the units' sun direction
+// (+0x154, +0x274) and their light view matrices are all made from it. The object is built once with the surface
+// (02797EEC -> 0278D81C). So the shadow maps follow whatever that object holds while updateShadowSurface runs.
+// Turned here for the length of each updateShadowSurface call (eased, the same rotation as the rest) and put back
+// after it, so nothing outside that call ever sees it changed. Written only when its rows are a rotation with one row
+// within 3 degrees of the sun's direction (or its opposite); the first three times it is logged either way
+struct LightObj {
+    uint32_t addr = 0, saved[12] = {};
+    bool held = false;
+    int logged = 0;
+    uint64_t turned = 0, refused = 0;
+} g_lobj;
+void lobj_turn(uint32_t surface) {
+    const uint32_t o = surface + 0xEAC;
+    if (!aim_guest(o) || !aim_guest(o + 0x30)) return;
+    float r[3][4];
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 4; i++) r[k][i] = float(ldf32(o + 0x10 * uint32_t(k) + 4 * uint32_t(i)));
+    int row = -1;
+    bool ortho = true;
+    for (int k = 0; k < 3; k++) {
+        if (!std::isfinite(r[k][0]) || !std::isfinite(r[k][1]) || !std::isfinite(r[k][2]) || std::fabs(aim_dot(r[k], r[k]) - 1) > 0.02f) ortho = false;
+        for (int l = k + 1; l < 3; l++)
+            if (std::fabs(aim_dot(r[k], r[l])) > 0.02f) ortho = false;
+        if (std::fabs(aim_dot(r[k], g_aim.sun)) > 0.9986f) row = k;
+    }
+    if (g_lobj.logged < 3) {
+        g_lobj.logged++;
+        LOG("[appearance] shadows: the shadow surface's light (surface %08X + 0xEAC): rows (%.3f %.3f %.3f | %.1f) (%.3f %.3f %.3f | %.1f) (%.3f %.3f %.3f | "
+            "%.1f); %s; the sun's direction %s",
+            surface, r[0][0], r[0][1], r[0][2], r[0][3], r[1][0], r[1][1], r[1][2], r[1][3], r[2][0], r[2][1], r[2][2], r[2][3],
+            ortho ? "a rotation" : "NOT a rotation", row >= 0 ? ("in row " + std::to_string(row)).c_str() : "in NO row (not written)");
+    }
+    if (!ortho || row < 0) {
+        g_lobj.refused++;
+        return;
+    }
+    const float k = ease_now();
+    float target[3], q[9];
+    for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
+    const float tl = std::sqrt(aim_dot(target, target));
+    if (!(tl > 1e-3f)) return;
+    for (int i = 0; i < 3; i++) target[i] /= tl;
+    aim_rotation(g_aim.sun, target, q);
+    g_lobj.addr = o;
+    for (int w = 0; w < 12; w++) g_lobj.saved[w] = ld32(o + 4 * uint32_t(w));
+    for (int kk = 0; kk < 3; kk++)
+        for (int i = 0; i < 3; i++) {
+            float v = 0;
+            for (int t = 0; t < 3; t++) v += q[i * 3 + t] * r[kk][t];
+            stf32(o + 0x10 * uint32_t(kk) + 4 * uint32_t(i), v);
+        }
+    g_lobj.held = true;
+    g_lobj.turned++;
+}
+void lobj_restore() {
+    if (!g_lobj.held) return;
+    for (int w = 0; w < 12; w++) st32(g_lobj.addr + 4 * uint32_t(w), g_lobj.saved[w]);
+    g_lobj.held = false;
+}
 void aim_finish();
 void aim_before(int kind, uint32_t obj) {
     if (!g_aim.on.load(std::memory_order_acquire)) return;
@@ -1398,12 +1499,17 @@ void aim_before(int kind, uint32_t obj) {
             if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
     }
     aim_apply();  // (build 27b) build 24's working light
+    if (kind == 0 && g_aim.turning) lobj_turn(obj);  // (build 29) the shadow maps' own source, for this call
 }
 void aim_after(int kind, uint32_t obj) {
     if (kind == 1 || !g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
-    if (kind == 0) aim_check_cascades(obj);
-    else aim_check_unit(obj);
+    if (kind == 0) {
+        aim_check_cascades(obj);
+        lobj_restore();  // (build 29) put back the moment updateShadowSurface is done
+    } else {
+        aim_check_unit(obj);
+    }
 }
 // (build 26, under g_aim.m) the sun put at Link's light's direction, as far from the eye as the game put it.
 // The game's position kept (it moves with the clock) to put back when the page closes
@@ -1578,6 +1684,10 @@ void aim_off() {
 void aim_finish() {
     if (!g_aim.on.exchange(false)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
+    lobj_restore();
+    LOG("[appearance] shadows: the shadow surface's light turned %llu time(s), refused %llu (see the rows logged when the page opened)",
+        (unsigned long long)g_lobj.turned, (unsigned long long)g_lobj.refused);
+    g_lobj.turned = g_lobj.refused = 0, g_lobj.logged = 0;
     aim_release();
     // (build 26) the game's own sun put back (the next dKyr_sun_move places it anyway), unless the game moved it since
     if (g_aim.sun_held) {
@@ -1971,6 +2081,11 @@ bool stage_start(Cpu* c, std::string& why) {
             LOG("[appearance] Link runs to his spot (%.1f, %.1f, %.1f), %.0f units away, facing %.0f; %s over %.1f s, zoom %s", pos[0], pos[1],
                 pos[2], away, facing * 180 / kPi, has_shot ? "the camera swings to your LinkCamera shot" : "no LinkCamera: the close camera at the spot",
                 g_stage.glide_passes / 30.0f, fovy > 0 ? (std::to_string(int(fovy + 0.5f)) + " degrees (LinkCamera's lens)").c_str() : "the game's own");
+            // (Dec 8 2026, build 28) Alec: the light must be fully in place by the time Link and the camera are. It now
+            // starts with the camera's swing and eases in over the same time (WWHD_APPEARANCE_LIGHT_EASE still wins)
+            ease_set_secs(g_stage.glide_passes / 30.0f);
+            light_on(c, play, link);
+            LOG("[appearance] Link's light: easing in with the camera's swing (%.1f s)", g_stage.glide_passes / 30.0f);
         }
     }
     call(c, kStopCamera, {camera});
@@ -1998,7 +2113,8 @@ void stage_stop(Cpu* c, bool ours) {
     g_stage.on = false;
     g_walking = false, g_steer_x = 0, g_steer_y = 0;
     aspect::set_shot_fovy(0);  // the game's own zoom again
-    light_off(c, !ours);
+    // (Dec 8 2026, build 28) Alec: every light change drops the moment the page closes (no ease back)
+    light_off(c, true);
 }
 
 void close_page(Cpu* c, bool keep, bool ours) {
