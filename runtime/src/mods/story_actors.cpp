@@ -695,6 +695,14 @@ void set_scratch_memory(uint32_t guest){g_scratch=guest;story_mail::set_say_rest
 void set_scene_start(std::function<bool(const std::string&,const std::string&)> start){g_scene=std::move(start);}
 void set_stage_enter(std::function<bool(const std::string&,const std::string&,unsigned,unsigned)> enter){g_stage=std::move(enter);}
 void set_appearance_open(std::function<bool(const std::string&)> open){g_appearance=std::move(open);}
+// (Link's look build 36d) the look requests (GameCube d_attention.cpp: an NPC calls dAttLook_c::request each frame to be
+// looked at; Link turns his head to the one kept). Refused while link_appearance's page holds Link's look
+const uint32_t kAttLookRequest=GC(0x024EBD80),kAttLookRequestF=GC(0x024EBF40);
+bool (*g_look_deny)(uint32_t)=nullptr;
+uint64_t g_look_refused=0;
+void set_look_deny(bool (*deny)(uint32_t)){g_look_deny=deny;}
+void att_look_request(Cpu* c){if(g_look_deny&&g_look_deny(c->r[4])){g_look_refused++;c->r[3]=0;return;}g_original(c,kAttLookRequest);}
+void att_look_requestF(Cpu* c){if(g_look_deny&&g_look_deny(c->r[4])){g_look_refused++;c->r[3]=0;return;}g_original(c,kAttLookRequestF);}
 void native_room_loaded(Cpu* c,int room){
     if(!g_scratch||room<0||room>63)return;
     const uint32_t stage_process=ld32(GD(0x1047E6C4));
@@ -1654,6 +1662,9 @@ void install(const std::function<std::string(uint32_t)>& replaced_by,const std::
         hooks.push_back({kStallCreate,stall_create});hooks.push_back({kStallMtx,stall_mtx});hooks.push_back({kBagReserve,bag_reserve});}
     if(!story_treasure::installed())hooks.push_back({kRoom,room_hook});
     if(replaced_by(kPeopleMsg).empty()) {hooks.push_back({kPeopleMsg,people_msg_hook});hooks.push_back({kPeopleNext,people_next_hook});hooks.push_back({kPeopleExecute,people_execute_hook});}
+    // (Link's look build 36d) the look requests, only where nothing else holds them (never a reason to turn the world off)
+    if(replaced_by(kAttLookRequest).empty()&&replaced_by(kAttLookRequestF).empty()){hooks.push_back({kAttLookRequest,att_look_request});hooks.push_back({kAttLookRequestF,att_look_requestF});}
+    else LOG("[actors] the look requests (dAttLook_c::request) are held by another mod: the colour page can't stop Link looking at people");
     for(const auto& h:hooks)if(!replaced_by(h.first).empty()){LOG("[actors] hook conflict %08X; world actors disabled",h.first);return;}
     // --editor: the native kinds are set up for live placement before they are configured (shared guards)
     if(g_live_kinds){story_props::editor_enable();story_switches::editor_enable();story_enemies::editor_enable();}

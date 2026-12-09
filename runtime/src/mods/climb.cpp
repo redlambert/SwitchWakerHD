@@ -31,6 +31,7 @@
 #include "guest_addr.h"
 #include "mods/climb.h"
 #include "mods/mod_stages.h"
+#include "mods/link_appearance.h"
 
 #include <algorithm>
 #include <atomic>
@@ -253,6 +254,7 @@ extern "C" void hook_0240CDD0(Cpu* c) {
     mods::moon_jump_step(c, self, true);
     mods::jump_step(c, self, true);
     mod_stages::link_step(c, self, true);
+    link_appearance::before_link_execute(c, self);  // (Link's look build 36c) no looking at the dyer during the page
     f_0240CDD0_orig(c);
     mods::jump_step(c, self, false);
     mods::moon_jump_step(c, self, false);

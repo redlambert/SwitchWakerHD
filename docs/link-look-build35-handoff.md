@@ -136,3 +136,30 @@ dyer unless turned nearly away from her.
 - `look_guard_finish` when the page has closed: one line with how often and at which offsets her id was cleared
   ("nowhere" means the look is kept somewhere else: the next lead). Words holding her address (not her id) are only
   logged, not changed
+
+## Build 36c: the dyer cleared right before Link runs (Dec 9 2026, 15:31 log)
+
+Alec: Link still looks at the dyer with 36b. The log: `her id (00000184) cleared 2281 time(s) at: +50 x1 +60 x1140
++E8 x1140`: Link's attention (104748B4) held her id at +60 and +E8 again in 1140 of the 1621 passes after each clearing,
+so the game sets them again each frame before Link reads them, and clearing only after every actor has run is too late.
+
+- `before_link_execute` (called from climb.cpp's hook on daPy_lk_c::execute 0240CDD0, before the game's own): the
+  same clearing of Link's attention right before Link runs, plus a search of Link's own record (0x8284 bytes) for her
+  id and her address, logged with offsets, not changed
+- the page-close line now adds `right before Link's execute: N time(s), her id found and cleared M time(s); Link's own
+  record held her id at ...; her address at ...`
+
+## Build 36d: the look requests refused (Dec 9 2026, 16:09 log and video)
+
+Alec: 36c still turned Link's head to the dyer. The log has the dyer's id cleared at attention +50/+60/+E8 again and
+no `Link (...) holds the dyer's id/address` line at all (Link's own record never held either before his execute); the
+page wasn't closed in that session, so the close lines are missing.
+
+- `story_actors.cpp`: hooks on dAttLook_c::request (024EBD80) and requestF (024EBF40), the functions an NPC calls each
+  frame to be looked at (names and signatures from runtime/guest/include/wwhd/functions.h and bindings.h; r4 = the
+  asking actor). Installed with the other world-actor hooks, only when no other mod holds them (otherwise one log line,
+  nothing else turned off). While `set_look_deny`'s callback answers true: return 0, nothing recorded
+- `link_appearance_port.cpp` `look_denied`: true for every asker while the page's look guard is on (from the dyer's
+  talk's end until the page closes); the clearing of her id from 36b/36c stays
+- log: `the dyer's look request ... refused` the first time, and at the close `N look request(s) refused while the
+  page was up, M of them the dyer's`

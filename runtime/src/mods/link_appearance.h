@@ -83,6 +83,9 @@ void written(uint8_t* areas);
 void service();
 // interp.cpp, every logic pass (`logic_pass`: a full one): the colour page's event and camera
 void logic_service(Cpu* c, bool logic_pass);
+// (build 36c) right before daPy_lk_c::execute (climb.cpp's hook): the dyer taken out of who Link looks at while
+// the page's stage is up (from the dyer's talk's end until the page closes)
+void before_link_execute(Cpu* c, uint32_t link);
 // VPADRead (system_stubs.cpp): the colour page takes the controller while open; KPADReadEx (padscore.cpp): mute()
 void pad(input::PadState& p, Cpu* c);
 void mute(input::PadState& p);

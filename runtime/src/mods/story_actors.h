@@ -68,6 +68,9 @@ void set_scene_start(std::function<bool(const std::string&,const std::string&)> 
 void set_stage_enter(std::function<bool(const std::string&,const std::string&,unsigned,unsigned)> enter);
 // the "appearance" action: the port's colour page of Link's look (link_appearance::request_page)
 void set_appearance_open(std::function<bool(const std::string&)> open);
+// (Link's look build 36d) dAttLook_c::request / requestF (024EBD80 / 024EBF40): an actor asking Link to look at it.
+// While `deny` answers true for the asking actor the request is refused (returns 0, nothing recorded)
+void set_look_deny(bool (*deny)(uint32_t actor));
 void install(const std::function<std::string(uint32_t)>& replaced_by,const std::function<void(uint32_t,void(*)(Cpu*))>& replace);
 void room_loaded(Cpu*,int room);
 // Call once after native room actor setup (including the shared treasure hook).

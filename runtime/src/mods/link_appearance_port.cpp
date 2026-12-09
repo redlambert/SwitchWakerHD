@@ -79,6 +79,7 @@ static uint32_t save_address() {
 
 namespace story_actors {
 uint32_t actor_address(Cpu*, const std::string& mod, const std::string& id);  // story_actors.cpp
+void set_look_deny(bool (*deny)(uint32_t actor));                             // story_actors.cpp (build 36d)
 }
 namespace link_appearance {
 namespace {
@@ -2601,17 +2602,48 @@ std::vector<GameTexture> game_textures() {
 // word of Link's attention that holds the dyer's process id is set to "no process" (0xFFFFFFFF), so he has no one to
 // look at; the game's next requests set it again and are cleared again. The attention's lock-on lists hold ids too:
 // nothing is locked on while the page is up. Logged: which words held her id and how often
-constexpr uint32_t kLinkAttention = 0x6894, kAttentionScan = 0x400;
+constexpr uint32_t kLinkAttention = 0x6894, kAttentionScan = 0x400, kLinkScan = 0x8284;
 struct LookGuard {
     bool on = false;
     uint32_t dyer = 0, pid = 0;
     uint64_t passes = 0, cleared = 0;
     std::map<uint32_t, uint64_t> offsets;  // attention offset -> times it held her id
     int pointer_logged = 0;
+    // (build 36c) right before Link's own execute: how often her id was there then (set since the last pass's
+    // clearing, so the game rewrites it between the two), and what Link's own record holds of her (logged, not changed)
+    uint64_t before_link = 0, before_link_cleared = 0;
+    uint64_t refused = 0, refused_dyer = 0;  // (build 36d) look requests refused while the page held Link's look
+    std::map<uint32_t, uint64_t> link_ids, link_ptrs;  // Link offset -> times it held her id / her address
 } g_look_guard;
+uint32_t look_guard_clear(uint32_t att, std::map<uint32_t, uint64_t>* where) {
+    LookGuard& g = g_look_guard;
+    uint32_t n = 0;
+    for (uint32_t o = 0; o < kAttentionScan; o += 4)
+        if (ld32(att + o) == g.pid) {
+            st32(att + o, 0xFFFFFFFFu);
+            n++;
+            if (where) (*where)[o]++;
+        }
+    return n;
+}
+// (build 36d) every look request (dAttLook_c::request / requestF, story_actors.cpp's hooks) refused while the page holds
+// Link's look: no one asks him to look at them, the dyer or anyone else. Alec's 16:09 log and video (36c): her id was
+// cleared from Link's attention before and after Link ran and he still turned to her; the GameCube code's request is
+// where an NPC asks to be looked at each frame, so it is stopped there instead
+bool look_denied(uint32_t actor) {
+    LookGuard& g = g_look_guard;
+    if (!g.on) return false;
+    g.refused++;
+    if (actor && actor == g.dyer && g.refused_dyer++ == 0)
+        LOG("[appearance] Link's look: the dyer's look request (dAttLook_c::request) refused, and every other while the page is up");
+    return true;
+}
 void look_guard_finish(const char* why) {
     LookGuard& g = g_look_guard;
     if (!g.on) return;
+    LOG("[appearance] Link's look: %llu look request(s) refused while the page was up, %llu of them the dyer's%s",
+        (unsigned long long)g.refused, (unsigned long long)g.refused_dyer,
+        g.refused ? "" : " (none came: the hooks are not in, or the game asks some other way)");
     std::string where;
     for (const auto& [off, n] : g.offsets) {
         char b[40];
@@ -2620,11 +2652,25 @@ void look_guard_finish(const char* why) {
     }
     LOG("[appearance] Link's look at the dyer: held off for %llu pass(es) (%s); her id (%08X) cleared %llu time(s) at:%s",
         (unsigned long long)g.passes, why, g.pid, (unsigned long long)g.cleared, where.empty() ? " nowhere (it never held her id)" : where.c_str());
+    auto list = [](const std::map<uint32_t, uint64_t>& m) {
+        std::string w;
+        for (const auto& [off, n] : m) {
+            char b[40];
+            std::snprintf(b, sizeof b, " +%X x%llu", off, (unsigned long long)n);
+            w += b;
+        }
+        return w.empty() ? std::string(" none") : w;
+    };
+    LOG("[appearance] Link's look at the dyer, right before Link's execute: %llu time(s), her id found and cleared %llu time(s); "
+        "Link's own record held her id at:%s; her address at:%s", (unsigned long long)g.before_link,
+        (unsigned long long)g.before_link_cleared, list(g.link_ids).c_str(), list(g.link_ptrs).c_str());
     g = LookGuard{};
 }
 void look_guard(Cpu* c, uint32_t play) {
     LookGuard& g = g_look_guard;
     if (!g.on) {
+        static bool deny_set = false;
+        if (!deny_set) story_actors::set_look_deny(look_denied), deny_set = true;
         g.dyer = story_actors::actor_address(c, "link-appearance", "dyer");
         g.pid = g.dyer ? ld32(g.dyer + 4) : 0;
         g.on = true;
@@ -2646,6 +2692,24 @@ void look_guard(Cpu* c, uint32_t play) {
             g.pointer_logged++;
             LOG("[appearance] Link's look: his attention (%08X) +%X holds the dyer's address (left as it is)", att, o);
         }
+    }
+}
+// (build 36c) Alec's 15:31 log: her id was cleared after every pass at attention +60 and +E8 (1140 times each) and
+// Link still looked at her: the game sets them again before Link runs. So they are cleared again right before Link's
+// own execute (daPy_lk_c::execute, climb.cpp's hook), where he reads who to look at. Link's own record (0x8284 bytes)
+// is searched there too for her id and her address: logged with their offsets, not changed
+void before_link_execute(Cpu* c, uint32_t link) {
+    (void)c;
+    LookGuard& g = g_look_guard;
+    if (!g.on || !g.pid || g.pid == 0xFFFFFFFFu || !link || !aim_guest(link) || !aim_guest(link + kLinkScan)) return;
+    const uint32_t att = ld32(link + kLinkAttention);
+    if (!att || (att & 3) || !aim_guest(att) || !aim_guest(att + kAttentionScan)) return;
+    g.before_link++;
+    g.before_link_cleared += look_guard_clear(att, &g.offsets);
+    for (uint32_t o = 0; o < kLinkScan; o += 4) {
+        const uint32_t w = ld32(link + o);
+        if (w == g.pid && g.link_ids[o]++ == 0) LOG("[appearance] Link's look: Link (%08X) +%X holds the dyer's id (left as it is)", link, o);
+        if (w == g.dyer && g.link_ptrs[o]++ == 0) LOG("[appearance] Link's look: Link (%08X) +%X holds the dyer's address (left as it is)", link, o);
     }
 }
 void logic_service(Cpu* c, bool logic_pass) {
