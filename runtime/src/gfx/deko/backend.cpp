@@ -1139,6 +1139,63 @@ void frame_stats() {
 }  // namespace
 std::atomic<bool> g_padShown{false};  // the last frame presented the GamePad picture (skip_tv, draw.cpp)
 
+// (Dec 8 2026, Link's look build 35) the shadows lifted toward lit: one full-screen triangle (text_vsh, and text_fsh
+// with no glyphs: its background colour everywhere) into the bound color target 0, only the given channels written,
+// blended with MAX, so each pixel's value there becomes at least `floor`. The agl shadow prepass (agl_technique_shdw,
+// the 40 programs draw.cpp knows) writes its shadow in green, 1 = lit (PCF taps of the cascade array, plus its far
+// fade, which adds toward 1 the same way), so floor 0 = the game's shadows, 1 = no shadows, between = lighter shadows.
+// MAX is the same however many times it runs over a pixel. The game's next draw binds everything again
+// (forget_state); the target stays bound, so its contents and the sync state are the draw's own
+bool shadow_lift_fill(uint32_t pw, uint32_t ph, uint32_t channels, float floor) {
+    if (!pw || !ph || !bind_shaders(kTextVs, kTextFs)) return false;
+    constexpr uint32_t kUboSize = (sizeof(TextUbo) + 255) & ~255u;
+    StreamAlloc u = stream_alloc(kUboSize, DK_UNIFORM_BUF_ALIGNMENT);
+    if (!u) {
+        forget_state();
+        return false;
+    }
+    TextUbo t{};
+    t.box[2] = 1.0f;  // (grid 0 x 0: no glyph cell anywhere, the background colour on every pixel)
+    for (float& c : t.bg) c = floor;
+    for (float& c : t.fg) c = floor;
+    memcpy(u.cpu, &t, offsetof(TextUbo, glyphs));
+    DkRasterizerState rs;
+    dkRasterizerStateDefaults(&rs);
+    rs.cullMode = DkFace_None;
+    dkCmdBufBindRasterizerState(R.cmd, &rs);
+    DkColorState cs;
+    dkColorStateDefaults(&cs);
+    dkColorStateSetBlendEnable(&cs, 0, true);
+    dkCmdBufBindColorState(R.cmd, &cs);
+    DkColorWriteState cw;
+    dkColorWriteStateDefaults(&cw);
+    for (uint32_t i = 0; i < 8; i++) dkColorWriteStateSetMask(&cw, i, i == 0 ? channels : 0);
+    dkCmdBufBindColorWriteState(R.cmd, &cw);
+    DkBlendState bs;
+    dkBlendStateDefaults(&bs);
+    dkBlendStateSetFactors(&bs, DkBlendFactor_One, DkBlendFactor_One, DkBlendFactor_One, DkBlendFactor_One);
+    dkBlendStateSetOps(&bs, DkBlendOp_Max, DkBlendOp_Max);
+    dkCmdBufBindBlendStates(R.cmd, 0, &bs, 1);
+    DkDepthStencilState ds;
+    dkDepthStencilStateDefaults(&ds);
+    ds.depthTestEnable = false;
+    ds.depthWriteEnable = false;
+    ds.stencilTestEnable = false;
+    dkCmdBufBindDepthStencilState(R.cmd, &ds);
+    static const DkViewportSwizzle kIdentity = {DkSwizzle_PositiveX, DkSwizzle_PositiveY, DkSwizzle_PositiveZ,
+                                                DkSwizzle_PositiveW};
+    dkCmdBufSetViewportSwizzles(R.cmd, 0, &kIdentity, 1);
+    dkCmdBufSetPrimitiveRestart(R.cmd, false, 0);
+    set_view(0, 0, pw, ph);
+    const DkBufExtents ubo = {u.gpu, kUboSize};
+    dkCmdBufBindUniformBuffers(R.cmd, DkStage_Fragment, 0, &ubo, 1);
+    dkCmdBufBindVtxAttribState(R.cmd, nullptr, 0);
+    dkCmdBufBindVtxBufferState(R.cmd, nullptr, 0);
+    dkCmdBufDraw(R.cmd, DkPrimitive_Triangles, 3, 1, 0, 0);
+    forget_state();  // the game's next draw binds its targets, shaders and state again
+    return true;
+}
+
 // ---- edge smoothing (FXAA, issue #21): off by default (WWHD_FXAA=1, the Switch tab's Picture)
 std::atomic<bool> g_fxaa{[] {
     const char* e = getenv("WWHD_FXAA");

@@ -1460,6 +1460,19 @@ void aim_check_cascades(uint32_t surface) {
 // near plane right at it and its far plane 30 m past Link, and depth clipping on: only what is between LinkLight and
 // the ground (Link, the Fdai, what is placed there) casts. GX2's clip space here is OpenGL's (-1..1, gx2_state.cpp)
 constexpr uint32_t kLobjWords = 28;  // 12 (view) + 16 (projection)
+// (build 35) the fade between the sun's shadows and LinkLight's, on the camera's swing (ease_now, 0 .. 1): the sun's
+// shadows lighten to nothing over the first part, every shadow stays lifted for a few frames around the middle, where
+// the light switches (kShadowSwitchAt), then LinkLight's darken in. The few frames of margin cover the renderer drawing
+// a frame or two behind the game's shadow setup. 0 = the game's shadows, 1 = none
+constexpr float kShadowSwitchAt = 0.5f, kShadowHold = 0.06f;
+float shadow_lift_for(float e) {
+    const float a = kShadowSwitchAt - kShadowHold, b = kShadowSwitchAt + kShadowHold;
+    if (!(e > 0.0f)) return 0.0f;
+    if (e < a) return e / a;
+    if (e <= b) return 1.0f;
+    if (e < 1.0f) return (1.0f - e) / (1.0f - b);
+    return 0.0f;
+}
 struct LightObj {
     uint32_t addr = 0, saved[kLobjWords] = {}, written[kLobjWords] = {};
     uint32_t clip_addr = 0;
@@ -1469,6 +1482,7 @@ struct LightObj {
     int logged = 0;
     uint64_t turned = 0, refused = 0, rewritten = 0;
 } g_lobj;
+void lobj_restore();
 void lobj_turn(uint32_t surface) {
     const uint32_t o = surface + 0xEAC;
     if (!aim_guest(o) || !aim_guest(o + 4 * kLobjWords)) return;
@@ -1477,9 +1491,16 @@ void lobj_turn(uint32_t surface) {
     // (Link's own path shadow, a crisp map shadow, proves he is in the shadow maps): the maps were drawn from LinkLight
     // but whatever reads the object later in the frame (the shadow test's setup) got the sun's again, so every lookup
     // missed. Already ours (the game hasn't rewritten it since): nothing to do
-    bool fading_closing = false;
-    const float fade = ease_now(&fading_closing);  // (build 34) 0 = the game's light .. 1 = LinkLight's, with the camera
-    if (g_lobj.held && g_lobj.addr == o && fade >= 1.0f) {
+    // (build 35) the light is the sun's for the first half of the camera's swing and YOUR LinkLight's for the second,
+    // switched in the middle while every shadow is faded out (shadow_lift_for, applied by the renderer): Alec's 21:52
+    // video showed the building shadows dropping out in one frame as the dyer's talk closed, because build 34 turned
+    // depth clipping on (an on/off switch) at the first frame of the swing. Closing runs the same way back
+    const float fade = ease_now();
+    if (fade < kShadowSwitchAt) {
+        lobj_restore();  // the game's own light and depth clipping (nothing to do when not held)
+        return;
+    }
+    if (g_lobj.held && g_lobj.addr == o) {
         bool ours = true;
         for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(o + 4 * w) == g_lobj.written[w];
         if (ours) return;
@@ -1509,10 +1530,9 @@ void lobj_turn(uint32_t surface) {
     }
     // (build 30) the shadows' direction is not eased: build 29's 18:37 session showed terrible shadow flicker while it
     // eased (every shadow in the scene swinging 105 degrees in 1.6 s, the maps and the shadow test turned at slightly
-    // different moments of the ease). It changes at once, while the camera swings; Link's own light still eases
-    // (build 34) eased again, now with the camera's swing (build 30 snapped it after build 29's flicker, which came with
-    // the second light turn, gone since build 32): the direction turns and the light comes in from far away
-    const float k = fading_closing ? 1.0f : std::clamp(fade, 0.0f, 1.0f);
+    // different moments of the ease). (build 34 eased it with the camera's swing; build 35: no longer, the switch is
+    // hidden by the fade instead) Link's own light still eases
+    const float k = 1.0f;
     float target[3], q[9];
     for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
     const float tl = std::sqrt(aim_dot(target, target));
@@ -1530,9 +1550,9 @@ void lobj_turn(uint32_t surface) {
     float at[3];
     for (int i = 0; i < 3; i++)
         at[i] = g_spot_light.has_at ? g_spot_light.at[i] : g_stage.link[i] + (i == 1 ? 44.0f : 0.0f) + target[i] * 300.0f;
-    // (build 34) the fade: the light starts about as far away as the game's own (100000 units back along it, where
-    // nothing nearby is cut) and comes in to LinkLight as the camera swings in
-    const float back = (1.0f - k) * (1.0f - k) * 100000.0f;
+    // (build 34 started the light 100000 units back and brought it in with the swing; build 35: always at LinkLight,
+    // the change hidden by the fade)
+    const float back = 0.0f;
     for (int i = 0; i < 3; i++) at[i] += target[i] * back;
     const float reach = std::sqrt((at[0] - g_stage.link[0]) * (at[0] - g_stage.link[0]) + (at[1] - g_stage.link[1]) * (at[1] - g_stage.link[1]) +
                                   (at[2] - g_stage.link[2]) * (at[2] - g_stage.link[2]));
@@ -1589,13 +1609,54 @@ void lobj_restore() {
     g_lobj.held = false;
 }
 void aim_finish();
+// (build 35) the fade's log: its first steps, the light's switch each way and the renderer's tallies
+struct LiftLog {
+    int steps = 0;
+    bool full = false, ours = false;
+    float peak = 0;
+} g_lift_log;
+void shadow_lift_note(float e, float lift, float was, bool closing) {
+    LiftLog& l = g_lift_log;
+    l.peak = std::max(l.peak, lift);
+    if (l.steps < 6 && lift != was) {
+        l.steps++;
+        LOG("[appearance] shadows: faded %.2f (swing %.2f%s; 0 = the game's shadows, 1 = none); the renderer has lifted %llu "
+            "shadow prepass draw(s), %llu not done, %llu other draws sampled a shadow map",
+            double(lift), double(e), closing ? ", closing" : "", (unsigned long long)shadow_switch::lift_fills.load(),
+            (unsigned long long)shadow_switch::lift_failed.load(), (unsigned long long)shadow_switch::lift_unknown.load());
+    }
+    if (lift >= 1.0f && !l.full) {
+        l.full = true;
+        LOG("[appearance] shadows: faded out at swing %.2f%s: the light switches at %.2f while none show", double(e),
+            closing ? " (closing)" : "", double(kShadowSwitchAt));
+    }
+    if (lift < 1.0f) l.full = false;
+    const bool ours = e >= kShadowSwitchAt;
+    if (ours != l.ours) {
+        l.ours = ours;
+        const uint32_t sz = shadow_switch::lift_last_size.load();
+        LOG("[appearance] shadows: now cast from %s (swing %.2f, fade %.2f); the renderer: %llu prepass draw(s) lifted (the last "
+            "into %ux%u pixels, format %X), %llu not done, %llu other draws sampled a shadow map (the last %u bytes, hash ..%08X)",
+            ours ? "YOUR LinkLight" : "the sun", double(e), double(lift), (unsigned long long)shadow_switch::lift_fills.load(),
+            sz >> 16, sz & 0xFFFF, shadow_switch::lift_last_format.load(), (unsigned long long)shadow_switch::lift_failed.load(),
+            (unsigned long long)shadow_switch::lift_unknown.load(), shadow_switch::lift_unknown_size.load(),
+            shadow_switch::lift_unknown_hash.load());
+    }
+}
 void aim_before(int kind, uint32_t obj) {
     if (!g_aim.on.load(std::memory_order_acquire)) return;
-    if (bool closing = false; ease_now(&closing) <= 0 && closing) {  // (build 27b) eased all the way back
+    bool closing = false;
+    const float e = ease_now(&closing);
+    if (e <= 0 && closing) {  // (build 27b) eased all the way back
         aim_finish();
         return;
     }
     std::lock_guard<std::mutex> lock(g_aim.m);
+    if (kind == 0) {  // (build 35) the fade, from the same moment of the swing as this frame's light (lobj_turn)
+        const float lift = g_aim.turning ? shadow_lift_for(e) : 0.0f;
+        const float was = shadow_switch::lift.exchange(lift, std::memory_order_relaxed);
+        shadow_lift_note(e, lift, was, closing);
+    }
     g_aim.calls++;
     if (g_aim.scanned.size() < 20000 && g_aim.scanned.insert(obj).second) {
         g_aim.objects++;
@@ -1792,7 +1853,12 @@ void aim_off() {
 }
 void aim_finish() {
     if (!g_aim.on.exchange(false)) return;
+    shadow_switch::lift.store(0.0f, std::memory_order_relaxed);  // (build 35) the game's shadows as they are
+    LOG("[appearance] shadows: the fade done (peak %.2f): the renderer lifted %llu shadow prepass draw(s), %llu not done, %llu "
+        "other draws sampled a shadow map while it ran", double(g_lift_log.peak), (unsigned long long)shadow_switch::lift_fills.exchange(0),
+        (unsigned long long)shadow_switch::lift_failed.exchange(0), (unsigned long long)shadow_switch::lift_unknown.exchange(0));
     std::lock_guard<std::mutex> lock(g_aim.m);
+    g_lift_log = LiftLog{};
     lobj_restore();
     LOG("[appearance] shadows: the shadow surface's light turned %llu time(s) and held until the page closed, the game rewrote it %llu "
         "time(s) meanwhile, refused %llu",

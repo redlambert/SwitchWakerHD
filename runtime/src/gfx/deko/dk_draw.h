@@ -37,6 +37,9 @@ void draw(const uint32_t* regs, uint32_t prim, uint32_t count, uint32_t indexTyp
 // vertex state or 3D state (clears, the present pass, the overlay) calls this so the next draw sets
 // everything again (R.stateEpoch++, as gfx/gl forget_gl_state)
 inline void forget_state() { R.stateEpoch++; }
+// (Link's look build 35, backend.cpp) the shadow prepass's shadow channels lifted to at least `floor` (MAX blend) in the
+// bound color target 0 (pw x ph pixels); calls forget_state
+bool shadow_lift_fill(uint32_t pw, uint32_t ph, uint32_t channels, float floor);
 // once per frame from begin_commands: the draw path's per-frame caches
 void draw_frame_start();
 // backend.cpp's 5 s report: the resources stage's parts, binds and ufBlock figures since the last call (P4)

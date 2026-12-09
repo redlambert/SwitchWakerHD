@@ -242,6 +242,7 @@ uint32_t g_frameDraws = 0;    // draws executed in the frame being recorded: the
 bool g_gamepadDrawing = false;
 float g_drawScale = 1.0f;
 bool g_drawSamplesRendered = false;  // it samples a texture the GPU rendered
+bool g_drawSamplesShadowMap = false;  // (Link's look build 35) it samples one of the 1024 x 1024 shadow maps
 bool g_drawDepthWrites = false;      // it writes its depth buffer (depth writes or a stencil test on)
 bool g_drawSamplesBoundDepth = false;  // it samples its bound depth buffer in place (dk_sync.h)
 // each stage's texture units: texture pixels per guest pixel (programs with uf_texNScale; gfx/gl g_unitScale)
@@ -413,6 +414,38 @@ bool is_occlusion(const uint32_t* r, bool vertex) {
     return match;
 }
 
+// (Dec 8 2026, Link's look build 35) The agl shadow prepass: the full-screen pass that turns the scene's depth and the
+// three cascades of the sun's shadow map into the screen-space shadow buffer (agl_technique_shdw.sharcfb in the
+// game's agl_resource_cafe.sarc; red = the ambient occlusion it copies, green = the shadow, 1 = lit, blue/alpha 1 or a
+// copy). Its 40 pixel programs (the variants sampling texDynamicShadowCascade), by size and hash as is_occlusion
+// (checked against the game's files: is_occlusion's two hashes come out of the same archive, programs 58 and 59)
+struct PrepassProgram {
+    uint32_t size;
+    uint64_t hash;
+};
+constexpr PrepassProgram kShadowPrepass[] = {
+    {1088, 0x8ee0b0d913856443ull}, {1104, 0x1e1e134ed6ad7a84ull}, {1088, 0x8e5834162651a6f2ull}, {1104, 0xd7526a2655bdd07bull},
+    {1088, 0xa389ad15bf6a9bd0ull}, {1104, 0x64e276fc1d09b91eull}, {1088, 0x87a6266f31c7bbb4ull}, {1104, 0x57de13efdfa80bf2ull},
+    {864, 0x19b4d6f7846c8336ull},  {880, 0x05939860c34d3952ull},  {992, 0xc5113b647e0e4e8bull},  {1008, 0xf429154f5890c611ull},
+    {992, 0xb432dfb697dcb666ull},  {1008, 0xabc4bf1d95b94b0full}, {992, 0xaf8beb8d5b84172cull},  {1008, 0xa652b86b53840929ull},
+    {1200, 0xec580ce2fbd79cf7ull}, {1216, 0xfa09ffd088cb0a01ull}, {1200, 0x15425eeec6feb886ull}, {1216, 0x91dfdb7d2149d433ull},
+    {1200, 0xe792798917e486e9ull}, {1216, 0xe6576ebed6f57a19ull}, {1200, 0x19c357d8e3baba9dull}, {1216, 0x64ff7012bb082b7aull},
+    {1824, 0x1cbcbcafbace4d20ull}, {1840, 0x8833fb7d47c2e6a4ull}, {1824, 0x4337eaef9f079469ull}, {1840, 0xde9ab1c5c3b7071bull},
+    {1824, 0x4f86d537c6172534ull}, {1840, 0x734b3a02c6b2a20bull}, {1824, 0x3776953c326f97f4ull}, {1840, 0xf7919bf45672d229ull},
+    {1344, 0xa17e2f80d4b533efull}, {1360, 0x80ddfe47fc902640ull}, {1472, 0x863692c6d2250e70ull}, {1360, 0xa388a9663db6e84cull},
+    {1472, 0xfc2f2e3b7e42f92eull}, {1360, 0x66395008451ccd22ull}, {1472, 0x8a6445e136672243ull}, {1488, 0xf0bc4a4938a32613ull},
+};
+// 0: not the prepass; else 1 + its index in kShadowPrepass. Only asked while the shadows are being lifted
+int shadow_prepass_program(const uint32_t* r, uint32_t* sizeOut, uint64_t* hashOut) {
+    const uint32_t addr = r[mmSQ_PGM_START_PS] << 8, size = r[mmSQ_PGM_START_PS + 1] << 3;
+    if (sizeOut) *sizeOut = size;
+    const uint64_t h = program_hash_of(program_hash_ref(addr, size), addr, size, R.frame + 1);
+    if (hashOut) *hashOut = h;
+    for (size_t i = 0; i < sizeof kShadowPrepass / sizeof kShadowPrepass[0]; i++)
+        if (kShadowPrepass[i].size == size && kShadowPrepass[i].hash == h) return int(i) + 1;
+    return 0;
+}
+
 // Each stage's guest uniform blocks as the last draw found them in the stream:
 // a block at the same address and size is the same slice while the frame and R.streamGen are (stream_guest's
 // own rule), without stream_guest's table probe (P4 resources lane)
@@ -539,6 +572,7 @@ bool prepare_stage(const uint32_t* r, Shader* sh, const std::array<Surface*, 8>&
             if (lap.on) g_res.textureMissNs += (now_ns() - missStart) * kDrawTimeSample;
         }
         s->useFrame = R.frame + 1;  // (texture eviction: in use)
+        if (s->isDepth && s->format == 5 && s->width == 1024 && s->height == 1024) g_drawSamplesShadowMap = true;
         if (g_gamepadDrawing) {  // a texture of the GamePad picture
             if (!s->gamepadSource) s->gamepadSourceSince = R.frame;
             s->gamepadSource = true;
@@ -1797,6 +1831,7 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
     static StageBindings stages[2];
     g_gamepadDrawing = gamepadDraw;
     g_drawSamplesRendered = false;
+    g_drawSamplesShadowMap = false;
     g_drawSamplesBoundDepth = false;
     {
         LATTE_DB_DEPTH_CONTROL dc;
@@ -2373,6 +2408,40 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
     } else
         dkCmdBufDraw(R.cmd, mode, count, instances, baseVertex - trim, 0);
     lap(R.perf.submitNs);
+    // (Dec 8 2026, Link's look build 35) the shadows faded with the colour page's camera swing (shadow_switch.h lift):
+    // right after the shadow prepass's draw, its green (the shadow) lifted to at least `lift` in place
+    if (g_drawSamplesShadowMap && colors[0]) {
+        const float lift = shadow_switch::lift.load(std::memory_order_relaxed);
+        if (lift > 0.0f) {
+            uint32_t psSize = 0;
+            uint64_t psHash = 0;
+            const int prog = shadow_prepass_program(r, &psSize, &psHash);
+            static int logged = 0;
+            if (prog) {
+                const uint32_t pw = colors[0]->img.pw, ph = colors[0]->img.ph;
+                const bool ok = shadow_lift_fill(pw, ph, DkColorMask_G, std::min(lift, 1.0f));
+                (ok ? shadow_switch::lift_fills : shadow_switch::lift_failed).fetch_add(1, std::memory_order_relaxed);
+                shadow_switch::lift_last_size.store(pw << 16 | (ph & 0xFFFF), std::memory_order_relaxed);
+                shadow_switch::lift_last_format.store(colors[0]->format, std::memory_order_relaxed);
+                if (logged < 4) {
+                    logged++;
+                    LOG("[dk] shadows lifted to %.2f after the shadow prepass (program %d of 40, %u bytes, %016llx) into %08X "
+                        "%ux%u (%ux%u pixels) format %X: %s", double(lift), prog, psSize, (unsigned long long)psHash,
+                        colors[0]->addr, colors[0]->width, colors[0]->height, pw, ph, colors[0]->format,
+                        ok ? "done" : "NOT done (no shader or the stream is full)");
+                }
+            } else {
+                shadow_switch::lift_unknown.fetch_add(1, std::memory_order_relaxed);
+                shadow_switch::lift_unknown_size.store(psSize, std::memory_order_relaxed);
+                shadow_switch::lift_unknown_hash.store(uint32_t(psHash), std::memory_order_relaxed);
+                static uint64_t unknownLogged = 0;
+                if (unknownLogged++ < 6)
+                    LOG("[dk] shadows: a draw sampled a shadow map with a pixel program not in the prepass list (%u bytes, "
+                        "%016llx) into %08X %ux%u format %X: NOT lifted", psSize, (unsigned long long)psHash, colors[0]->addr,
+                        colors[0]->width, colors[0]->height, colors[0]->format);
+            }
+        }
+    }
     rprof::mark(rprof::kRecord);
 
     auto tally = [&](Surface* s) {
