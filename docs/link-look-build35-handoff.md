@@ -77,3 +77,31 @@ speculate), one archive at a time, with no progress shown.
     files' names and sizes, the code budget)
   - `extract_wua`: the same .wua (path, size, time) already extracted whole: kept (`build/sd-game.stamp`)
 - `tools/shaderprep.py`: the fallback message says what is missing and that it is slow
+
+## Build 35c: the prepass list (Dec 8 2026, 22:34 log and video)
+
+Alec's 22:34 video: the building shadows still cut in one frame, now at the middle of the swing. The log says why:
+`the renderer: 0 prepass draw(s) lifted` and `a draw sampled a shadow map with a pixel program not in the prepass list
+(2112 bytes, c2b1a9c7373ba668) into F415B800 640x360 format 1A: NOT lifted`. Build 35's list held only 40 of the
+archive's prepass programs (its listing was cut off at 40 lines); Windfall runs program 587. The light switch itself
+ran as written (`faded out at swing 0.47`, `now cast from YOUR LinkLight (swing 0.50)`), so with nothing lifted the
+cut simply moved to the middle.
+
+- `draw.cpp` `kShadowPrepass`: all 512 pixel programs of agl_technique_shdw.sharcfb that sample a shadow map
+  (texDynamicShadowCascade, texDynamicShadow, texStaticDepthShadow), sorted by hash, binary search. All 512 decompiled:
+  every one writes color 0, green = the shadow (program 587 the same: two cascade taps 0.8/0.2 plus the far fade)
+- Other draws that sample the shadow map directly, seen in that log and NOT lifted (on purpose: they draw into the
+  picture itself, where green is colour): `sgondor.sharcfb` program 13 (szs_permanent0.pack/Skanran.szs, 1280 bytes,
+  into the TV picture) and particles (`particle/wii_pipeline.sharcfb` programs 289/305/321/337, 704 bytes)
+
+## Build 35d: the angle turns through the whole swing (Dec 8 2026, 22:36)
+
+Alec (22:35): other lights in the game swing their shadows round gradually; why does this one jump. The angle never
+needed to jump: only the buildings' leaving (depth clipping) is an on/off switch.
+
+- `lobj_turn`: the shadow light's direction turns from the sun's to LinkLight's with the whole swing (k = the eased
+  swing, as build 34). LinkLight's position, the near/far planes and depth clipping on only from the middle (0.5),
+  inside the faded-out frames (shadow_lift_for unchanged). Closing: the same back, depth clipping given back to the game
+  when the swing passes the middle
+- every frame is turned from the game's own words (kept in g_lobj.saved, or the game's new ones when it rewrote them),
+  never from the previous frame's turned words; skipped when the swing hasn't moved and the game hasn't rewritten them

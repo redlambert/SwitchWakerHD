@@ -1481,6 +1481,7 @@ struct LightObj {
     bool held = false;
     int logged = 0;
     uint64_t turned = 0, refused = 0, rewritten = 0;
+    float last_fade = -1;  // (build 35d) the swing the words were last turned for
 } g_lobj;
 void lobj_restore();
 void lobj_turn(uint32_t surface) {
@@ -1495,20 +1496,35 @@ void lobj_turn(uint32_t surface) {
     // switched in the middle while every shadow is faded out (shadow_lift_for, applied by the renderer): Alec's 21:52
     // video showed the building shadows dropping out in one frame as the dyer's talk closed, because build 34 turned
     // depth clipping on (an on/off switch) at the first frame of the swing. Closing runs the same way back
-    const float fade = ease_now();
-    if (fade < kShadowSwitchAt) {
-        lobj_restore();  // the game's own light and depth clipping (nothing to do when not held)
-        return;
+    // (build 35d) Alec (22:35): other lights in the game swing their shadows round gradually, so why not this one. The
+    // direction now turns from the sun's to LinkLight's through the whole swing (as build 34 did, the way the sun's
+    // shadows turn through the day); only the buildings' leaving (LinkLight's position and depth clipping, an on/off
+    // switch) waits for the middle, where the shadows are faded out. Each frame is turned from the game's own words
+    // (saved), never from what this wrote the frame before
+    const float fade = std::clamp(ease_now(), 0.0f, 1.0f);
+    const bool placed = fade >= kShadowSwitchAt;  // LinkLight's position, near plane and depth clipping
+    uint32_t base[kLobjWords];
+    bool ours = g_lobj.held && g_lobj.addr == o;
+    for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(o + 4 * w) == g_lobj.written[w];
+    if (ours) {
+        if (g_lobj.last_fade == fade) return;  // (the same as last time)
+        memcpy(base, g_lobj.saved, sizeof base);
+    } else {
+        if (g_lobj.held && g_lobj.addr == o) g_lobj.rewritten++;  // the game wrote it again: its new words are the game's
+        for (uint32_t w = 0; w < kLobjWords; w++) base[w] = ld32(o + 4 * w);
     }
-    if (g_lobj.held && g_lobj.addr == o) {
-        bool ours = true;
-        for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(o + 4 * w) == g_lobj.written[w];
-        if (ours) return;
-        g_lobj.rewritten++;  // the game wrote it again: its new rows are the game's (turned below, saved for the close)
+    if (!placed && g_lobj.clip_held) {  // the game's own depth clipping again (closing past the middle)
+        st8(g_lobj.clip_addr, g_lobj.clip_saved);
+        g_lobj.clip_held = false;
     }
+    auto basef = [&](uint32_t w) {
+        float f;
+        memcpy(&f, &base[w], 4);
+        return f;
+    };
     float r[3][4];
     for (int k = 0; k < 3; k++)
-        for (int i = 0; i < 4; i++) r[k][i] = float(ldf32(o + 0x10 * uint32_t(k) + 4 * uint32_t(i)));
+        for (int i = 0; i < 4; i++) r[k][i] = basef(uint32_t(k * 4 + i));
     int row = -1;
     bool ortho = true;
     for (int k = 0; k < 3; k++) {
@@ -1532,7 +1548,7 @@ void lobj_turn(uint32_t surface) {
     // eased (every shadow in the scene swinging 105 degrees in 1.6 s, the maps and the shadow test turned at slightly
     // different moments of the ease). (build 34 eased it with the camera's swing; build 35: no longer, the switch is
     // hidden by the fade instead) Link's own light still eases
-    const float k = 1.0f;
+    const float k = fade;  // (build 35d) the turn follows the swing again
     float target[3], q[9];
     for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
     const float tl = std::sqrt(aim_dot(target, target));
@@ -1541,7 +1557,7 @@ void lobj_turn(uint32_t surface) {
     aim_rotation(g_aim.sun, target, q);
     // the projection: an orthographic one, row-major (row 3 = 0 0 0 1) or column-major; else the light only turns
     float pm[16];
-    for (int i = 0; i < 16; i++) pm[i] = float(ldf32(o + 0x30 + 4 * uint32_t(i)));
+    for (int i = 0; i < 16; i++) pm[i] = basef(12 + uint32_t(i));
     auto near0 = [](float a) { return std::fabs(a) < 1e-5f; };
     const bool rowmaj = near0(pm[12]) && near0(pm[13]) && near0(pm[14]) && std::fabs(pm[15] - 1) < 1e-4f && near0(pm[8]) && near0(pm[9]);
     const bool colmaj = !rowmaj && near0(pm[3]) && near0(pm[7]) && near0(pm[11]) && std::fabs(pm[15] - 1) < 1e-4f && near0(pm[2]) && near0(pm[6]);
@@ -1556,7 +1572,9 @@ void lobj_turn(uint32_t surface) {
     for (int i = 0; i < 3; i++) at[i] += target[i] * back;
     const float reach = std::sqrt((at[0] - g_stage.link[0]) * (at[0] - g_stage.link[0]) + (at[1] - g_stage.link[1]) * (at[1] - g_stage.link[1]) +
                                   (at[2] - g_stage.link[2]) * (at[2] - g_stage.link[2]));
-    if (g_lobj.logged <= 3 && g_lobj.turned == 0) {
+    static bool placeLogged = false;  // (build 35d) once a session, the first time the light is placed
+    if (placed && !placeLogged) {
+        placeLogged = true;
         float zl = 0;  // Link's depth along the game's own light, to see how the game's near and far sit
         for (int t = 0; t < 3; t++) zl += r[row][t] * g_stage.link[t];
         zl += r[row][3];
@@ -1572,7 +1590,8 @@ void lobj_turn(uint32_t surface) {
             3000.0f);
     }
     g_lobj.addr = o;
-    for (uint32_t w = 0; w < kLobjWords; w++) g_lobj.saved[w] = ld32(o + 4 * w);
+    memcpy(g_lobj.saved, base, sizeof base);
+    for (uint32_t w = 0; w < kLobjWords; w++) st32(o + 4 * w, base[w]);  // the game's words, then the turn on top
     float nr[3][3];
     for (int kk = 0; kk < 3; kk++)
         for (int i = 0; i < 3; i++) {
@@ -1581,7 +1600,7 @@ void lobj_turn(uint32_t surface) {
             nr[kk][i] = v;
             stf32(o + 0x10 * uint32_t(kk) + 4 * uint32_t(i), v);
         }
-    if (rowmaj || colmaj) {
+    if (placed && (rowmaj || colmaj)) {
         for (int kk = 0; kk < 3; kk++)  // the light's position: view = R * (p - at)
             stf32(o + 0x10 * uint32_t(kk) + 12, -(nr[kk][0] * at[0] + nr[kk][1] * at[1] + nr[kk][2] * at[2]));
         const float N = 1.0f, F = reach + back + 3000.0f;  // in front of the light along -z (OpenGL's -1..1)
@@ -1596,6 +1615,7 @@ void lobj_turn(uint32_t surface) {
     }
     for (uint32_t w = 0; w < kLobjWords; w++) g_lobj.written[w] = ld32(o + 4 * w);
     g_lobj.held = true;
+    g_lobj.last_fade = fade;
     g_lobj.turned++;
 }
 void lobj_restore() {
@@ -1607,6 +1627,7 @@ void lobj_restore() {
     if (g_lobj.clip_held) st8(g_lobj.clip_addr, g_lobj.clip_saved);  // (build 33) the game's depth clipping setting back
     g_lobj.clip_held = false;
     g_lobj.held = false;
+    g_lobj.last_fade = -1;
 }
 void aim_finish();
 // (build 35) the fade's log: its first steps, the light's switch each way and the renderer's tallies
@@ -1627,7 +1648,7 @@ void shadow_lift_note(float e, float lift, float was, bool closing) {
     }
     if (lift >= 1.0f && !l.full) {
         l.full = true;
-        LOG("[appearance] shadows: faded out at swing %.2f%s: the light switches at %.2f while none show", double(e),
+        LOG("[appearance] shadows: faded out at swing %.2f%s: LinkLight's position and depth clipping (the buildings leaving) switch at %.2f while none show; the angle turns all the way", double(e),
             closing ? " (closing)" : "", double(kShadowSwitchAt));
     }
     if (lift < 1.0f) l.full = false;
@@ -1635,9 +1656,9 @@ void shadow_lift_note(float e, float lift, float was, bool closing) {
     if (ours != l.ours) {
         l.ours = ours;
         const uint32_t sz = shadow_switch::lift_last_size.load();
-        LOG("[appearance] shadows: now cast from %s (swing %.2f, fade %.2f); the renderer: %llu prepass draw(s) lifted (the last "
+        LOG("[appearance] shadows: now placed at %s (swing %.2f, fade %.2f); the renderer: %llu prepass draw(s) lifted (the last "
             "into %ux%u pixels, format %X), %llu not done, %llu other draws sampled a shadow map (the last %u bytes, hash ..%08X)",
-            ours ? "YOUR LinkLight" : "the sun", double(e), double(lift), (unsigned long long)shadow_switch::lift_fills.load(),
+            ours ? "YOUR LinkLight, depth clipping on" : "the game's own position and depth clipping", double(e), double(lift), (unsigned long long)shadow_switch::lift_fills.load(),
             sz >> 16, sz & 0xFFFF, shadow_switch::lift_last_format.load(), (unsigned long long)shadow_switch::lift_failed.load(),
             (unsigned long long)shadow_switch::lift_unknown.load(), shadow_switch::lift_unknown_size.load(),
             shadow_switch::lift_unknown_hash.load());

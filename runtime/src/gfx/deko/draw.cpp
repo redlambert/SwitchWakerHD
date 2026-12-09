@@ -414,36 +414,201 @@ bool is_occlusion(const uint32_t* r, bool vertex) {
     return match;
 }
 
-// (Dec 8 2026, Link's look build 35) The agl shadow prepass: the full-screen pass that turns the scene's depth and the
-// three cascades of the sun's shadow map into the screen-space shadow buffer (agl_technique_shdw.sharcfb in the
-// game's agl_resource_cafe.sarc; red = the ambient occlusion it copies, green = the shadow, 1 = lit, blue/alpha 1 or a
-// copy). Its 40 pixel programs (the variants sampling texDynamicShadowCascade), by size and hash as is_occlusion
-// (checked against the game's files: is_occlusion's two hashes come out of the same archive, programs 58 and 59)
+// (Dec 8 2026, Link's look build 35, 35c) The agl shadow prepass: the full-screen pass that turns the scene's depth and
+// the sun's shadow maps into the screen-space shadow buffer (F415B800, 640x360 RGBA8 in Windfall). Its programs are
+// agl_technique_shdw.sharcfb's (in the game's agl_resource_cafe.sarc): every one of its 512 pixel programs that samples a
+// shadow map (texDynamicShadowCascade, texDynamicShadow or texStaticDepthShadow), decompiled: red = the ambient
+// occlusion copied from cAoBuffer, green = the shadow (PCF taps, 1 = lit, plus agl's far fade toward 1), blue/alpha
+// 1 or copies. By size and hash as is_occlusion (checked against the game's files: is_occlusion's two hashes come out
+// of the same archive, programs 58 and 59). Build 35 listed only 40 of them, not the one Windfall runs (program 587,
+// 2112 bytes, c2b1a9c7373ba668): Alec's 22:34 log, "not in the prepass list", nothing lifted. Sorted by hash
 struct PrepassProgram {
-    uint32_t size;
     uint64_t hash;
+    uint32_t size;
 };
 constexpr PrepassProgram kShadowPrepass[] = {
-    {1088, 0x8ee0b0d913856443ull}, {1104, 0x1e1e134ed6ad7a84ull}, {1088, 0x8e5834162651a6f2ull}, {1104, 0xd7526a2655bdd07bull},
-    {1088, 0xa389ad15bf6a9bd0ull}, {1104, 0x64e276fc1d09b91eull}, {1088, 0x87a6266f31c7bbb4ull}, {1104, 0x57de13efdfa80bf2ull},
-    {864, 0x19b4d6f7846c8336ull},  {880, 0x05939860c34d3952ull},  {992, 0xc5113b647e0e4e8bull},  {1008, 0xf429154f5890c611ull},
-    {992, 0xb432dfb697dcb666ull},  {1008, 0xabc4bf1d95b94b0full}, {992, 0xaf8beb8d5b84172cull},  {1008, 0xa652b86b53840929ull},
-    {1200, 0xec580ce2fbd79cf7ull}, {1216, 0xfa09ffd088cb0a01ull}, {1200, 0x15425eeec6feb886ull}, {1216, 0x91dfdb7d2149d433ull},
-    {1200, 0xe792798917e486e9ull}, {1216, 0xe6576ebed6f57a19ull}, {1200, 0x19c357d8e3baba9dull}, {1216, 0x64ff7012bb082b7aull},
-    {1824, 0x1cbcbcafbace4d20ull}, {1840, 0x8833fb7d47c2e6a4ull}, {1824, 0x4337eaef9f079469ull}, {1840, 0xde9ab1c5c3b7071bull},
-    {1824, 0x4f86d537c6172534ull}, {1840, 0x734b3a02c6b2a20bull}, {1824, 0x3776953c326f97f4ull}, {1840, 0xf7919bf45672d229ull},
-    {1344, 0xa17e2f80d4b533efull}, {1360, 0x80ddfe47fc902640ull}, {1472, 0x863692c6d2250e70ull}, {1360, 0xa388a9663db6e84cull},
-    {1472, 0xfc2f2e3b7e42f92eull}, {1360, 0x66395008451ccd22ull}, {1472, 0x8a6445e136672243ull}, {1488, 0xf0bc4a4938a32613ull},
+    {0x00cf3b6c12e408dcull, 2848}, {0x00df3017c480ddb1ull, 2336}, {0x014946684df6cfe8ull, 1856},
+    {0x0259cd9ba14155d6ull, 2080}, {0x02a7191ff41d24aaull, 2128}, {0x032c92b823839030ull, 2096},
+    {0x033374873c00ee16ull, 1088}, {0x0499cacabcbee443ull, 1360}, {0x04b84ab081d587fcull, 2224},
+    {0x04cf646e05064a87ull, 2224}, {0x0543c5ad6a86a756ull, 2208}, {0x0554f2cb2eb08bd6ull, 1968},
+    {0x05939860c34d3952ull, 880}, {0x059516b8aa05b05aull, 1920}, {0x05969cd469387ca6ull, 2736},
+    {0x05adb6110be37993ull, 2864}, {0x063bb90606df7353ull, 1632}, {0x07096d6f2008f7b6ull, 1536},
+    {0x074a9b2fd30b8d6full, 2080}, {0x079c439e0d7af648ull, 1200}, {0x08c4d27b29aacbf9ull, 2368},
+    {0x095eaab96191b5e1ull, 2224}, {0x0a4748e5582e38bbull, 1984}, {0x0badb18ddd0960faull, 2864},
+    {0x0c3a0cbcdd5098dfull, 1968}, {0x0c64c6096751cebbull, 1584}, {0x0d9f6a9836be488cull, 1632},
+    {0x0e344ac8c5e0fa52ull, 1600}, {0x0e780f51b7dd2fb8ull, 1696}, {0x0e799c1907af909eull, 1744},
+    {0x0edb9f0db75e1b9bull, 1840}, {0x0f283cf053512adaull, 1600}, {0x0f77c20cfb141280ull, 1856},
+    {0x0ff7ef066f12e780ull, 2032}, {0x101e3ff630c84e5bull, 1744}, {0x102ab82cb347cc5bull, 1264},
+    {0x108c03ee9e5dee12ull, 2208}, {0x1112bc15231f8a9bull, 1616}, {0x121469666172689eull, 1536},
+    {0x1250731e6566a7f3ull, 1520}, {0x1277c690e16f21ecull, 1744}, {0x12a9ca212d6814feull, 1248},
+    {0x12e019f2561294bdull, 1600}, {0x1367c94c9662b32cull, 1696}, {0x1405e39637b357b6ull, 2368},
+    {0x1423eb9f1217575eull, 1088}, {0x14aca3a62b6be173ull, 2128}, {0x14e088aa658962caull, 2752},
+    {0x15425eeec6feb886ull, 1200}, {0x15dfc562e52b9457ull, 1520}, {0x164726ab9513e6a6ull, 2000},
+    {0x178dbcfb31fbbaecull, 1360}, {0x17fdb1bdbd38a1a1ull, 864}, {0x1828cd6b401bc089ull, 2736},
+    {0x18952e045d4483c3ull, 2144}, {0x189e21a68fa984ecull, 2112}, {0x18b744d475c75de4ull, 1472},
+    {0x1941660ea582f127ull, 1488}, {0x19b4d6f7846c8336ull, 864}, {0x19c357d8e3baba9dull, 1200},
+    {0x1a3d71dc9eb84999ull, 992}, {0x1a4667fdedf24015ull, 2032}, {0x1a82ba550d0edcdeull, 2368},
+    {0x1ab8a97aa46956f8ull, 1248}, {0x1b39d5f322b98dadull, 1136}, {0x1b9af08fdeb76c7aull, 1584},
+    {0x1c362d1c8eb5392dull, 1856}, {0x1c9a680d751201c7ull, 1488}, {0x1cbcbcafbace4d20ull, 1824},
+    {0x1ce6be3f42793607ull, 1216}, {0x1d119e9d022852a4ull, 1536}, {0x1d5ac0a8af5281e1ull, 1152},
+    {0x1e1e134ed6ad7a84ull, 1104}, {0x1eec17da99864649ull, 1712}, {0x1efc46a70994f151ull, 1728},
+    {0x1f1e98a2099626eaull, 2144}, {0x1f2ac72e8ff4293cull, 1760}, {0x1f38f0602b3c1b01ull, 880},
+    {0x1fefe59b168665faull, 2128}, {0x20914ed58550e6b7ull, 2240}, {0x20f249ed8906230full, 1632},
+    {0x20fea8b20eeca611ull, 2112}, {0x21eeb5b801a2fcccull, 1632}, {0x223de447132b40b0ull, 1632},
+    {0x225b8e349e40fa69ull, 1728}, {0x23003140724c1ecfull, 2256}, {0x245cce7faee30454ull, 1712},
+    {0x24c793117113ab18ull, 2128}, {0x254185165691d9a9ull, 2352}, {0x2561cc6f2619b65aull, 1376},
+    {0x2628ff0021526adeull, 2144}, {0x2647028825aa8626ull, 2736}, {0x26941be1e1930249ull, 1376},
+    {0x2699e396d253d3beull, 2480}, {0x2705295ad82dc68cull, 864}, {0x27617972fa3a563bull, 1520},
+    {0x27b95bc5a2d059b1ull, 2240}, {0x28a08df7074b04dcull, 1600}, {0x28a77257f2ac7687ull, 2240},
+    {0x28bf3af352fdcaf2ull, 2224}, {0x28ec5713dbb25990ull, 1088}, {0x297106829c17b037ull, 1904},
+    {0x2a2dc0daca0e50a5ull, 1472}, {0x2a97dfabe0ed130dull, 2256}, {0x2b8fe9d7f8b30d84ull, 2112},
+    {0x2bf09345d9346144ull, 1584}, {0x2d5b615cb1703403ull, 2256}, {0x2d83ddc9818d8a01ull, 1136},
+    {0x2dd1693383d689f6ull, 1840}, {0x2eeec43b832a98f5ull, 2144}, {0x2f2d245bbabc7cbaull, 1872},
+    {0x2f95de63a7012ac4ull, 1920}, {0x2f994386c900e170ull, 1376}, {0x306446ed28e1627bull, 1904},
+    {0x311aea506fdd2967ull, 880}, {0x312e071c7c5a2699ull, 1856}, {0x31dbb5d898eff922ull, 1264},
+    {0x33d81f06134c1558ull, 2144}, {0x34841650434a5da8ull, 1248}, {0x34eea20c597123eaull, 1488},
+    {0x3514c06f4189c062ull, 1152}, {0x35758de4d09f7a4cull, 2720}, {0x3639c0dad9428c69ull, 1616},
+    {0x36cfb6b3edab599bull, 2240}, {0x371d01c139cc228cull, 2224}, {0x3776953c326f97f4ull, 1824},
+    {0x37be2ac3eda6c3f1ull, 2096}, {0x382823a7b0654f75ull, 2352}, {0x3999cfb357b32963ull, 1904},
+    {0x3a6e61704890ac76ull, 1744}, {0x3b9aa3d9cd11f66cull, 2128}, {0x3be953cef55d84e2ull, 2352},
+    {0x3cea570ab97b2d21ull, 2848}, {0x3db302cf1e52c1c6ull, 2240}, {0x3e1680cb7915fdfaull, 1872},
+    {0x3e5a79df0100d04dull, 1744}, {0x3ed193771c9e2ae4ull, 1920}, {0x3f6e5bf0afc7ed60ull, 1616},
+    {0x3fad39d8c13392d1ull, 2368}, {0x402aa82384b10909ull, 1744}, {0x42d1be5492a992ffull, 2016},
+    {0x4337eaef9f079469ull, 1824}, {0x4485265048da529bull, 1856}, {0x46304380cd4047aeull, 2720},
+    {0x46ce93551565cdd8ull, 1840}, {0x46eb6b271ecbd1b9ull, 1104}, {0x46f5b316f4d1c6bcull, 1632},
+    {0x472470b66e70ae2aull, 1488}, {0x475918b09c127ef5ull, 1840}, {0x48010c89698a599eull, 1248},
+    {0x4824facdbca9b345ull, 1360}, {0x486752bae038e904ull, 1856}, {0x494785685dd21dabull, 2224},
+    {0x4971055af80a4f40ull, 1520}, {0x4adf793ef6f5b4c7ull, 1584}, {0x4b65be376bac827dull, 2208},
+    {0x4bb7de2c7f5fcdd6ull, 1488}, {0x4cb442fe1a1c064aull, 1504}, {0x4cd0bb38cd00b7edull, 2368},
+    {0x4cf3923363f607f8ull, 1728}, {0x4e2f2cbee6d24de1ull, 1520}, {0x4e569398b22e6446ull, 2352},
+    {0x4ee3a9e0f406522dull, 1856}, {0x4eee8a36079a93dbull, 2016}, {0x4f37c4a7f42f30c2ull, 2352},
+    {0x4f86d537c6172534ull, 1824}, {0x4fffbb2461082058ull, 1904}, {0x51051767fc6b7e6bull, 880},
+    {0x51c14cdc6706896aull, 2864}, {0x51e14958b0b2aae0ull, 2112}, {0x5293e00bc8b279b2ull, 1088},
+    {0x53efd9106577ba25ull, 1520}, {0x5443247eda7168a5ull, 864}, {0x5498056f200733eaull, 1376},
+    {0x573877cf8b96bea4ull, 1136}, {0x5757bf328f3fe6ecull, 1152}, {0x576cd667858f6618ull, 2256},
+    {0x57de13efdfa80bf2ull, 1104}, {0x57ed2eb85d919c1aull, 1472}, {0x5814a596645aa6b3ull, 1744},
+    {0x582930ed83b5904aull, 1888}, {0x58844a5a9ce9fba9ull, 2128}, {0x590a658ad6762fc7ull, 1264},
+    {0x59f62c4bda8cecc1ull, 2080}, {0x5b217d7402e28a62ull, 2112}, {0x5b901f2a6dd65372ull, 1504},
+    {0x5bd5d17124aa9e8cull, 1696}, {0x5c0b13cba0be1a24ull, 1520}, {0x5c7a50e801a82c37ull, 2128},
+    {0x5d403522e16a9914ull, 2144}, {0x5d83cfb720fff75bull, 1248}, {0x5d92657e4f8be2feull, 2128},
+    {0x5e58eaea37eb0f5eull, 1280}, {0x6055e88e249fb913ull, 1568}, {0x608d534f7b3553bdull, 1248},
+    {0x60f80cb14de201b7ull, 1744}, {0x6111cb37f8b2ed19ull, 1888}, {0x6173e933d25a3ca2ull, 1504},
+    {0x618f3bc18b0df331ull, 1760}, {0x622420cfa1c430e7ull, 2480}, {0x623634ec7178f018ull, 1600},
+    {0x623c1925a5429256ull, 2880}, {0x63a929f7e4e8a054ull, 1136}, {0x63cc717f2a4caf89ull, 1616},
+    {0x64e276fc1d09b91eull, 1104}, {0x64e391e811183df9ull, 1712}, {0x64ff7012bb082b7aull, 1216},
+    {0x65249aa144ebf40bull, 1136}, {0x6566e5ee3451a2e1ull, 1488}, {0x66395008451ccd22ull, 1360},
+    {0x66cecbfb46693f4cull, 1488}, {0x670bc70c05337dc9ull, 1728}, {0x670fc9333d4cb137ull, 2000},
+    {0x672e1d9300e43a81ull, 1536}, {0x677fc556c42f7e6full, 1504}, {0x67ad6838917027adull, 2240},
+    {0x67cf220e55d23272ull, 2096}, {0x67f43d6b85528ec2ull, 1872}, {0x680791be2ce83bb8ull, 1616},
+    {0x6885167e6ced97b7ull, 1360}, {0x68b857048dcc5a66ull, 1376}, {0x6b08b681a163d423ull, 2464},
+    {0x6bc972a96605716dull, 1536}, {0x6c48c709882c03acull, 2112}, {0x6c4b6e03e937c185ull, 1904},
+    {0x6c4f53ab79d250afull, 1872}, {0x6d5dfde1d449f0cdull, 2096}, {0x6eef6ade65db5fb8ull, 2240},
+    {0x7106eb2e18d1db3aull, 1888}, {0x71a73fab0a17b457ull, 1520}, {0x72488ec294fb11f6ull, 2256},
+    {0x724c990e4e217242ull, 2736}, {0x727e5e596dba56bdull, 2096}, {0x734b3a02c6b2a20bull, 1840},
+    {0x7367ad52eeceacfbull, 2352}, {0x7429db60dd5898faull, 2240}, {0x743ca78e2a30ea73ull, 1472},
+    {0x74a4ca2ec3cb3505ull, 2240}, {0x7566e65c1341e917ull, 1968}, {0x75f279d2d85a6a02ull, 2352},
+    {0x76007b870ff283aeull, 2256}, {0x76ddd2e6c8ee2bbdull, 1536}, {0x77c7ad0000ffc9ceull, 2864},
+    {0x780dafd0d4a251a1ull, 1360}, {0x7870eabd1321659full, 1616}, {0x7878adb2b04557b0ull, 2080},
+    {0x78c0ffa6ebecab6bull, 1904}, {0x79942ffca7ba10e6ull, 1216}, {0x7a40fdeeb00a1d19ull, 1344},
+    {0x7c6e02865b88e209ull, 1104}, {0x7c72712376925ddbull, 2112}, {0x7c82a3dd119b9b6full, 1728},
+    {0x7d6208f96a156da9ull, 1536}, {0x7e6f9c8e6bddb1d9ull, 2144}, {0x7e6ff9becb623786ull, 1600},
+    {0x8035762e7ab1b45cull, 2080}, {0x806d2f4933dd86a9ull, 1520}, {0x806f8ffebf571a65ull, 2752},
+    {0x80b30cd78eb36a9aull, 2224}, {0x80ddfe47fc902640ull, 1360}, {0x81b91ad971ff401eull, 1216},
+    {0x81ea9a55bb84bbdeull, 1600}, {0x81f37659fc311ebeull, 1376}, {0x825a3df9c46f9ed1ull, 2240},
+    {0x834515d0a73e1711ull, 2368}, {0x8439d3028a7526ceull, 1920}, {0x845bf19da217f119ull, 1920},
+    {0x845e9a952998dea9ull, 1360}, {0x84c599cea724cb6cull, 2112}, {0x863692c6d2250e70ull, 1472},
+    {0x8649d48e11a0c87eull, 1760}, {0x87a6266f31c7bbb4ull, 1088}, {0x8833fb7d47c2e6a4ull, 1840},
+    {0x8a1aed9ea69daa18ull, 1584}, {0x8a611e20fca9b47cull, 2208}, {0x8a6445e136672243ull, 1472},
+    {0x8b5552bec55eab46ull, 1728}, {0x8b6799c360b10a74ull, 1712}, {0x8c14071a191d2a9cull, 2336},
+    {0x8c411147b98c6ab6ull, 1904}, {0x8d4f6abd33a385b0ull, 2256}, {0x8e5834162651a6f2ull, 1088},
+    {0x8ede6582b9e6eeccull, 1248}, {0x8ee0b0d913856443ull, 1088}, {0x90477fff8c1bcbbeull, 1872},
+    {0x9101827a28eeafadull, 1472}, {0x913757787b748970ull, 1520}, {0x91392ccab8e9244full, 2240},
+    {0x919edfe61953b747ull, 2240}, {0x91dfdb7d2149d433ull, 1216}, {0x91e584966d76b262ull, 1712},
+    {0x927872d47897eec2ull, 1872}, {0x92ecf18b63c69349ull, 1536}, {0x92ff026a95477696ull, 2240},
+    {0x936829fcd1a1effeull, 2240}, {0x952266ce0910012full, 2096}, {0x955f921b6f1066e4ull, 1872},
+    {0x95a619d8e76a7fa1ull, 1616}, {0x969b09c33468f49dull, 2096}, {0x96afea412ba16792ull, 1856},
+    {0x96bd60b0ee1ab3d3ull, 1488}, {0x971d7484d6e6ea96ull, 2112}, {0x975030b557da6b02ull, 2080},
+    {0x97ace0bdafde32e3ull, 1872}, {0x983c85ebf47e5666ull, 1520}, {0x983edb6cf3a8d38cull, 1520},
+    {0x984d617db64b8fd9ull, 2352}, {0x993bb31b7d7dae6aull, 1856}, {0x99d9151557258827ull, 2128},
+    {0x99db872a46403287ull, 2368}, {0x99ebaed1df18bc00ull, 1920}, {0x9a2c13a9a41468e2ull, 1504},
+    {0x9c09a51d04c96d91ull, 2352}, {0x9d735b927c4f3cb4ull, 1856}, {0x9dd3120ad4d0c4f9ull, 1616},
+    {0x9dead1193acb40caull, 1520}, {0x9f5b93d2561b33b6ull, 2240}, {0x9f9edb3ba72b59c8ull, 2752},
+    {0xa036f538919ac3edull, 2224}, {0xa0c3a39bab3b48f8ull, 1504}, {0xa131f9916e052b81ull, 1520},
+    {0xa17e2f80d4b533efull, 1344}, {0xa30a213cbb12c436ull, 1536}, {0xa388a9663db6e84cull, 1360},
+    {0xa389ad15bf6a9bd0ull, 1088}, {0xa3d884021aad46b9ull, 1584}, {0xa45cff5ee72d3138ull, 1904},
+    {0xa4927beea951c678ull, 2752}, {0xa62266dce1db251full, 1136}, {0xa652b86b53840929ull, 1008},
+    {0xa6913269ede6ca67ull, 2752}, {0xa6ac62c6c8ad0901ull, 2368}, {0xa7a357be155959ebull, 1632},
+    {0xa7a5d0162a2b57a5ull, 1600}, {0xa80927b223ceb946ull, 1904}, {0xa8757dfe131aacc9ull, 1616},
+    {0xa8b0c88839765bf9ull, 2352}, {0xa9256b055fb9a795ull, 1600}, {0xa9575a846a691355ull, 2848},
+    {0xa96ff2a6a588e530ull, 1872}, {0xa9a90a8971b184f1ull, 2368}, {0xa9d11cfde5a69177ull, 1264},
+    {0xaa379d53d78e6cb3ull, 1360}, {0xaa501d04ab6abcf7ull, 1520}, {0xaa6c50e0f94804baull, 1888},
+    {0xaaa28e123ac3e41eull, 1264}, {0xaab009171174a7f8ull, 2240}, {0xab3e6bca41d194c4ull, 1472},
+    {0xabc4bf1d95b94b0full, 1008}, {0xac7613c4a072ce7full, 1520}, {0xad7ae43012b85c09ull, 2128},
+    {0xadf36dcbfb66567aull, 1472}, {0xae7fdfc3d9f8d10eull, 1904}, {0xae80095fc2de78e4ull, 1632},
+    {0xaea795403cec2a84ull, 1616}, {0xaf5cf975fc121f8full, 1616}, {0xaf8beb8d5b84172cull, 992},
+    {0xaff8f3e21c7597d0ull, 2480}, {0xb0acc9e43996e2f5ull, 1632}, {0xb11f70e79985829cull, 1632},
+    {0xb1299ab9497f9f85ull, 2736}, {0xb145d040ce581422ull, 1760}, {0xb362fc70d9bd0890ull, 1840},
+    {0xb3e541ca5d1212e7ull, 2864}, {0xb3fdf394f480fc27ull, 1152}, {0xb432dfb697dcb666ull, 992},
+    {0xb4c85757eb73f2bbull, 1968}, {0xb544a11e4b25d5d6ull, 1888}, {0xb56cbd4f5efb7209ull, 2240},
+    {0xb655944415949469ull, 2096}, {0xb6e9fd2d617bfcdcull, 2096}, {0xb710f53e4241687cull, 1344},
+    {0xb77222fbd5b24dc9ull, 1200}, {0xb7b63bc14cbf5ee6ull, 1728}, {0xb7f08007d455b8a2ull, 1712},
+    {0xb83be168ca2c6b32ull, 1632}, {0xb9396a804d0b5010ull, 1728}, {0xb95e4d744a074259ull, 1536},
+    {0xba03202d128b8b93ull, 2720}, {0xba70427ea0157cedull, 1616}, {0xbad81ed9887cc01eull, 1616},
+    {0xbad99babd550a397ull, 1488}, {0xbb643888a1daeb25ull, 2352}, {0xbb6ce6a120a08178ull, 1600},
+    {0xbba59e1f6407e364ull, 2480}, {0xbba5b4d26329d022ull, 1136}, {0xbbac5821b6c33b93ull, 2128},
+    {0xbd80373cdadb156dull, 2128}, {0xbdabde2ecf068c3cull, 1536}, {0xbdeeb5883ea97795ull, 2864},
+    {0xbec07f825f5755c1ull, 1520}, {0xbf3001c7d2620da5ull, 2208}, {0xbf3d79189eded054ull, 1616},
+    {0xbfbd42a8d8abf2dcull, 1504}, {0xc07af25543c00fb8ull, 2224}, {0xc087430cc4913a39ull, 1104},
+    {0xc140e7de239a92f1ull, 1136}, {0xc15df7f8906e3e21ull, 2736}, {0xc21f74a32a039c40ull, 2144},
+    {0xc2707d4a33f58a52ull, 1360}, {0xc2b1a9c7373ba668ull, 2112}, {0xc2c363558cefa7d7ull, 1520},
+    {0xc303e236581d6b0dull, 1248}, {0xc48c27b97df5d09aull, 2224}, {0xc5113b647e0e4e8bull, 992},
+    {0xc5a24bd0a3f954feull, 1536}, {0xc5a645c2c040cf66ull, 1152}, {0xc5d2392fb4311712ull, 2128},
+    {0xc71ed7e0bee82657ull, 1360}, {0xc78ede23e0bff70cull, 2368}, {0xc7b442ba13c3b75bull, 2080},
+    {0xc7b6d021d251998cull, 2736}, {0xc7c97e473fa890bbull, 2096}, {0xc8b408e550f00826ull, 1200},
+    {0xc98f9a9260e33597ull, 2240}, {0xcbab9e8f9ad86d82ull, 2736}, {0xcbb24305f65a49caull, 1536},
+    {0xcd058004831dc119ull, 2112}, {0xcdaddbe4e871e3ccull, 1376}, {0xcf3f8aeda4929b40ull, 1536},
+    {0xcfb9308d3573eedbull, 1904}, {0xd0a237cbd867a8c7ull, 1264}, {0xd1be5d976f51e4d0ull, 2720},
+    {0xd1c8a7c5a6801b3aull, 1856}, {0xd227b5a189e2c369ull, 2880}, {0xd263943d4b157fd7ull, 1520},
+    {0xd3156f8c2df5fe9cull, 1888}, {0xd48cbba660b75371ull, 1856}, {0xd4a141e3860aead0ull, 1984},
+    {0xd50c2ed141723ae2ull, 1616}, {0xd628e3ec31702f25ull, 1632}, {0xd6c75f807cbd2f2aull, 2224},
+    {0xd6f5137e04c38cffull, 1616}, {0xd6f9d6d76190c395ull, 1904}, {0xd7526a2655bdd07bull, 1104},
+    {0xd76ca386ef66096full, 1856}, {0xd81ce9e14cd5ed1cull, 1520}, {0xd854554e28391692ull, 1472},
+    {0xd967fef9d4403ba5ull, 2352}, {0xd991839bd86b663full, 1584}, {0xd9c25df610e2dd13ull, 1744},
+    {0xda0300757b68cd72ull, 2736}, {0xda060ce9ca9f1015ull, 1616}, {0xdac094b3904f2945ull, 1856},
+    {0xdafb627614b2a113ull, 1104}, {0xdbc7c020adc4ee49ull, 2752}, {0xdc0d816f58779b01ull, 1712},
+    {0xdcabd31e39d88da0ull, 1728}, {0xdd6458049be94dd7ull, 1856}, {0xde9ab1c5c3b7071bull, 1840},
+    {0xdea24eb962532902ull, 2224}, {0xdf230e779a92489full, 2480}, {0xdf4706f19e4d2eedull, 1904},
+    {0xdf59e0fa068efb43ull, 2240}, {0xdfc7bf63bd4c9f03ull, 2352}, {0xdff0a052b9664d7aull, 2256},
+    {0xe027f1048593c6e0ull, 1984}, {0xe059d4094cd9aa07ull, 1872}, {0xe0910470c0bd2b9full, 1008},
+    {0xe19901a9e6fe0950ull, 1856}, {0xe412c5a142380a5eull, 1472}, {0xe41574b5e7213425ull, 1360},
+    {0xe4a14edc3cbe613cull, 1520}, {0xe5c574ef8227fbc6ull, 1872}, {0xe630ed20b33c07a9ull, 1200},
+    {0xe6576ebed6f57a19ull, 1216}, {0xe65b592cfb7f873dull, 1520}, {0xe6dae86e91e4937full, 1616},
+    {0xe71813991902dbbfull, 1504}, {0xe718903de0807822ull, 2736}, {0xe73eb7ff95b5bbfaull, 2848},
+    {0xe76c752b6a2825c1ull, 1536}, {0xe792798917e486e9ull, 1200}, {0xe8fd9e2c6599607full, 1360},
+    {0xea165aedeec19514ull, 1216}, {0xea71806bf0204315ull, 1984}, {0xeb428cab2c7d028cull, 2240},
+    {0xebe171762b61db4bull, 1872}, {0xec153ccb6d0708dbull, 1584}, {0xec580ce2fbd79cf7ull, 1200},
+    {0xec5ad87b435f7d84ull, 2464}, {0xec624735a2311655ull, 1600}, {0xec69633b8fea9e4dull, 1728},
+    {0xee4c963c04a4f27dull, 2224}, {0xeecbb6bdbd362f4bull, 1264}, {0xf0bc4a4938a32613ull, 1488},
+    {0xf0bf85990a0e7eb1ull, 1600}, {0xf0cb0aca5a0d9381ull, 1920}, {0xf0f93dec25b68585ull, 1264},
+    {0xf181c27bffca0b95ull, 2224}, {0xf1f6145cb9cc3e66ull, 1376}, {0xf228f652a283c2e0ull, 1520},
+    {0xf245667eb19c1606ull, 2368}, {0xf2cce8f3df78927full, 2128}, {0xf2e93ceff7a037fbull, 1856},
+    {0xf30b11e1f106b270ull, 1920}, {0xf429154f5890c611ull, 1008}, {0xf4fb0bc3524177c5ull, 2224},
+    {0xf6793dd871708e19ull, 1152}, {0xf70363b40a7f0734ull, 1536}, {0xf7919bf45672d229ull, 1840},
+    {0xf8f40191b7ce07b0ull, 1520}, {0xf9c82a58d85ac5cdull, 1904}, {0xf9fc1ccb0b363111ull, 1856},
+    {0xfa09ffd088cb0a01ull, 1216}, {0xfc2f2e3b7e42f92eull, 1472}, {0xfd01411bfcb4aa7cull, 1856},
+    {0xfdbf7a146473be37ull, 1152}, {0xfdfe48249a0c62d4ull, 2368}, {0xff4eaffae1058a19ull, 1744},
+    {0xffc3f38181e43e16ull, 1712}, {0xffedd76532a4536aull, 1472},
 };
+constexpr size_t kShadowPrepassCount = sizeof kShadowPrepass / sizeof kShadowPrepass[0];
 // 0: not the prepass; else 1 + its index in kShadowPrepass. Only asked while the shadows are being lifted
 int shadow_prepass_program(const uint32_t* r, uint32_t* sizeOut, uint64_t* hashOut) {
     const uint32_t addr = r[mmSQ_PGM_START_PS] << 8, size = r[mmSQ_PGM_START_PS + 1] << 3;
     if (sizeOut) *sizeOut = size;
     const uint64_t h = program_hash_of(program_hash_ref(addr, size), addr, size, R.frame + 1);
     if (hashOut) *hashOut = h;
-    for (size_t i = 0; i < sizeof kShadowPrepass / sizeof kShadowPrepass[0]; i++)
-        if (kShadowPrepass[i].size == size && kShadowPrepass[i].hash == h) return int(i) + 1;
-    return 0;
+    const PrepassProgram* end = kShadowPrepass + kShadowPrepassCount;
+    const PrepassProgram* it = std::lower_bound(kShadowPrepass, end, h, [](const PrepassProgram& p, uint64_t v) { return p.hash < v; });
+    return it != end && it->hash == h && it->size == size ? int(it - kShadowPrepass) + 1 : 0;
 }
 
 // Each stage's guest uniform blocks as the last draw found them in the stream:
@@ -2425,7 +2590,7 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
                 shadow_switch::lift_last_format.store(colors[0]->format, std::memory_order_relaxed);
                 if (logged < 4) {
                     logged++;
-                    LOG("[dk] shadows lifted to %.2f after the shadow prepass (program %d of 40, %u bytes, %016llx) into %08X "
+                    LOG("[dk] shadows lifted to %.2f after the shadow prepass (entry %d of 512, %u bytes, %016llx) into %08X "
                         "%ux%u (%ux%u pixels) format %X: %s", double(lift), prog, psSize, (unsigned long long)psHash,
                         colors[0]->addr, colors[0]->width, colors[0]->height, pw, ph, colors[0]->format,
                         ok ? "done" : "NOT done (no shader or the stream is full)");
