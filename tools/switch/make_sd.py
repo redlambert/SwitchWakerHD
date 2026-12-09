@@ -236,10 +236,60 @@ def release_pgo(region):
     return True
 
 
+def shader_cache_stamp(src, game, pinned):
+    """(this fork, Dec 8 2026) a fingerprint of everything build/shadercache_dksh.bin is made from: the template or
+    manifest, the game's files (names, sizes, times), the scripts and the shader translator's and compiler's sources
+    (runtime/src/gfx/deko, gx2, the vendored Cemu decompiler and uam), the code budget. Equal: the cache is still right"""
+    import hashlib
+    h = hashlib.sha256(b"shadercache-v1|%s|%d|" % (SHADER_CODE_MIB.encode(), int(bool(pinned))))
+    def add_file(path):
+        h.update(os.path.relpath(path, ROOT).replace(os.sep, "/").encode() + b"\0")
+        with open(path, "rb") as f:
+            h.update(hashlib.sha256(f.read().replace(b"\r\n", b"\n")).digest())
+    def add_tree(path):
+        for d, dirs, names in os.walk(path):
+            dirs[:] = sorted(x for x in dirs if x not in ("__pycache__", ".git", "build"))
+            for n in sorted(names):
+                add_file(os.path.join(d, n))
+    add_file(src)
+    for f in ("tools/shaderprep.py", "tools/shaderprep_format.py", "tools/switch/shader_manifest.py", "tools/switch/make_sd.py"):
+        add_file(os.path.join(ROOT, f))
+    for t in ("tools/switch/dksh_cache", "runtime/src/gfx/deko", "runtime/src/gx2", "runtime/third_party/cemu",
+              "runtime/third_party/uam", "runtime/src/gfx/vulkan/vertex_cpu_policy.h"):
+        p = os.path.join(ROOT, t)
+        (add_tree if os.path.isdir(p) else add_file)(p) if os.path.exists(p) else h.update(b"missing " + t.encode())
+    for d, dirs, names in os.walk(game):
+        dirs.sort()
+        for n in sorted(names):
+            st = os.stat(os.path.join(d, n))
+            # (names and sizes: the game folder is extracted again from the same .wua, with new times)
+            h.update(("%s|%d\n" % (os.path.relpath(os.path.join(d, n), game).replace(os.sep, "/"), st.st_size)).encode())
+    return h.hexdigest()
+
+
 def shader_cache(src, game, pinned):
     """build/shadercache_dksh.bin from the console's shader manifest (docs/shader-cache-from-dump-plan.md) or a
-    shadercache_gl.bin. The files in build/shader-cache/ hold game code: they stay on this computer."""
+    shadercache_gl.bin. The files in build/shader-cache/ hold game code: they stay on this computer.
+    (this fork, Dec 8 2026) skipped when nothing it is made from changed since the last time (shader_cache_stamp):
+    the game's archives are read and unpacked twice in it, the longest part of a game build"""
     out = os.path.join(ROOT, "build", "shadercache_dksh.bin")
+    stamp_path = os.path.join(ROOT, "build", "shader-cache", "stamp.txt")
+    stamp = shader_cache_stamp(src, game, pinned)
+    if os.path.isfile(out) and os.path.isfile(stamp_path):
+        with open(stamp_path) as f:
+            if f.read().strip() == stamp:
+                print("  shader cache: nothing it is made from changed since the last build; kept (%s)" % out, flush=True)
+                return out
+    if os.path.isfile(stamp_path):
+        os.remove(stamp_path)  # (written again only when this run finishes)
+    built = shader_cache_build(src, game, pinned, out)
+    os.makedirs(os.path.dirname(stamp_path), exist_ok=True)
+    with open(stamp_path, "w") as f:
+        f.write(stamp + "\n")
+    return built
+
+
+def shader_cache_build(src, game, pinned, out):
     env = dict(os.environ)
     if pinned:  # the pinned toolchain's zig (tools/switch/dksh_cache/build.py)
         tool = [sys.executable, "-I", os.path.join(ROOT, "tools", "switch", "dksh_cache", "build.py")]
@@ -336,6 +386,21 @@ def extract_wua(archive):
         except ImportError:
             fail("extracting a .wua needs Python 3.14 or newer, or zstandard: python -m pip install zstandard")
     dst = os.path.join(ROOT, "build", "sd-game")
+    # (this fork, Dec 8 2026) the same .wua as last time, already extracted whole: kept (the extraction is minutes of
+    # every game build). The stamp: the .wua's path, size and time and the extractor's own code
+    import hashlib
+    st = os.stat(archive)
+    with open(os.path.join(ROOT, "tools", "wuaextract.py"), "rb") as f:
+        tool = hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
+    stamp = "%s|%d|%d|%s" % (os.path.abspath(archive), st.st_size, int(st.st_mtime), tool)
+    stamp_path = dst + ".stamp"
+    if os.path.isfile(stamp_path) and setup.valid_game_folder(dst):
+        with open(stamp_path) as f:
+            if f.read().strip() == stamp:
+                print("  the same .wua as the last build, already extracted: kept", flush=True)
+                return dst
+    if os.path.isfile(stamp_path):
+        os.remove(stamp_path)
     tmp = dst + ".partial"
     shutil.rmtree(tmp, ignore_errors=True)
     run([sys.executable, "-I", os.path.join(ROOT, "tools", "wuaextract.py"), archive, "extract", tmp])
@@ -343,6 +408,8 @@ def extract_wua(archive):
         fail("the extracted files are incomplete (no code/cking.rpx, content/ or meta/meta.xml)")
     shutil.rmtree(dst, ignore_errors=True)
     os.replace(tmp, dst)
+    with open(stamp_path, "w") as f:
+        f.write(stamp + "\n")
     return dst
 
 

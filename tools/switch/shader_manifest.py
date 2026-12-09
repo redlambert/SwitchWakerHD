@@ -149,12 +149,29 @@ def find(programs, game_dir, step=4):
     return found
 
 
+def scan_game(shaderprep, game_dir):
+    """(this fork, Dec 8 2026) shaderprep.game_shaders with a few scan threads (the native Yaz0 decoder releases the
+    GIL) and progress lines: "[MiB done/MiB total]", which tools/pc/build.py shows as a bar with the time left. Every
+    archive in the dump is read and its Yaz0 unpacked: by far the longest part of from-template and speculate"""
+    import time
+    started, last = time.time(), [-1]
+    def progress(done, total, files_done, files_total):
+        mib, total_mib = done >> 20, max(1, total >> 20)
+        if mib == last[0] and files_done != files_total:
+            return
+        last[0] = mib
+        print("[%d/%d] the game's shaders: %d of %d archives (%d s)" % (mib, total_mib, files_done, files_total,
+                                                                        int(time.time() - started)), flush=True)
+    shaderprep.yaz0(b"")  # the decoder loaded (or its fallback reported) before the scan starts
+    return shaderprep.game_shaders(game_dir, progress=progress, jobs=shaderprep.default_jobs(), threads=True)
+
+
 def archive_programs(game_dir):
     """{(hash_bytes, size): microcode} of every vertex/pixel shader in the dump's archives"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     import shaderprep
     out = {}
-    for (_typ, code) in shaderprep.game_shaders(game_dir):
+    for (_typ, code) in scan_game(shaderprep, game_dir):
         out.setdefault((hash_bytes(code), len(code)), code)
     return out
 
@@ -377,7 +394,7 @@ def main():
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
         import shaderprep
         recs = read_manifest_full(manifest)
-        archive = shaderprep.game_shaders(game)  # (type, code) -> (structure words, path)
+        archive = scan_game(shaderprep, game)  # (type, code) -> (structure words, path)
         programs, seen = {}, set()
         for (typ, code), (w, path) in archive.items():
             programs[(hash_bytes(code), len(code))] = (typ == shaderprep.VS, code, w)

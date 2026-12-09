@@ -173,17 +173,29 @@ def run(cmd, what):
                          encoding="utf-8", errors="replace")
     # (Dec 8 2026) the game build's compile steps ("[n/total]" lines from ninja) as one progress bar with the time left;
     # every line still goes to the log file whole, and anything else prints as before
-    started, shown = time.time(), False
+    # (Dec 8 2026) each run of "[n/total]" lines is its own bar: the time left counts from its own first line (the
+    # shader scans' "[MiB/MiB]" lines and ninja's steps no longer share one clock)
+    started, shown, series = time.time(), False, None
     for line in p.stdout:
         m = re.match(r"\[(\d+)/(\d+)\]", line)
         if m and isinstance(sys.stdout, Tee):
             n, total = int(m.group(1)), max(1, int(m.group(2)))
             sys.stdout.f.write(line)
+            if series is None or series[0] != total or n < series[1]:
+                started = time.time() - 0.001
+                if shown:
+                    sys.stdout.out.write("\n")
+                rest = line[m.end():].strip()
+                label = "compiling" if rest.startswith(("Building", "Linking")) or not rest else rest.split(":")[0]
+                sys.stdout.out.write("  %s\n" % label)
+                series = [total, n, n]
+            series[1] = n
             spent = time.time() - started
-            left = spent / n * (total - n) if n else 0
+            n_since = max(0, n - series[2])
+            left = spent / n_since * (total - n) if n_since else 0
             bar = "#" * int(30 * n / total)
-            sys.stdout.out.write("\r  [%-30s] %3d%%  %d of %d  about %d min %02d s left   " %
-                                 (bar, 100 * n // total, n, total, int(left) // 60, int(left) % 60))
+            when = "about %d min %02d s left" % (int(left) // 60, int(left) % 60) if n_since else "working out the time left"
+            sys.stdout.out.write("\r  [%-30s] %3d%%  %d of %d  %s   " % (bar, 100 * n // total, n, total, when))
             sys.stdout.out.flush()
             shown = True
             continue

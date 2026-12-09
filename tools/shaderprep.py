@@ -203,7 +203,8 @@ def yaz0(b):
             _yaz0.yaz0_decompress.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
             _yaz0.yaz0_decompress.restype = ctypes.c_long
         except (OSError, subprocess.CalledProcessError):
-            print("shaderprep: native Yaz0 helper unavailable; using portable Python decoder", file=sys.stderr)
+            print("shaderprep: native Yaz0 helper unavailable (no C compiler and no %s); using the portable Python decoder, "
+                  "which takes many times longer" % PACKAGED_YAZ0, file=sys.stderr)
             _yaz0 = False
     if _yaz0 is False:
         return yaz0_python(b)

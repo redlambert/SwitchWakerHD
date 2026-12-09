@@ -56,3 +56,24 @@ and the Fdai's.
 ## Build
 
 Changes wwhd.nro: the full game build (make_sd.py through tools/pc/build.py).
+
+## Build 35b: the slow shader step of the game build (tools only, no change to wwhd.nro)
+
+Alec (22:12): `shader_manifest.py from-template` "always takes a thousand years". Its log line said
+`shaderprep: native Yaz0 helper unavailable; using portable Python decoder`: his PC has no C compiler on PATH, so
+every .szs/.pack in the game (Yaz0) was unpacked byte by byte in Python, twice per game build (from-template, then
+speculate), one archive at a time, with no progress shown.
+
+- `tools/lib/libyaz0.dll`: the repo's own `tools/yaz0.c` built for 64-bit Windows (zig cc -target
+  x86_64-windows-gnu -O2 -shared; exports yaz0_decompress; needs only the Windows C runtime). shaderprep loads it
+  when it can't compile the C file itself (its existing PACKAGED_YAZ0 path)
+- `tools/switch/shader_manifest.py` `scan_game`: both scans use shaderprep's scan threads (default_jobs) and print
+  `[MiB done/MiB total] the game's shaders: ...` lines
+- `tools/pc/build.py` `run`: each run of `[n/total]` lines is its own bar with its own time left (the shader scans and
+  ninja's compile steps no longer share one clock)
+- `tools/switch/make_sd.py`:
+  - `shader_cache`: skipped when nothing it's made from changed (`build/shader-cache/stamp.txt`: the template, the
+    scripts, the translator's and compiler's sources (runtime/src/gfx/deko, gx2, cemu, uam, dksh_cache), the game
+    files' names and sizes, the code budget)
+  - `extract_wua`: the same .wua (path, size, time) already extracted whole: kept (`build/sd-game.stamp`)
+- `tools/shaderprep.py`: the fallback message says what is missing and that it is slow
