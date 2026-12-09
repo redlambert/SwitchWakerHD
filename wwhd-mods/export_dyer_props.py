@@ -8,7 +8,7 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v41"
+VERSION = "v42"
 # v41, Dec 8 2026: the light on Link while the page is open comes from YOUR Sun light named LinkLight (its rotation:
 # the way its light travels, its -Z; where it stands doesn't matter). Written to "appearance_spot" as "light": the
 # direction from Link toward the light, in the game's axes. Without it the port's own (45 degrees to the camera's
@@ -1318,6 +1318,11 @@ def main():
                     toward = -travel                                                       # from Link toward the light
                     dx, dy, dz = toward.x, toward.z, -toward.y                             # game axes (as game())
                     spot["light"] = {"x": round(dx, 5), "y": round(dy, 5), "z": round(dz, 5)}
+                    # (v42) where LinkLight stands: the game's shadows start there (nothing behind it casts)
+                    lx_, ly_, lz_ = game(ll.matrix_world.translation)
+                    spot["light_at"] = {"x": lx_, "y": ly_, "z": lz_}
+                    say("Link's light: %s stands at game (%.1f, %.1f, %.1f): only what is between it and the ground casts a shadow on the page" % (
+                        LINK_LIGHT, lx_, ly_, lz_))
                     up = math.degrees(math.asin(max(-1.0, min(1.0, toward.z))))
                     face = ls.matrix_world.to_3x3() @ Vector((0, 1, 0))
                     flat_t, flat_f = Vector((toward.x, toward.y)), Vector((face.x, face.y))

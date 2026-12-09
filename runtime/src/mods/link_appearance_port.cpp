@@ -1090,7 +1090,7 @@ float ease_now(bool* closing = nullptr) {
     return r * r * (3 - 2 * r);
 }
 // (build 27, v41 export) YOUR Sun light LinkLight: the direction from Link toward the light, game axes (read_spot)
-struct SpotLight { bool has = false; float dir[3] = {}; } g_spot_light;
+struct SpotLight { bool has = false, has_at = false; float dir[3] = {}, at[3] = {}; } g_spot_light;  // (build 33) at: where LinkLight stands
 struct KeyLight {
     std::atomic<bool> on{false};
     uint32_t link = 0, play = 0;
@@ -1442,15 +1442,27 @@ void aim_check_cascades(uint32_t surface) {
 // Turned here for the length of each updateShadowSurface call (eased, the same rotation as the rest) and put back
 // after it, so nothing outside that call ever sees it changed. Written only when its rows are a rotation with one row
 // within 3 degrees of the sun's direction (or its opposite); the first three times it is logged either way
+// (build 33) THE LIGHT NEXT TO LINK. Checked in the game's code (Dec 8): the shadow surface's light is a 3x4 light view
+// (surface +0xEAC: rows = its axes, the last row toward the light, the 4th column its position, 0 = the world's origin)
+// followed by its 4x4 projection (+0xEDC, copied whole into every cascade by 0278D668 -> 028E8970), and the cascades
+// are drawn with depth clipping switched OFF (02798B0C: GX2SetRasterizerClipControl(1, 0) while surface +0x278 is set),
+// so anything toward the light, however far (Windfall's buildings), still casts. While the page is open: the light's
+// position is YOUR LinkLight's (v42 export "light_at"; without it, 3 m from Link toward the light), its projection's
+// near plane right at it and its far plane 30 m past Link, and depth clipping on: only what is between LinkLight and
+// the ground (Link, the Fdai, what is placed there) casts. GX2's clip space here is OpenGL's (-1..1, gx2_state.cpp)
+constexpr uint32_t kLobjWords = 28;  // 12 (view) + 16 (projection)
 struct LightObj {
-    uint32_t addr = 0, saved[12] = {}, written[12] = {};
+    uint32_t addr = 0, saved[kLobjWords] = {}, written[kLobjWords] = {};
+    uint32_t clip_addr = 0;
+    uint8_t clip_saved = 0;
+    bool clip_held = false;
     bool held = false;
     int logged = 0;
     uint64_t turned = 0, refused = 0, rewritten = 0;
 } g_lobj;
 void lobj_turn(uint32_t surface) {
     const uint32_t o = surface + 0xEAC;
-    if (!aim_guest(o) || !aim_guest(o + 0x30)) return;
+    if (!aim_guest(o) || !aim_guest(o + 4 * kLobjWords)) return;
     // (build 31) held turned for the whole time the page is open (put back by aim_finish): build 29 put it back after
     // each updateShadowSurface, and the 18:37 video shows NO shadows on the ground at all while the page was open
     // (Link's own path shadow, a crisp map shadow, proves he is in the shadow maps): the maps were drawn from LinkLight
@@ -1458,7 +1470,7 @@ void lobj_turn(uint32_t surface) {
     // missed. Already ours (the game hasn't rewritten it since): nothing to do
     if (g_lobj.held && g_lobj.addr == o) {
         bool ours = true;
-        for (int w = 0; w < 12 && ours; w++) ours = ld32(o + 4 * uint32_t(w)) == g_lobj.written[w];
+        for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(o + 4 * w) == g_lobj.written[w];
         if (ours) return;
         g_lobj.rewritten++;  // the game wrote it again: its new rows are the game's (turned below, saved for the close)
     }
@@ -1494,24 +1506,69 @@ void lobj_turn(uint32_t surface) {
     if (!(tl > 1e-3f)) return;
     for (int i = 0; i < 3; i++) target[i] /= tl;
     aim_rotation(g_aim.sun, target, q);
+    // the projection: an orthographic one, row-major (row 3 = 0 0 0 1) or column-major; else the light only turns
+    float pm[16];
+    for (int i = 0; i < 16; i++) pm[i] = float(ldf32(o + 0x30 + 4 * uint32_t(i)));
+    auto near0 = [](float a) { return std::fabs(a) < 1e-5f; };
+    const bool rowmaj = near0(pm[12]) && near0(pm[13]) && near0(pm[14]) && std::fabs(pm[15] - 1) < 1e-4f && near0(pm[8]) && near0(pm[9]);
+    const bool colmaj = !rowmaj && near0(pm[3]) && near0(pm[7]) && near0(pm[11]) && std::fabs(pm[15] - 1) < 1e-4f && near0(pm[2]) && near0(pm[6]);
+    const int i22 = 10, i23 = rowmaj ? 11 : 14;
+    // where the light stands: YOUR LinkLight, else 3 m from Link toward the light
+    float at[3];
+    for (int i = 0; i < 3; i++)
+        at[i] = g_spot_light.has_at ? g_spot_light.at[i] : g_stage.link[i] + (i == 1 ? 44.0f : 0.0f) + target[i] * 300.0f;
+    const float reach = std::sqrt((at[0] - g_stage.link[0]) * (at[0] - g_stage.link[0]) + (at[1] - g_stage.link[1]) * (at[1] - g_stage.link[1]) +
+                                  (at[2] - g_stage.link[2]) * (at[2] - g_stage.link[2]));
+    if (g_lobj.logged <= 3 && g_lobj.turned == 0) {
+        float zl = 0;  // Link's depth along the game's own light, to see how the game's near and far sit
+        for (int t = 0; t < 3; t++) zl += r[row][t] * g_stage.link[t];
+        zl += r[row][3];
+        const float m22 = pm[i22], m23 = pm[i23];
+        LOG("[appearance] shadows: the light's projection (surface + 0xEDC): %s; %.6g %.6g %.6g %.6g | %.6g %.6g %.6g %.6g | %.6g %.6g %.6g %.6g | "
+            "%.6g %.6g %.6g %.6g; the game's near/far along its light: %.0f / %.0f (Link at %.0f); depth clipping in the shadow maps %s",
+            rowmaj ? "orthographic, row-major" : colmaj ? "orthographic, column-major" : "NOT a plain orthographic one (only the light turns)",
+            pm[0], pm[1], pm[2], pm[3], pm[4], pm[5], pm[6], pm[7], pm[8], pm[9], pm[10], pm[11], pm[12], pm[13], pm[14], pm[15],
+            std::fabs(m22) > 1e-12f ? (-1 - m23) / m22 : 0.0f, std::fabs(m22) > 1e-12f ? (1 - m23) / m22 : 0.0f, zl,
+            ld8(surface + 0x278) ? "OFF (anything toward the light casts, however far)" : "on");
+        LOG("[appearance] shadows: the light placed at (%.0f, %.0f, %.0f), %s, %.0f units from Link; near plane there, far plane %.0f units past him",
+            at[0], at[1], at[2], g_spot_light.has_at ? "YOUR LinkLight" : "3 m from Link toward the light (no light_at: export v42 not run yet)", reach,
+            3000.0f);
+    }
     g_lobj.addr = o;
-    for (int w = 0; w < 12; w++) g_lobj.saved[w] = ld32(o + 4 * uint32_t(w));
+    for (uint32_t w = 0; w < kLobjWords; w++) g_lobj.saved[w] = ld32(o + 4 * w);
+    float nr[3][3];
     for (int kk = 0; kk < 3; kk++)
         for (int i = 0; i < 3; i++) {
             float v = 0;
             for (int t = 0; t < 3; t++) v += q[i * 3 + t] * r[kk][t];
+            nr[kk][i] = v;
             stf32(o + 0x10 * uint32_t(kk) + 4 * uint32_t(i), v);
         }
-    for (int w = 0; w < 12; w++) g_lobj.written[w] = ld32(o + 4 * uint32_t(w));
+    if (rowmaj || colmaj) {
+        for (int kk = 0; kk < 3; kk++)  // the light's position: view = R * (p - at)
+            stf32(o + 0x10 * uint32_t(kk) + 12, -(nr[kk][0] * at[0] + nr[kk][1] * at[1] + nr[kk][2] * at[2]));
+        const float N = 1.0f, F = reach + 3000.0f;  // in front of the light along -z (OpenGL's -1..1)
+        stf32(o + 0x30 + 4 * i22, -2.0f / (F - N));
+        stf32(o + 0x30 + 4 * uint32_t(i23), -(F + N) / (F - N));
+        if (!g_lobj.clip_held) {  // depth clipping on in the shadow maps: what is behind the light is cut, not flattened
+            g_lobj.clip_addr = surface + 0x278;
+            g_lobj.clip_saved = ld8(g_lobj.clip_addr);
+            g_lobj.clip_held = true;
+        }
+        st8(g_lobj.clip_addr, 0);
+    }
+    for (uint32_t w = 0; w < kLobjWords; w++) g_lobj.written[w] = ld32(o + 4 * w);
     g_lobj.held = true;
     g_lobj.turned++;
 }
 void lobj_restore() {
     if (!g_lobj.held) return;
     bool ours = true;  // put back only if it still holds what was written (else the game's newer rows stay)
-    for (int w = 0; w < 12 && ours; w++) ours = ld32(g_lobj.addr + 4 * uint32_t(w)) == g_lobj.written[w];
+    for (uint32_t w = 0; w < kLobjWords && ours; w++) ours = ld32(g_lobj.addr + 4 * w) == g_lobj.written[w];
     if (ours)
-        for (int w = 0; w < 12; w++) st32(g_lobj.addr + 4 * uint32_t(w), g_lobj.saved[w]);
+        for (uint32_t w = 0; w < kLobjWords; w++) st32(g_lobj.addr + 4 * w, g_lobj.saved[w]);
+    if (g_lobj.clip_held) st8(g_lobj.clip_addr, g_lobj.clip_saved);  // (build 33) the game's depth clipping setting back
+    g_lobj.clip_held = false;
     g_lobj.held = false;
 }
 void aim_finish();
@@ -1846,6 +1903,12 @@ bool read_spot(float pos[3], float& facing, bool& has_shot, float eye[3], float 
     fovy = has_shot && f.type == mods::json::Value::Number && f.number > 5 && f.number < 120 ? float(f.number) : 0.0f;
     // (build 27, v41 export) "light": YOUR Sun light LinkLight, the direction from Link toward it
     g_spot_light.has = false;
+    g_spot_light.has_at = false;
+    // (build 33, v42 export) "light_at": where LinkLight stands, game units: the shadows start there
+    if (float a[3]; spot->get("light_at").type == mods::json::Value::Object && xyz(spot->get("light_at"), a)) {
+        g_spot_light.has_at = true;
+        for (int i = 0; i < 3; i++) g_spot_light.at[i] = a[i];
+    }
     if (float d[3]; spot->get("light").type == mods::json::Value::Object && xyz(spot->get("light"), d)) {
         const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         if (l > 0.5f && l < 1.5f) {
