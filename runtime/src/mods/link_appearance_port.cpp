@@ -550,7 +550,9 @@ const ColorKey kColorKeys[] = {
     {"cursor", &page::Page::Colors::cursor},         {"cursor-outline", &page::Page::Colors::cursor_outline},
     {"button-letter", &page::Page::Colors::button_letter},
 };
+void list_sized_files();
 void read_colors() {
+    list_sized_files();  // (build 30) the size-named pictures, listed once per page open
     g_page.colors = page::Page::Colors{};
     story_notebook::font::g_outline_light_text = 0x2C3A2E, story_notebook::font::g_outline_dark_text = 0xFFFFFF;  // (Dec 8) defaults
     std::span<const uint8_t> bytes;
@@ -719,26 +721,46 @@ std::shared_ptr<guestmods::hud::Pixels> skin_file(const std::string& file) {
     return px;
 }
 // the player's picture for a box drawn at w x h picture pixels: the one of that size first; then (Dec 8 2026) the
-// player's size-named picture of this box nearest that size, within 12 % each way (the sizes drawn this session, and
-// every size within 6 pixels: the cursor pulses, so cursor_603x108.png serves the mixer's whole pulse, 597x102 to
-// 609x114, and never the colors view's, about 603x84); then <name>.png
+// player's size-named picture of this box nearest that size, within 12 % each way (so cursor_603x108.png serves the
+// mixer's pulsing cursor, 597x102 to 609x114, and never the colors view's, about 603x84); then <name>.png.
+// (build 30) The size-named files come from ONE listing of assets/ui (the NRO's and the edit folder's), made when the
+// page opens: build 29 tried every size within 6 pixels by name, 169 lookups on the SD card for each new size (the
+// cursor pulses through dozens), which was the massive stutter as the page's pictures appeared
 std::set<std::string> g_told_near;
+std::map<std::string, std::vector<std::pair<int, int>>> g_sized_files;  // box name -> sizes it has a file for
+bool g_sized_listed = false;
+void list_sized_files() {
+    g_sized_files.clear();
+    for (const std::string& f : guestbuiltin::package_names("builtin:link-appearance", "assets/ui")) {
+        const size_t us = f.rfind('_'), dot = f.rfind(".png");
+        if (us == std::string::npos || dot == std::string::npos || dot != f.size() - 4 || us > dot) continue;
+        int w = 0, h = 0;
+        if (sscanf(f.substr(us + 1).c_str(), "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0) continue;
+        g_sized_files[f.substr(0, us)].push_back({w, h});
+    }
+    g_sized_listed = true;
+    size_t n = 0;
+    for (const auto& [k, v] : g_sized_files) n += v.size();
+    LOG("[appearance] your size-named pictures: %zu file(s) for %zu picture(s)", n, g_sized_files.size());
+}
 std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w, int h) {
     if (!ui_skin::skinnable(name)) return nullptr;
-    if (auto p = skin_file(ui_skin::file_name(name, w, h))) return p;
+    if (!g_sized_listed) list_sized_files();
     std::shared_ptr<guestmods::hud::Pixels> best;
     std::pair<int, int> best_size{0, 0};
     float best_off = 1e9f;
-    auto consider = [&](int fw, int fh) {
-        if ((fw == w && fh == h) || fw <= 0 || fh <= 0) return;
-        if (std::fabs(std::log(float(fw) / float(w))) >= 0.12f || std::fabs(std::log(float(fh) / float(h))) >= 0.12f) return;
-        const float off = std::fabs(std::log(float(fw) / float(w))) + std::fabs(std::log(float(fh) / float(h)));
-        if (off >= best_off) return;
-        if (auto p = skin_file(ui_skin::file_name(name, fw, fh))) best = p, best_off = off, best_size = {fw, fh};
-    };
-    for (const auto& [fw, fh] : g_skin_sizes[name]) consider(fw, fh);
-    for (int dy = -6; dy <= 6; dy++)
-        for (int dx = -6; dx <= 6; dx++) consider(w + dx, h + dy);
+    auto it = g_sized_files.find(name);
+    if (it != g_sized_files.end())
+        for (const auto& [fw, fh] : it->second) {
+            if (fw == w && fh == h) {
+                if (auto p = skin_file(ui_skin::file_name(name, w, h))) return p;
+                continue;
+            }
+            if (std::fabs(std::log(float(fw) / float(w))) >= 0.12f || std::fabs(std::log(float(fh) / float(h))) >= 0.12f) continue;
+            const float off = std::fabs(std::log(float(fw) / float(w))) + std::fabs(std::log(float(fh) / float(h)));
+            if (off >= best_off) continue;
+            if (auto p = skin_file(ui_skin::file_name(name, fw, fh))) best = p, best_off = off, best_size = {fw, fh};
+        }
     if (best) {
         const std::string key = name + ":" + std::to_string(best_size.first) + "x" + std::to_string(best_size.second);
         if (g_told_near.insert(key).second)
@@ -752,9 +774,9 @@ bool has_skin(const std::string& box) {
     const std::string name = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
     if (!ui_skin::skinnable(name)) return false;
     if (skin_file(name + ".png")) return true;
-    for (const auto& [w, h] : g_skin_sizes[name])
-        if (skin_file(ui_skin::file_name(name, w, h))) return true;
-    return false;
+    if (!g_sized_listed) list_sized_files();  // (build 30) from the one listing, not a lookup per size drawn
+    auto it = g_sized_files.find(name);
+    return it != g_sized_files.end() && !it->second.empty();
 }
 // (Dec 6 2026) the fill picture's first and last column that isn't transparent, as parts of its width (the bar's
 // value runs between them: the fill sits inside the track's frame)
@@ -1327,7 +1349,7 @@ void aim_rotation(const float a[3], const float b[3], float r[9]) {
 // (build 25 did, and Link went flat). The real fix waits on the code report (tools/pc/code_report.py)
 void aim_apply() {
     if (!g_aim.turning) return;
-    const float k = ease_now();
+    const float k = 1.0f;  // (build 30) at once, as lobj_turn
     float target[3];
     for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
     const float tl = std::sqrt(aim_dot(target, target));
@@ -1421,14 +1443,25 @@ void aim_check_cascades(uint32_t surface) {
 // after it, so nothing outside that call ever sees it changed. Written only when its rows are a rotation with one row
 // within 3 degrees of the sun's direction (or its opposite); the first three times it is logged either way
 struct LightObj {
-    uint32_t addr = 0, saved[12] = {};
+    uint32_t addr = 0, saved[12] = {}, written[12] = {};
     bool held = false;
     int logged = 0;
-    uint64_t turned = 0, refused = 0;
+    uint64_t turned = 0, refused = 0, rewritten = 0;
 } g_lobj;
 void lobj_turn(uint32_t surface) {
     const uint32_t o = surface + 0xEAC;
     if (!aim_guest(o) || !aim_guest(o + 0x30)) return;
+    // (build 31) held turned for the whole time the page is open (put back by aim_finish): build 29 put it back after
+    // each updateShadowSurface, and the 18:37 video shows NO shadows on the ground at all while the page was open
+    // (Link's own path shadow, a crisp map shadow, proves he is in the shadow maps): the maps were drawn from LinkLight
+    // but whatever reads the object later in the frame (the shadow test's setup) got the sun's again, so every lookup
+    // missed. Already ours (the game hasn't rewritten it since): nothing to do
+    if (g_lobj.held && g_lobj.addr == o) {
+        bool ours = true;
+        for (int w = 0; w < 12 && ours; w++) ours = ld32(o + 4 * uint32_t(w)) == g_lobj.written[w];
+        if (ours) return;
+        g_lobj.rewritten++;  // the game wrote it again: its new rows are the game's (turned below, saved for the close)
+    }
     float r[3][4];
     for (int k = 0; k < 3; k++)
         for (int i = 0; i < 4; i++) r[k][i] = float(ldf32(o + 0x10 * uint32_t(k) + 4 * uint32_t(i)));
@@ -1451,7 +1484,10 @@ void lobj_turn(uint32_t surface) {
         g_lobj.refused++;
         return;
     }
-    const float k = ease_now();
+    // (build 30) the shadows' direction is not eased: build 29's 18:37 session showed terrible shadow flicker while it
+    // eased (every shadow in the scene swinging 105 degrees in 1.6 s, the maps and the shadow test turned at slightly
+    // different moments of the ease). It changes at once, while the camera swings; Link's own light still eases
+    const float k = 1.0f;
     float target[3], q[9];
     for (int i = 0; i < 3; i++) target[i] = g_aim.sun[i] * (1 - k) + g_aim.dir[i] * k;
     const float tl = std::sqrt(aim_dot(target, target));
@@ -1466,12 +1502,16 @@ void lobj_turn(uint32_t surface) {
             for (int t = 0; t < 3; t++) v += q[i * 3 + t] * r[kk][t];
             stf32(o + 0x10 * uint32_t(kk) + 4 * uint32_t(i), v);
         }
+    for (int w = 0; w < 12; w++) g_lobj.written[w] = ld32(o + 4 * uint32_t(w));
     g_lobj.held = true;
     g_lobj.turned++;
 }
 void lobj_restore() {
     if (!g_lobj.held) return;
-    for (int w = 0; w < 12; w++) st32(g_lobj.addr + 4 * uint32_t(w), g_lobj.saved[w]);
+    bool ours = true;  // put back only if it still holds what was written (else the game's newer rows stay)
+    for (int w = 0; w < 12 && ours; w++) ours = ld32(g_lobj.addr + 4 * uint32_t(w)) == g_lobj.written[w];
+    if (ours)
+        for (int w = 0; w < 12; w++) st32(g_lobj.addr + 4 * uint32_t(w), g_lobj.saved[w]);
     g_lobj.held = false;
 }
 void aim_finish();
@@ -1491,22 +1531,24 @@ void aim_before(int kind, uint32_t obj) {
             const uint32_t n = ld32(obj + 0x254), casc = ld32(obj + 0x2C0);
             if (n > 0 && n <= 8) aim_scan("its cascades (not written)", casc, n * 0x5B4, true, nullptr);
         } else if (kind == 1) {
-            aim_scan("an uploaded environment", obj, 0x400, false, &found);
+            // (build 32) not scanned: the rows found this way were only for aim_apply, no longer used (no work on the
+            // render threads for nothing)
         } else {
             aim_scan("a shadow unit (the cascade job's r3)", obj, 0x5B4, true, nullptr);  // read only (build 27b)
         }
         for (const auto& sp : found)
             if (sp.deg < 3 && g_aim.spot_addrs.insert(sp.addr).second) g_aim.spots.push_back(sp);
     }
-    aim_apply();  // (build 27b) build 24's working light
+    // (build 32) aim_apply no longer called: the shadow surface's light (lobj_turn) is the one source; the game works out the
+    // cascades, the shadow pass's matrices and its light vector from it itself. Turning the three other objects' rows on
+    // top (builds 27b-31) could leave the shadow pass and the maps disagreeing: no shadows anywhere while the page was open
     if (kind == 0 && g_aim.turning) lobj_turn(obj);  // (build 29) the shadow maps' own source, for this call
 }
 void aim_after(int kind, uint32_t obj) {
     if (kind == 1 || !g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     if (kind == 0) {
-        aim_check_cascades(obj);
-        lobj_restore();  // (build 29) put back the moment updateShadowSurface is done
+        aim_check_cascades(obj);  // (build 31) the light object stays turned until the page closes (aim_finish)
     } else {
         aim_check_unit(obj);
     }
@@ -1624,7 +1666,6 @@ void aim_tick() {
     if (!g_aim.on.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     g_aim.ticks++;
-    aim_apply();  // (build 27b)
     if (!g_aim.turning || g_aim.moves || g_aim.ticks < 30 || !sun_hook::after_move) return;
     if (g_aim.tick_moves == 0)
         LOG("[appearance] shadows: dKyr_sun_move has not run in 30 passes of the page: the sun moved from the page's pass instead (this can flicker)");
@@ -1633,13 +1674,7 @@ void aim_tick() {
 void aim_on(uint32_t play, uint32_t link) {
     const char* e = getenv("WWHD_APPEARANCE_SHADOW_AIM");
     const std::string mode = e ? e : "";
-    if (mode == "leave") {
-        shadow_switch::left_out = 0;
-        shadow_switch::off = true;
-        g_light.shadows = true;
-        LOG("[appearance] shadows: the sun's shadow map left out while the page is open (WWHD_APPEARANCE_SHADOW_AIM=leave)");
-        return;
-    }
+    // (build 32) the build 19 "leave" mode (the sun's shadow map emptied while the page is open) removed
     if (!g_key.on) {
         LOG("[appearance] shadows: the sun's own (Link's light is off)");
         return;
@@ -1674,7 +1709,7 @@ void aim_on(uint32_t play, uint32_t link) {
     sun_hook::light_dir = aim_light_dir;
     g_aim.on.store(true, std::memory_order_release);
     LOG("[appearance] shadows: %s Link's light (%.2f, %.2f, %.2f) while the page is open; the sun's direction (%.2f, %.2f, %.2f), %.0f degrees apart",
-        g_aim.turning ? "the sun moved to (the whole scene lit and shadowed from)" : "the sun's (WWHD_APPEARANCE_SHADOW_AIM=off), not", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0],
+        g_aim.turning ? "cast from" : "the sun's (WWHD_APPEARANCE_SHADOW_AIM=off), not", g_aim.dir[0], g_aim.dir[1], g_aim.dir[2], g_aim.sun[0],
         g_aim.sun[1], g_aim.sun[2], std::acos(std::clamp(aim_dot(g_aim.dir, g_aim.sun), -1.0f, 1.0f)) * 180 / float(kPi));
 }
 // (build 26) the page closed: the sun eases back to the game's (aim_after_move), then aim_finish lets go
@@ -1685,9 +1720,10 @@ void aim_finish() {
     if (!g_aim.on.exchange(false)) return;
     std::lock_guard<std::mutex> lock(g_aim.m);
     lobj_restore();
-    LOG("[appearance] shadows: the shadow surface's light turned %llu time(s), refused %llu (see the rows logged when the page opened)",
-        (unsigned long long)g_lobj.turned, (unsigned long long)g_lobj.refused);
-    g_lobj.turned = g_lobj.refused = 0, g_lobj.logged = 0;
+    LOG("[appearance] shadows: the shadow surface's light turned %llu time(s) and held until the page closed, the game rewrote it %llu "
+        "time(s) meanwhile, refused %llu",
+        (unsigned long long)g_lobj.turned, (unsigned long long)g_lobj.rewritten, (unsigned long long)g_lobj.refused);
+    g_lobj.turned = g_lobj.refused = g_lobj.rewritten = 0, g_lobj.logged = 0;
     aim_release();
     // (build 26) the game's own sun put back (the next dKyr_sun_move places it anyway), unless the game moved it since
     if (g_aim.sun_held) {

@@ -56,4 +56,7 @@ bool package_file(const std::string& package_path, const std::string& relative, 
 // built-in mod ("builtin:<id>") its files from the NRO, unpacked into mods/<id>/package at the first call (a file is
 // written only when missing or different from the NRO's copy). The package path again when unpacking fails.
 std::string files_path(const std::string& package_path);
+// (Dec 8 2026) the names of a built-in mod's files directly in folder `dir` of its package ("assets/ui"): the NRO's and
+// the edit folder's together, each once. One folder listing: for code that would otherwise try many names one by one
+std::vector<std::string> package_names(const std::string& package_path, const std::string& dir);
 }  // namespace guestbuiltin

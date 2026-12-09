@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <iterator>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -195,6 +196,30 @@ bool package_file(const std::string& package_path, const std::string& relative, 
             return true;
         }
     return false;
+}
+
+std::vector<std::string> package_names(const std::string& package_path, const std::string& dir) {
+    std::vector<std::string> out;
+    if (package_path.rfind("builtin:", 0) != 0) return out;
+    const WWHDGuestBuiltin* b = find(package_path.substr(8));
+    if (!b) return out;
+    const std::string prefix = dir.empty() ? std::string() : dir + "/";
+    std::set<std::string> seen;
+    for (uint32_t i = 0; i < b->file_count; i++) {
+        const std::string path = b->files[i].path;
+        if (path.rfind(prefix, 0) != 0) continue;
+        const std::string name = path.substr(prefix.size());
+        if (!name.empty() && name.find('/') == std::string::npos && seen.insert(name).second) out.push_back(name);
+    }
+    std::error_code ec;
+    std::filesystem::path p = edit_dir(b->id);
+    if (!dir.empty()) p /= dir;
+    for (std::filesystem::directory_iterator it(p, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const std::string name = it->path().filename().string();
+        if (seen.insert(name).second) out.push_back(name);
+    }
+    return out;
 }
 
 // writes `size` bytes to `out` unless it already holds them; false when it can't be written
