@@ -3,6 +3,7 @@
 02429408  # daPy_lk_c::setMoveBGCorrectClimb: every climbing step (stamina / B: the wall reads as plain, Link lets go)
 024EF080  # dBgS::GetWallCode: plain wall -> code 1 (ivy) while converting
 0240CDD0  # daPy_lk_c::execute: stamina, re-grab block, HUD state
+02400C4C  # daPy_lk_c::setNeckAngle: no one for Link's head to look at while the colour page of Link's look holds it
 @023E39EC  # setFrontWallType: |normal.y| > 0.05 compare (steep walls pass)
 @02429570  # setMoveBGCorrectClimb: |normal.y| > 0.05 compare (steep walls pass)
 @02429C04  # checkBgClimbMove: after the ledge GroundCross (top of the wall): search further in on converted walls

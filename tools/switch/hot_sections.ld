@@ -684,7 +684,7 @@
   *(.text.f_024EF130 .text.f_024EF130.*)
   *(.text.f_027C4538 .text.f_027C4538.*)
   *(.text.f_027591F4 .text.f_027591F4.*)
-  *(.text.f_02400C4C .text.f_02400C4C.*)
+  *(.text.f_02400C4C_orig .text.f_02400C4C_orig.*)
   *(.text.f_027DDBB0 .text.f_027DDBB0.*)
   *(.text._ZN12LatteAddrLib24CalculateMipAndSliceAddrEjjN5Latte12E_GX2SURFFMTEjjjNS0_5E_DIMENS0_12E_HWTILEMODEEjjiiPjS4_Pi .text._ZN12LatteAddrLib24CalculateMipAndSliceAddrEjjN5Latte12E_GX2SURFFMTEjjjNS0_5E_DIMENS0_12E_HWTILEMODEEjjiiPjS4_Pi.*)
   *(.text.f_027B6D64 .text.f_027B6D64.*)

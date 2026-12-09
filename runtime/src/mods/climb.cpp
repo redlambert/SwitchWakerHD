@@ -48,6 +48,7 @@ void f_023E3850_orig(Cpu* c);  // daPy_lk_c::setFrontWallType
 void f_02429408_orig(Cpu* c);  // daPy_lk_c::setMoveBGCorrectClimb
 void f_024EF080_orig(Cpu* c);  // dBgS::GetWallCode
 void f_0240CDD0_orig(Cpu* c);  // daPy_lk_c::execute
+void f_02400C4C_orig(Cpu* c);  // daPy_lk_c::setNeckAngle
 }
 
 namespace {
@@ -248,13 +249,21 @@ extern "C" void hook_02429408(Cpu* c) {
             u32_as_f32(ld32(self + kPos + 4)), u32_as_f32(ld32(self + 0x8A0)), (int)(int16_t)ld16(self + 0x32A));
 }
 
+// ---- daPy_lk_c::setNeckAngle (02400C4C, called only from execute): Link's head turned to who he looks at ----
+// (Link's look build 37) while the colour page holds his look, nobody to look at (link_appearance.cpp's neck_before)
+extern "C" void hook_02400C4C(Cpu* c) {
+    const uint32_t self = c->r[3];
+    const bool guarded = link_appearance::neck_before(c, self);
+    f_02400C4C_orig(c);
+    if (guarded) link_appearance::neck_after(c, self);
+}
+
 // ---- daPy_lk_c::execute (0240CDD0): stamina, re-grab block, HUD state ----
 extern "C" void hook_0240CDD0(Cpu* c) {
     uint32_t self = c->r[3];
     mods::moon_jump_step(c, self, true);
     mods::jump_step(c, self, true);
     mod_stages::link_step(c, self, true);
-    link_appearance::before_link_execute(c, self);  // (Link's look build 36c) no looking at the dyer during the page
     f_0240CDD0_orig(c);
     mods::jump_step(c, self, false);
     mods::moon_jump_step(c, self, false);

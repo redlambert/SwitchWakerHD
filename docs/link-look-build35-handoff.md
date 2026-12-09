@@ -175,3 +175,91 @@ hold the dyer's address.
 - `tools/pc/look_code_report.py`: dumps daPy_lk_c::execute and setNeckAngle (and their callees), the dAttLook_c
   functions and their callers, and every function naming Link's +0x65B0/+0x65B4/+0x65B8, from build\gen, into
   build\look_code_report.txt, for the next attempt at keeping Link's head off the dyer
+
+## Where things stand for the next chat (Dec 9 2026, 16:40)
+
+Alec is moving to a fresh chat because this one got long. This zip is build 36e unchanged, with these notes added.
+
+### Done and confirmed by Alec
+- 35d: building shadows fade out on entering the page, the shadow angle turns gradually with the camera swing,
+  LinkLight's position and depth clipping switch at the middle while no shadows show. Alec: "the newest build looks
+  excellent"
+- 35b: the full game build is now very short (shader step skipped when unchanged, .wua not re-extracted)
+
+### Not yet tested
+- 36: the night light (before 6:00 or from 18:00 game time). Colour and reach may need tuning once he tries it
+
+### Open request (Alec's words)
+"From the MINUTE the dialogue box with the dyer closes, up until the color picker mode is closed, can Link's
+'auto-look at the nearest npc' be disabled?" He keeps looking at the dyer unless turned nearly the opposite way.
+
+- 36b/36c (clearing her process id 0x184 at Link's attention +50/+60/+E8, after all actors and right before Link's
+  execute): no effect, the game sets it again every frame
+- 36d (refusing dAttLook_c::request/requestF): crashed, null read in daPy_lk_c::execute, lr 0240D314, fault at
+  guest 0xFA
+- 36e: safe, observe-only. Waiting on `build\look_code_report.txt` from Alec's PC
+
+### Next step
+Read look_code_report.txt: how daPy_lk_c::execute (0240CDD0) and setNeckAngle (02400C4C) choose the look target,
+what reads Link +0x65B0/+0x65B4/+0x65B8 (+0x65B4 and +0x65B8 hold the dyer's address), and what at 0240D314 read
+null when requests were refused. Then a real fix that keeps Link's head off the dyer (or any NPC) during the page
+without crashing, for example overriding the neck target inside a setNeckAngle hook or giving the code at 0240D314
+a valid "no target" instead of null.
+
+### Key addresses
+- dAttLook_c::request 024EBD80 (r4 = asking actor), requestF 024EBF40, convPId 024EBD10, proc 024EBD64
+- daPy_lk_c::setNeckAngle 02400C4C, daPy_lk_c::execute 0240CDD0 (hooked in climb.cpp, calls
+  link_appearance::before_link_execute first)
+- Link's attention pointer: Link +0x6894 (was 104748B4 in the logs)
+- Function names: runtime/guest/include/wwhd/functions.h and bindings.h
+
+### How Alec builds
+1. Extract the zip
+2. Upload the extracted folders to https://github.com/redlambert/SwitchWakerHD/upload/main and commit
+3. `py D:\SwitchWaking\SwitchWakerHD\tools\pc\build.py --card E:` (full game build when wwhd.nro changes)
+
+The repo is public (redlambert/SwitchWakerHD); start from its main branch plus anything in this zip not yet uploaded.
+
+### Standing goal (keep as he stated it)
+Shadows on the colour page cast from his Blender LinkLight by Link, the Fdai and whatever is placed in the Fdai, not
+by the buildings. Link lit 3/4 with the right cel-shaded bright colour, time of day and game settings not broken, no
+stutter.
+
+## Build 37: nobody for Link's head to look at during the page (Dec 9 2026, from look_code_report.txt)
+
+Alec's look_code_report.txt (build\gen) shows how the game picks Link's head target. daPy_lk_c::setNeckAngle
+(02400C4C, called only from daPy_lk_c::execute) takes the first it finds of:
+- the talk partner (process id gameInfo +0x529C, while gameInfo +0x5CD8 & 0x10), else Link +0x65B0, else the camera's
+  target (process id at camera +0x378, camera = gameInfo +0x5AF8; 024F8044 / 024FA018)
+- the event's look actor (gameInfo +0x5B38, when Link +0x65F0 == 2)
+- the kept look request: dAttLook_c at gameInfo +0x594C, process id at +0x5958 (what NPCs fill with request; proc
+  moves +0x0 to +0xC each frame)
+- checkLook (02400B14: skips anyone more than 0x6000 off Link's facing, which is Alec's "unless turned nearly away")
+  on the lock-on list's first actor (attention +0xD4 = count, 024EE058), Link +0x65B4 (the dyer's address in the 16:23
+  log), +0x65BC, +0x65C0, +0x65C4
+- the second look slot (gameInfo +0x595C, process id at +0x5968; 0252A068)
+gameInfo = GD(0x1046F0B0). 36b/36c cleared ids in the attention record, which setNeckAngle never reads; 36d emptied the
+kept request but +0x65B4 still pointed at her (and it crashed, cause not found: 0207A9A0 called from 0240D310 read null)
+
+- `tools/recomp/hooks_climb.txt`: 02400C4C hooked (needs the full game build: the recompiled code changes)
+- `runtime/src/mods/climb.cpp` `hook_02400C4C`: `link_appearance::neck_before`, the game's setNeckAngle, `neck_after`.
+  The 36c call in execute's hook (before_link_execute) is gone
+- `runtime/src/mods/link_appearance_port.cpp`:
+  - `neck_before` (only while the page holds Link's look, `g_look_guard.on`: from the dyer's talk's end until the page
+    closes): each of the 11 slots above that holds someone gets "nobody" (0 for addresses and the lock-on count,
+    0xFFFFFFFF for process ids), for the dyer and anyone else
+  - `neck_after`: puts back exactly what was there (only where the word still holds what was written)
+  - the 36b/36c/36e scans of Link's attention and Link's record are gone (they cost a 33 KB scan per frame for logging)
+  - log: `[appearance] Link's head: no one to look at from now ...` when the guard starts, `... held XXXXXXXX (the dyer /
+    someone else): hidden from setNeckAngle ...` the first time each slot holds someone, and at the close one line with
+    the passes, setNeckAngle's calls and each slot's count (`it NEVER ran` means the hook is not reached: a lead)
+- `runtime/src/mods/link_appearance.h`: `neck_before` / `neck_after` in place of `before_link_execute`
+- `tools/switch/hot_sections.ld`: setNeckAngle's place in the hot order now names f_02400C4C_orig
+- `story_actors.cpp`'s request hooks (36d) stay in and pass everything on, as in 36e
+
+### Not yet tested
+- 36: the night light (before 6:00 or from 18:00 game time)
+- 37: Link's head during the page
+
+### Build
+Changes wwhd.nro: the full game build.
