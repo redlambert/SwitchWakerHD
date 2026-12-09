@@ -163,3 +163,15 @@ page wasn't closed in that session, so the close lines are missing.
   talk's end until the page closes); the clearing of her id from 36b/36c stays
 - log: `the dyer's look request ... refused` the first time, and at the close `N look request(s) refused while the
   page was up, M of them the dyer's`
+
+## Build 36e: back to safe, and the game's code for Link's head (Dec 9 2026, 16:23 crash)
+
+36d crashed on the first frame after the dyer's talk ended: a null read inside daPy_lk_c::execute (lr 0240D314,
+r3 0, fault at guest 0x000000FA), right after the first refused look request. The same log: Link +0x65B4 and +0x65B8
+hold the dyer's address.
+
+- the look requests are no longer refused (the hooks stay in and pass everything on), and Link's attention is no
+  longer cleared: the look guard only logs what holds the dyer (`left as it is`)
+- `tools/pc/look_code_report.py`: dumps daPy_lk_c::execute and setNeckAngle (and their callees), the dAttLook_c
+  functions and their callers, and every function naming Link's +0x65B0/+0x65B4/+0x65B8, from build\gen, into
+  build\look_code_report.txt, for the next attempt at keeping Link's head off the dyer

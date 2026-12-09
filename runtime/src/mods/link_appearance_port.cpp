@@ -2619,8 +2619,7 @@ uint32_t look_guard_clear(uint32_t att, std::map<uint32_t, uint64_t>* where) {
     LookGuard& g = g_look_guard;
     uint32_t n = 0;
     for (uint32_t o = 0; o < kAttentionScan; o += 4)
-        if (ld32(att + o) == g.pid) {
-            st32(att + o, 0xFFFFFFFFu);
+        if (ld32(att + o) == g.pid) {  // (build 36e) found, left as it is
             n++;
             if (where) (*where)[o]++;
         }
@@ -2650,7 +2649,7 @@ void look_guard_finish(const char* why) {
         std::snprintf(b, sizeof b, " +%X x%llu", off, (unsigned long long)n);
         where += b;
     }
-    LOG("[appearance] Link's look at the dyer: held off for %llu pass(es) (%s); her id (%08X) cleared %llu time(s) at:%s",
+    LOG("[appearance] Link's look at the dyer: held off for %llu pass(es) (%s); her id (%08X) found %llu time(s) (left as it is) at:%s",
         (unsigned long long)g.passes, why, g.pid, (unsigned long long)g.cleared, where.empty() ? " nowhere (it never held her id)" : where.c_str());
     auto list = [](const std::map<uint32_t, uint64_t>& m) {
         std::string w;
@@ -2661,7 +2660,7 @@ void look_guard_finish(const char* why) {
         }
         return w.empty() ? std::string(" none") : w;
     };
-    LOG("[appearance] Link's look at the dyer, right before Link's execute: %llu time(s), her id found and cleared %llu time(s); "
+    LOG("[appearance] Link's look at the dyer, right before Link's execute: %llu time(s), her id found %llu time(s) (left as it is); "
         "Link's own record held her id at:%s; her address at:%s", (unsigned long long)g.before_link,
         (unsigned long long)g.before_link_cleared, list(g.link_ids).c_str(), list(g.link_ptrs).c_str());
     g = LookGuard{};
@@ -2669,8 +2668,11 @@ void look_guard_finish(const char* why) {
 void look_guard(Cpu* c, uint32_t play) {
     LookGuard& g = g_look_guard;
     if (!g.on) {
-        static bool deny_set = false;
-        if (!deny_set) story_actors::set_look_deny(look_denied), deny_set = true;
+        // (build 36e) Alec's 16:23 log: build 36d crashed in Link's execute (a null read returning to 0240D314) on the
+        // first frame the look requests were refused: they stay unrefused, and nothing is cleared any more (36b/36c's
+        // clearing changed nothing on screen); only what holds the dyer is logged, until the game's own code
+        // (tools/pc/look_code_report.py) shows how Link picks who he looks at
+        (void)look_denied;
         g.dyer = story_actors::actor_address(c, "link-appearance", "dyer");
         g.pid = g.dyer ? ld32(g.dyer + 4) : 0;
         g.on = true;
@@ -2684,10 +2686,9 @@ void look_guard(Cpu* c, uint32_t play) {
     g.passes++;
     for (uint32_t o = 0; o < kAttentionScan; o += 4) {
         const uint32_t w = ld32(att + o);
-        if (w == g.pid) {
-            st32(att + o, 0xFFFFFFFFu);
+        if (w == g.pid) {  // (build 36e) found, left as it is
             g.cleared++;
-            if (g.offsets[o]++ == 0) LOG("[appearance] Link's look: his attention (%08X) +%X held the dyer's id: cleared", att, o);
+            if (g.offsets[o]++ == 0) LOG("[appearance] Link's look: his attention (%08X) +%X holds the dyer's id (left as it is)", att, o);
         } else if (w == g.dyer && g.pointer_logged < 4) {  // her address (not changed: logged for the next build)
             g.pointer_logged++;
             LOG("[appearance] Link's look: his attention (%08X) +%X holds the dyer's address (left as it is)", att, o);
