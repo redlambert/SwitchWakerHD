@@ -105,3 +105,34 @@ needed to jump: only the buildings' leaving (depth clipping) is an on/off switch
   when the swing passes the middle
 - every frame is turned from the game's own words (kept in g_lobj.saved, or the game's new ones when it rewrote them),
   never from the previous frame's turned words; skipped when the swing hasn't moved and the game hasn't rewritten them
+
+## Build 36: a night light for the colour page (Dec 8 2026, 23:13)
+
+Alec: 35d "looks excellent" in the day. At night there is no sun, so Link isn't lit on the page. He wants something
+simple: "enough light that it's not stupid to try and change colors at this time of day", no particular shadows or
+cel look, faded in slowly like the rest.
+
+- `night_light_on` (from `light_on`, before 6:00 or from 18:00 by the game's clock, g_env_light +0x1020): one point
+  light of the game's own kind in the light test's record (slot 7 of the port's lights), at YOUR LinkLight's position
+  when within 1500 units of Link, else 120 toward the camera and 160 up; reach (power) max(1200, 2.5 x its distance),
+  colour 1000 920 780 at full, no flicker
+- `night_light_service` (each logic pass, page open or closing): its colour = full x the ease (the same ease as the
+  camera swing, Link's light and the shadow fade); cut once the closing ease is back at 0, or at once when the scene
+  goes (light_off at_once)
+- the light test (WWHD_APPEARANCE_LIGHT=1) leaves the record alone while the night light holds it
+- log: `[appearance] night light on at HH:MM ...`, `night light at 0.50 / 1.00`, `night light off (faded out)`, or
+  `night light NOT on ...` with the reason
+
+## Build 36b: Link stops looking at the dyer during the page (Dec 8 2026, 23:25)
+
+Alec: from the moment the dyer's dialogue box closes until the colour page closes, Link keeps turning his head to the
+dyer unless turned nearly away from her.
+
+- `look_guard` (each logic pass, which runs after every actor has executed, while the page's stage is on or the page
+  is open): the dyer's actor (story_actors::actor_address "link-appearance", "dyer") and process id are found once;
+  every word in the first 0x400 bytes of Link's attention (dAttention_c, pointer at Link +0x6894) that holds her
+  process id is set to 0xFFFFFFFF ("no process"). Based on the GameCube decompilation: an NPC asks each frame to be
+  looked at (dAttLook_c::request) and the attention keeps the looked-at actor as a process id. Unconfirmed for HD
+- `look_guard_finish` when the page has closed: one line with how often and at which offsets her id was cleared
+  ("nowhere" means the look is kept somewhere else: the next lead). Words holding her address (not her id) are only
+  logged, not changed

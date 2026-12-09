@@ -77,6 +77,9 @@ static uint32_t save_address() {
 }
 }  // namespace game_progress
 
+namespace story_actors {
+uint32_t actor_address(Cpu*, const std::string& mod, const std::string& id);  // story_actors.cpp
+}
 namespace link_appearance {
 namespace {
 
@@ -1000,8 +1003,10 @@ void ease_set_secs(float s);
 void light_on(Cpu* c, uint32_t play, uint32_t link);
 // (build 26) the page closing: the light eases back (key_after and dKyr_sun_move carry it on after the page and let
 // go at the end); `at_once` when the scene itself goes (the stage stopped without the page's own close)
+void night_light_cut(Cpu* c, const char* why);
 void light_off(Cpu* c, bool at_once = false) {
     g_glide_light.store(-1.0f, std::memory_order_relaxed);  // (build 34) the next opening starts its own
+    if (at_once) night_light_cut(c, "the scene went");  // (build 36) else it fades out with the ease (night_light_service)
     if (at_once) {
         ease_stop();
         key_finish();
@@ -1906,6 +1911,93 @@ void aim_finish() {
         (unsigned long long)g_aim.casc_none, (unsigned long long)g_aim.unit_ours, (unsigned long long)g_aim.unit_sun,
         (unsigned long long)g_aim.unit_mixed, (unsigned long long)g_aim.unit_none);
 }
+// (build 36) Alec (23:13): at night the page has no sun to light Link. A plain night light instead, nothing more
+// particular: "enough light that it's not stupid to try and change colors at this time of day", faded in and out with
+// the same ease as everything else. One point light of the game's own kind (the light test's record, slot 7 of the
+// port's lights), at YOUR LinkLight's position when it is within kNightNear of Link, else above Link toward the camera;
+// its reach (power) covers Link with room to spare, its colour (a bright warm white) scales with the ease, no flicker.
+// Night: before 6:00 or from 18:00 by the game's clock (as the port's own lamps decide day and night)
+constexpr float kNightNear = 1500.0f, kNightReachMin = 1200.0f;
+constexpr int kNightColour[3] = {1000, 920, 780};
+struct NightLight {
+    bool on = false, rose = false;
+    float full[3] = {};
+    float last = -1;
+} g_night;
+bool night_now(int* minutesOut = nullptr) {
+    const float t = float(ldf32(kEnvLight + 0x1020));  // the clock in degrees (15 an hour)
+    const int minutes = std::isfinite(t) ? int(std::fmod(std::fmod(t, 360.0f) + 360.0f, 360.0f) * 4) : 12 * 60;
+    if (minutesOut) *minutesOut = minutes;
+    return minutes < 6 * 60 || minutes >= 18 * 60;
+}
+void night_light_cut(Cpu* c, const char* why) {
+    if (!g_night.on) return;
+    if (const uint32_t rec = light_record()) call(c, kPlightCut, {rec});
+    g_night = NightLight{};
+    LOG("[appearance] night light off (%s)", why);
+}
+void night_light_on(Cpu* c, uint32_t link) {
+    int minutes = 0;
+    const bool night = night_now(&minutes);
+    const uint32_t rec = light_record();
+    if (!night || !rec || g_light.on) {
+        if (night) LOG("[appearance] night light NOT on at %02d:%02d: %s", minutes / 60, minutes % 60,
+                       !rec ? "the port's light records are not there" : "the light test's point light holds its record");
+        return;
+    }
+    if (g_night.on) {  // opened again while it was fading out: it carries on from where it is
+        LOG("[appearance] night light: on again while fading (%02d:%02d)", minutes / 60, minutes % 60);
+        return;
+    }
+    const float lx = float(ldf32(link + kPos)), ly = float(ldf32(link + kPos + 4)), lz = float(ldf32(link + kPos + 8));
+    float at[3];
+    const char* where = "YOUR LinkLight";
+    float d = 0;
+    if (g_spot_light.has_at) d = std::sqrt((g_spot_light.at[0] - lx) * (g_spot_light.at[0] - lx) + (g_spot_light.at[1] - ly) * (g_spot_light.at[1] - ly) +
+                                           (g_spot_light.at[2] - lz) * (g_spot_light.at[2] - lz));
+    if (g_spot_light.has_at && d <= kNightNear) {
+        for (int i = 0; i < 3; i++) at[i] = g_spot_light.at[i];
+    } else {
+        where = g_spot_light.has_at ? "above Link toward the camera (LinkLight is too far)" : "above Link toward the camera (no LinkLight position)";
+        float dx = g_stage.shot_eye[0] - lx, dz = g_stage.shot_eye[2] - lz;
+        const float h = std::hypot(dx, dz);
+        if (h > 1) dx /= h, dz /= h;
+        at[0] = lx + dx * 120, at[1] = ly + 160, at[2] = lz + dz * 120;
+        d = std::sqrt(120.0f * 120.0f + 160.0f * 160.0f);
+    }
+    const float power = std::max(kNightReachMin, d * 2.5f);
+    call(c, kPlightCut, {rec});
+    std::memset(mem::ptr(rec), 0, game_lights::kRecordBytes);
+    call(c, kLightCt, {rec});
+    stf32(rec + game_lights::kPos, at[0]), stf32(rec + game_lights::kPos + 4, at[1]), stf32(rec + game_lights::kPos + 8, at[2]);
+    for (int i = 0; i < 3; i++) st16(rec + game_lights::kColor + 2 * uint32_t(i), 0), g_night.full[i] = float(kNightColour[i]);
+    st16(rec + game_lights::kColor + 6, 255);
+    stf32(rec + game_lights::kPower, power), stf32(rec + game_lights::kFlicker, 0.0f);
+    call(c, kPlightSet, {rec});
+    g_night.on = true, g_night.rose = false, g_night.last = -1;
+    LOG("[appearance] night light on at %02d:%02d: point light %08X at %.0f %.0f %.0f (%s, %.0f units from Link), colour %d %d %d at "
+        "full, reach %.0f, fading in with the camera's swing", minutes / 60, minutes % 60, rec, at[0], at[1], at[2], where, d,
+        kNightColour[0], kNightColour[1], kNightColour[2], power);
+}
+// each logic pass: the colour follows the ease (0 = dark, 1 = full); cut once it has eased back to nothing
+void night_light_service(Cpu* c) {
+    if (!g_night.on) return;
+    bool closing = false;
+    const float e = std::clamp(ease_now(&closing), 0.0f, 1.0f);
+    if (e > 0.02f) g_night.rose = true;
+    if (g_night.rose && e <= 0.0f) {
+        night_light_cut(c, "faded out");
+        return;
+    }
+    if (e == g_night.last) return;
+    const uint32_t rec = light_record();
+    for (int i = 0; i < 3; i++) st16(rec + game_lights::kColor + 2 * uint32_t(i), uint16_t(int(g_night.full[i] * e + 0.5f)));
+    static int logged = 0;
+    if ((g_night.last < 0.5f && e >= 0.5f) || (g_night.last < 1.0f && e >= 1.0f) || (closing && g_night.last >= 1.0f && e < 1.0f)) {
+        if (logged++ < 24) LOG("[appearance] night light at %.2f%s", double(e), closing ? " (fading out)" : "");
+    }
+    g_night.last = e;
+}
 void light_on(Cpu* c, uint32_t play, uint32_t link) {
     ease_begin(+1);  // (build 26) from wherever the ease is (a page opened again while easing back carries on)
     key_on(play, link);
@@ -1913,9 +2005,10 @@ void light_on(Cpu* c, uint32_t play, uint32_t link) {
     // builds 19 and 20 did (WWHD_APPEARANCE_SHADOWS is no longer read)
     if (!g_light.shadows && !g_aim.on) aim_on(play, link);
     log_sun(play, link);
+    night_light_on(c, link);  // (build 36) only at night
     const char* e = getenv("WWHD_APPEARANCE_LIGHT");
     const uint32_t rec = light_record();
-    if (!(e && *e == '1') || !rec || g_light.on) return;
+    if (!(e && *e == '1') || !rec || g_light.on || g_night.on) return;  // (build 36: the night light holds the record)
     const char* pw = getenv("WWHD_APPEARANCE_LIGHT_POWER");
     const float power = pw && *pw ? float(atof(pw)) : 400.0f;
     int rgb[3] = {800, 800, 800};
@@ -2501,6 +2594,60 @@ std::vector<GameTexture> game_textures() {
     return out;
 }
 
+// (build 36b) Alec (23:25): from the moment the dyer's talk ends until the page closes, Link keeps turning his head to
+// the dyer (the game's "look at the nearest person"), unless turned nearly away from her. In the game an NPC asks to be
+// looked at every frame (the GameCube decompilation's dAttLook_c::request, by her process id) and Link's attention
+// (dAttention_c, Link +0x6894) keeps who he looks at as a process id. Each logic pass (after every actor has run), every
+// word of Link's attention that holds the dyer's process id is set to "no process" (0xFFFFFFFF), so he has no one to
+// look at; the game's next requests set it again and are cleared again. The attention's lock-on lists hold ids too:
+// nothing is locked on while the page is up. Logged: which words held her id and how often
+constexpr uint32_t kLinkAttention = 0x6894, kAttentionScan = 0x400;
+struct LookGuard {
+    bool on = false;
+    uint32_t dyer = 0, pid = 0;
+    uint64_t passes = 0, cleared = 0;
+    std::map<uint32_t, uint64_t> offsets;  // attention offset -> times it held her id
+    int pointer_logged = 0;
+} g_look_guard;
+void look_guard_finish(const char* why) {
+    LookGuard& g = g_look_guard;
+    if (!g.on) return;
+    std::string where;
+    for (const auto& [off, n] : g.offsets) {
+        char b[40];
+        std::snprintf(b, sizeof b, " +%X x%llu", off, (unsigned long long)n);
+        where += b;
+    }
+    LOG("[appearance] Link's look at the dyer: held off for %llu pass(es) (%s); her id (%08X) cleared %llu time(s) at:%s",
+        (unsigned long long)g.passes, why, g.pid, (unsigned long long)g.cleared, where.empty() ? " nowhere (it never held her id)" : where.c_str());
+    g = LookGuard{};
+}
+void look_guard(Cpu* c, uint32_t play) {
+    LookGuard& g = g_look_guard;
+    if (!g.on) {
+        g.dyer = story_actors::actor_address(c, "link-appearance", "dyer");
+        g.pid = g.dyer ? ld32(g.dyer + 4) : 0;
+        g.on = true;
+        LOG("[appearance] Link's look at the dyer held off from now until the page closes (the dyer %08X, process %08X)%s", g.dyer, g.pid,
+            g.pid ? "" : ": NOT found, nothing is held off");
+    }
+    if (!g.pid || g.pid == 0xFFFFFFFFu) return;
+    const uint32_t link = play ? ld32(play + kPlayer) : 0;
+    const uint32_t att = link ? ld32(link + kLinkAttention) : 0;
+    if (!att || (att & 3) || !aim_guest(att) || !aim_guest(att + kAttentionScan)) return;
+    g.passes++;
+    for (uint32_t o = 0; o < kAttentionScan; o += 4) {
+        const uint32_t w = ld32(att + o);
+        if (w == g.pid) {
+            st32(att + o, 0xFFFFFFFFu);
+            g.cleared++;
+            if (g.offsets[o]++ == 0) LOG("[appearance] Link's look: his attention (%08X) +%X held the dyer's id: cleared", att, o);
+        } else if (w == g.dyer && g.pointer_logged < 4) {  // her address (not changed: logged for the next build)
+            g.pointer_logged++;
+            LOG("[appearance] Link's look: his attention (%08X) +%X holds the dyer's address (left as it is)", att, o);
+        }
+    }
+}
 void logic_service(Cpu* c, bool logic_pass) {
     // test aid: the page asked for at that TV frame (and tried until Link can stand still for it)
     if (static const uint64_t at = getenv("WWHD_LINK_APPEARANCE_PAGE") ? strtoull(getenv("WWHD_LINK_APPEARANCE_PAGE"), nullptr, 10) : 0; at && logic_pass) {
@@ -2512,6 +2659,9 @@ void logic_service(Cpu* c, bool logic_pass) {
         }
     }
     if (!logic_pass) return;
+    night_light_service(c);  // (build 36) the night light's fade, page open or closing
+    if (g_stage.on || g_page.is_open()) look_guard(c, call(c, kPlayFn));  // (build 36b) from the dyer's talk's end
+    else look_guard_finish("the page closed");
     if (const int closed = g_close.exchange(0)) {
         const uint32_t play = g_stage.on ? call(c, kPlayFn) : 0;
         close_page(c, closed == 2, g_stage.on && play == g_stage.play && call(c, kCameraFn) == g_stage.camera);
