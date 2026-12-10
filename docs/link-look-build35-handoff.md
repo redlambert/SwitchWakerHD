@@ -368,3 +368,27 @@ stretched. Now (with cursor.png, or his first size-named cursor picture) each qu
 (cursor_corners: the box around them) and drawn as cursor-tl / -tr / -bl / -br at their own size (pixels / 1.5),
 as far from their corner as in the picture, moving with the pulse. Logged once: "cursor.png (WxH): its brackets ...".
 Without cursor.png the brackets drawn as shapes, as before. tests: 1100 checks pass
+
+### Build 40: the mixer's bars are Hue, Saturation and Brightness (Dec 10 2026, 11:00)
+
+Alec (10:54): is there a faster, more intuitive way to pick colours with a controller than red / green / blue bars.
+Chosen: Hue, Saturation and Brightness bars, the same page and controls. 11:00, his art plan: hue and brightness are
+static pictures he makes; saturation is a picture he makes, white where the colour goes, tinted live with the colour
+being mixed.
+- `link_appearance_page.h`: the mixer keeps its own hue (0..359), saturation and brightness (0..100) (`hsb_`, set
+  from the area's colour when the mixer opens), so a hue isn't lost at saturation or brightness 0; each change makes
+  the area's colour from them (`hsb_rgb`; `rgb_hsb` the other way). Hue wraps round (359 -> 0, both ways, also with
+  L / R and held); saturation and brightness stop at 0 and 100 (Blocked sound). Held Left / Right: hue 1, 5, 17 a
+  step; saturation and brightness 1, 2, 5. L / R: 10. A tap on a bar sets it where tapped
+- draw: bar names fitted to the space before the track. With his pictures: `bar-hue` and `bar-brightness` drawn
+  whole as they are, `bar-saturation` drawn whole tinted with the colour (rgba = colour), `bar-knob` centred on each
+  value (layout keys mix-knob-w / mix-knob-h, default 12 x 36). The value runs between the bar picture's first and
+  last column that isn't transparent (fill_span), as the old fills did. Without pictures: drawn gradients (hue round
+  the rainbow; saturation grey to full at this hue and brightness; brightness black to full) and the old knob
+- `ui_skin.h`: bar-red / -green / -blue and bar-track / bar-track-red / -green / -blue gone; bar-hue,
+  bar-saturation, bar-brightness, bar-knob added, drawn whole (scaled to the size drawn, never as nine pieces)
+- `link_appearance_port.cpp`: the bar names' words Hue, Saturation, Brightness
+- picture sizes at 1.5: the bars 324 x 42 (track 216 x 28 page units: mix-track-x / mix-track-right /
+  mix-art-track-h), bar-knob 18 x 54
+- tests: 1147 checks pass (the mixer's rewritten for HSB, the conversions both ways)
+

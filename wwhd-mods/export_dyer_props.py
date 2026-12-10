@@ -8,7 +8,11 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v42"
+VERSION = "v43"
+# v43, Dec 10 2026: pieces cut from another room's export are found by their materials (KIT_BY_MATERIAL) and drawn
+# with that room: Diamond Steppe's waterfall and stream (SC_Water_HS_v... materials, sea room 36) go in the group
+# steppe_water, whatever their names (a name like Polygon1.001 used to put them in outset, a room without those
+# materials). The room's texture animation of those materials comes along. No collision (Link passes through)
 # v41, Dec 8 2026: the light on Link while the page is open comes from YOUR Sun light named LinkLight (its rotation:
 # the way its light travels, its -Z; where it stands doesn't matter). Written to "appearance_spot" as "light": the
 # direction from Link toward the light, in the game's axes. Without it the port's own (45 degrees to the camera's
@@ -148,6 +152,12 @@ GROUPS = {
 }
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
+# (v43) pieces cut from another room's export, found by their materials: a mesh whose every material starts with one
+# of these goes in that group, drawn with that room (its materials, textures and texture animation), whatever its
+# name and whichever group its name would have put it in. Dec 10: Diamond Steppe's waterfall and stream (sea room 36)
+KIT_BY_MATERIAL = {
+    "SC_Water_HS_v": ("steppe_water", ("sea", 36)),
+}
 # meshes that are never exported: the dyer stand-in (and every Cylinder, v19) and a stray Outset piece far away
 LEFT_OUT = {"Cylinder", "ie.1597"}
 # which lamp each flame belongs to; an Empty named LampFlame1 / LampFlame2 sets the flame's spot exactly,
@@ -811,6 +821,33 @@ def main():
                 o.name, ", ".join(sorted(mats)), g, WINDFALL_GROUP))
             taken[o.name] = WINDFALL_GROUP
             moved.append(o.name)
+    # (v43) pieces whose materials all come from another room's export (KIT_BY_MATERIAL) go in that room's group,
+    # even when a name prefix put them elsewhere (Diamond Steppe's pieces can be named Polygon1.001, an outset prefix)
+    by_kit = {}
+    for o in candidates():
+        if o.name in LEFT_OUT:
+            continue
+        mats = material_names(o)
+        if not mats:
+            continue
+        for prefix, (group, kit) in KIT_BY_MATERIAL.items():
+            if all(m.startswith(prefix) for m in mats):
+                was = taken.get(o.name)
+                if was and was != group:
+                    say("%s: drawn only with %s... materials (%s), so it moves from %s to %s" % (
+                        o.name, prefix, ", ".join(sorted(mats)), was, group))
+                taken[o.name] = group
+                by_kit.setdefault(group, (kit, []))[1].append(o.name)
+                break
+        else:
+            hits = sorted(m for m in mats if any(m.startswith(p) for p in KIT_BY_MATERIAL))
+            if hits:
+                say("WARNING: %s mixes %s with other materials (%s); a group is drawn with one room, so split it in Blender" % (
+                    o.name, ", ".join(hits), ", ".join(sorted(mats - set(hits)))))
+    for group, (kit, names) in by_kit.items():
+        GROUPS[group] = {"names": tuple(sorted(names)), "kit": kit}
+        IGNORE_WALLS.add(group)
+        say("%s: %d piece(s) drawn with %s room %d: %s" % (group, len(names), kit[0], kit[1], ", ".join(sorted(names))))
     # (v19) a mesh in no group and not drawn only with Windfall's materials (Outset's single prefab, whatever its
     # name) goes in the outset group, drawn with Outset's room
     for o in candidates():

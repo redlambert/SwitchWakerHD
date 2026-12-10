@@ -26,8 +26,12 @@
 //   Left / Right move it by 1, faster the longer it is held (5, then 17 a step); (Dec 6 2026) L / R move it by 10.
 //   Link shows the colour at once. Below the blue bar Up / Down also reach the two buttons, Put back and OK
 //   (Left / Right choose one, A presses it). A on a bar (or +, or the OK button) keeps the colour and goes back to
-//   the rows, B (or Put back) puts back the area's colour from before the mixer. A tap on a bar sets it where it was tapped. Each bar's track runs from black to its
-//   own full colour (pure red, green or blue), the same whatever the colour being mixed.
+//   the rows, B (or Put back) puts back the area's colour from before the mixer. A tap on a bar sets it where it was tapped.
+//   (Dec 10 2026) Alec: the bars are Hue (0..359, wrapping round), Saturation and Brightness (0..100 each) instead of
+//   red, green and blue, so one bar is one change (which colour, how strong, how light). The mixer keeps its own
+//   three numbers (a hue isn't lost when saturation or brightness reaches 0); the area's colour is made from them.
+//   Pictures (his): bar-hue and bar-brightness drawn as they are, bar-saturation tinted with the colour being mixed
+//   (white where the colour goes), bar-knob at each bar's value. Without them: drawn gradients and the old knob.
 // Coordinates: a 1280 x 720 page.
 #pragma once
 #include <algorithm>
@@ -77,6 +81,7 @@ struct Layout {
     float button_text_size = 25, button_text_y = 12.5f, button_text_bold = 0;
     float mix_swatch_y = 58, mix_swatch_r = 40, mix_bars_y = 150, mix_bar_h = 60;  // from list_y
     float mix_track_x = 92, mix_track_right = 70, mix_track_h = 20, mix_art_track_h = 28, mix_text_size = 22, mix_hex_size = 21;
+    float mix_knob_w = 12, mix_knob_h = 36;  // (Dec 10 2026) bar-knob.png's size on the page, centred on the bar's value
     // worked out from the above (derive)
     float value_abs_x = 0, swatch_abs_y = 0, bars_abs_y = 0, track_abs_x = 0, track_abs_w = 0, swatch_box = 0;
     float tab_w_ref = 0, button_w_ref = 0, title_ref_y = 0, prompt_ref_y = 0, hint_ref_y = 0, button_pic = 28;
@@ -133,7 +138,7 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"mix-swatch-y", &Layout::mix_swatch_y}, {"mix-swatch-r", &Layout::mix_swatch_r}, {"mix-bars-y", &Layout::mix_bars_y},
         {"mix-bar-h", &Layout::mix_bar_h}, {"mix-track-x", &Layout::mix_track_x}, {"mix-track-right", &Layout::mix_track_right},
         {"mix-track-h", &Layout::mix_track_h}, {"mix-art-track-h", &Layout::mix_art_track_h}, {"mix-text-size", &Layout::mix_text_size},
-        {"mix-hex-size", &Layout::mix_hex_size},
+        {"mix-hex-size", &Layout::mix_hex_size}, {"mix-knob-w", &Layout::mix_knob_w}, {"mix-knob-h", &Layout::mix_knob_h},
     };
     return k;
 }
@@ -218,7 +223,7 @@ public:
                     colors = "COLORS", outfits = "OUTFITS", wear = "Wear", worn = "Wearing", put_back = "Put back",
                     new_outfit = "Add new outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
-        std::string channels[3] = {"Red", "Green", "Blue"};
+        std::string channels[3] = {"Hue", "Saturation", "Brightness"};
     } texts;
     // (Dec 6 2026) the page's colours (RRGGBBAA): the player's assets/ui/colors.json sets them (link_appearance_port.cpp);
     // the defaults are the game's menu colours. cursor / cursor_outline 0: the game's brackets (or cursor.png)
@@ -263,6 +268,7 @@ public:
     static constexpr int kMixButtons = 3, kPutBackButton = 0, kOkButton = 1;
     bool mixing() const { return mixing_; }
     int mix_bar() const { return mix_bar_; }
+    int mix_value(int b) const { return hsb_[std::clamp(b, 0, 2)]; }
     int mix_button() const { return mix_button_; }
     bool is_open() const { return open_; }
     const Look& look() const { return look_; }
@@ -455,13 +461,42 @@ public:
     static inline float& kTrackW = layout().track_abs_w;
     static inline float& kTrackH = layout().mix_track_h;
     static float bar_y(int b) { return kBarY + kBarH * float(b); }
-    // (Dec 6 2026) the player's own bar pictures (magic bar style), drawn when the edit folder has them
-    // (link_appearance_port.cpp): "nb:bar-track" behind each bar, "nb:bar-red" / "-green" / "-blue" its fill, shown
-    // from the left to the bar's value (the picture isn't squeezed: the part past the value is cut off)
+    // (Dec 10 2026) the player's own bar pictures, drawn whole when the edit folder has them
+    // (link_appearance_port.cpp): bar-hue and bar-brightness as they are, bar-saturation tinted with the colour being
+    // mixed; bar-knob at the value. The value runs between the bar picture's first and last column that isn't
+    // transparent (fill_span)
     static inline float& kArtTrackH = layout().mix_art_track_h;
-    static constexpr const char* kFillBoxes[3] = {"nb:bar-red", "nb:bar-green", "nb:bar-blue"};
-    // (Dec 6 2026) a track of each bar's own ("nb:bar-track-red" ...), else the shared one
-    static constexpr const char* kTrackBoxes[3] = {"nb:bar-track-red", "nb:bar-track-green", "nb:bar-track-blue"};
+    static constexpr const char* kBarBoxes[3] = {"nb:bar-hue", "nb:bar-saturation", "nb:bar-brightness"};
+    static constexpr const char* kKnobBox = "nb:bar-knob";
+    static constexpr int kHsbMax[3] = {359, 100, 100};
+    // (Dec 10 2026) hue 0..359, saturation and brightness 0..100 to RRGGBB, and back
+    static uint32_t hsb_rgb(int h, int s, int v) {
+        const float hf = float(((h % 360) + 360) % 360) / 60.0f, sf = float(std::clamp(s, 0, 100)) / 100.0f, vf = float(std::clamp(v, 0, 100)) / 100.0f;
+        const int i = int(hf) % 6;
+        const float f = hf - std::floor(hf), p = vf * (1 - sf), q = vf * (1 - sf * f), t = vf * (1 - sf * (1 - f));
+        float r = vf, g = t, b = p;
+        if (i == 1) r = q, g = vf, b = p;
+        else if (i == 2) r = p, g = vf, b = t;
+        else if (i == 3) r = p, g = q, b = vf;
+        else if (i == 4) r = t, g = p, b = vf;
+        else if (i == 5) r = vf, g = p, b = q;
+        auto c = [](float x) { return uint32_t(std::clamp(int(std::lround(x * 255.0f)), 0, 255)); };
+        return c(r) << 16 | c(g) << 8 | c(b);
+    }
+    static void rgb_hsb(uint32_t rgb, int out[3]) {
+        const float r = float(rgb >> 16 & 0xFF) / 255.0f, g = float(rgb >> 8 & 0xFF) / 255.0f, b = float(rgb & 0xFF) / 255.0f;
+        const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), d = mx - mn;
+        float h = 0;
+        if (d > 0) {
+            if (mx == r) h = 60.0f * std::fmod((g - b) / d, 6.0f);
+            else if (mx == g) h = 60.0f * ((b - r) / d + 2);
+            else h = 60.0f * ((r - g) / d + 4);
+        }
+        if (h < 0) h += 360;
+        out[0] = int(std::lround(h)) % 360;
+        out[1] = mx > 0 ? int(std::lround(d / mx * 100)) : 0;
+        out[2] = int(std::lround(mx * 100));
+    }
     static inline bool (*has_picture)(const std::string& box) = nullptr;
     // (Dec 6 2026) the player's own pictures for more of the page (each drawn only when its picture is there, else
     // the page as before): the colour name's plate on the Colors tab ("-on": the area has a colour), the plate behind
@@ -494,6 +529,7 @@ private:
     // (Dec 5 2026) the colour mixer
     bool mixing_ = false;
     int mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
+    int hsb_[3] = {0, 0, 0};  // (Dec 10 2026) the mixer's hue, saturation and brightness
     Look mix_before_;
     // (Dec 6 2026) an outfit's options, the delete question, the name asked for (a new outfit, or a rename)
     static constexpr int kAskNone = 0, kAskNew = 1, kAskRename = 2;
@@ -757,6 +793,12 @@ private:
     }
 
     Slot mix_slot() const { return Slot(row_); }
+    // (Dec 10 2026) where a bar's value runs, as parts of the track's width: its picture's span, else the whole width
+    void span(int b, float& from, float& to) const {
+        from = 0, to = 1;
+        if (picture(kBarBoxes[b]) && fill_span && fill_span(kBarBoxes[b], from, to) && to > from) return;
+        from = 0, to = 1;
+    }
     static int channel(uint32_t rgb, int b) { return int(rgb >> (16 - 8 * b) & 0xFF); }
     static uint32_t with_channel(uint32_t rgb, int b, int v) {
         const int shift = 16 - 8 * b;
@@ -774,19 +816,24 @@ private:
     void start_mix(Action& act) {
         mix_before_ = look_, mixing_ = true, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0, act.sound = Sound::Decide;
         if (!look_.has(mix_slot())) look_.put(mix_slot(), mix_colour()), act.changed = true;
+        rgb_hsb(mix_colour(), hsb_);
     }
     Action& end_mix(Action& act, bool keep) {
         mixing_ = false, act.sound = keep ? Sound::Decide : Sound::Cancel;
         if (!keep && look_ != mix_before_) look_ = mix_before_, act.changed = true;
         return act;
     }
+    // (Dec 10 2026) a bar to v: hue wraps round (359 -> 0), saturation and brightness stop at 0 and 100
     void set_bar(Action& act, int b, int v, bool fresh) {
-        const uint32_t now = mix_colour(), next = with_channel(now, b, v);
-        if (next == now) {
+        const int mx = kHsbMax[b];
+        v = b == 0 ? ((v % (mx + 1)) + mx + 1) % (mx + 1) : std::clamp(v, 0, mx);
+        if (v == hsb_[b]) {
             if (fresh) act.sound = Sound::Blocked;
             return;
         }
-        look_.put(mix_slot(), next), act.changed = true, act.sound = Sound::Change;
+        hsb_[b] = v, act.sound = Sound::Change;
+        const uint32_t next = hsb_rgb(hsb_[0], hsb_[1], hsb_[2]);
+        if (next != mix_colour()) look_.put(mix_slot(), next), act.changed = true;
     }
     Action& mix_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire, bool again) {
         if (pressed & gsp::kPadB) return end_mix(act, false);
@@ -801,7 +848,7 @@ private:
         } else if (pressed & (gsp::kPadL | gsp::kPadR)) {
             // (Dec 6 2026) L / R: the bar by 10
             if (mix_bar_ == kMixButtons) act.sound = Sound::Blocked;
-            else set_bar(act, mix_bar_, channel(mix_colour(), mix_bar_) + ((pressed & gsp::kPadL) ? -10 : 10), true);
+            else set_bar(act, mix_bar_, hsb_[mix_bar_] + ((pressed & gsp::kPadL) ? -10 : 10), true);
             accel_ = 0;
         } else if (fire & (gsp::kPadLeft | gsp::kPadRight)) {
             if (mix_bar_ == kMixButtons) {
@@ -809,8 +856,10 @@ private:
                 if (next != mix_button_) mix_button_ = next, act.sound = Sound::Cursor;
             } else {
                 accel_ = again ? accel_ + 1 : 0;
-                const int by = accel_ < 8 ? 1 : accel_ < 20 ? 5 : 17;
-                set_bar(act, mix_bar_, channel(mix_colour(), mix_bar_) + ((fire & gsp::kPadLeft) ? -by : by), !again);
+                // held: faster the longer (hue 1, 5, 17 a step; saturation and brightness 1, 2, 5)
+                const bool hue = mix_bar_ == 0;
+                const int by = accel_ < 8 ? 1 : accel_ < 20 ? (hue ? 5 : 2) : (hue ? 17 : 5);
+                set_bar(act, mix_bar_, hsb_[mix_bar_] + ((fire & gsp::kPadLeft) ? -by : by), !again);
             }
         }
         // touch: a tap on a bar sets it there; the buttons and the prompts
@@ -825,8 +874,11 @@ private:
             for (int b = 0; b < 3; b++) {
                 if (!gsp::inside(at_x_, at_y_, kRowX, bar_y(b), kRowW, kBarH)) continue;
                 if (b != mix_bar_) mix_bar_ = b, act.sound = Sound::Cursor;
-                if (at_x_ >= kTrackX - 10 && at_x_ <= kTrackX + kTrackW + 10)
-                    set_bar(act, b, int(std::lround((at_x_ - kTrackX) / kTrackW * 255.0f)), false);
+                float from = 0, to = 1;
+                span(b, from, to);
+                const float x0 = kTrackX + kTrackW * from, w = kTrackW * (to - from);
+                if (at_x_ >= kTrackX - 10 && at_x_ <= kTrackX + kTrackW + 10 && w > 0)
+                    set_bar(act, b, int(std::lround(std::clamp((at_x_ - x0) / w, 0.0f, 1.0f) * float(kHsbMax[b]))), false);
             }
         }
         return act;
@@ -871,52 +923,44 @@ private:
         for (int b = 0; b < 3; b++) {
             const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
             const bool sel = b == mix_bar_;
-            out.push_back(P::text(kRowX + 12, y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text,
-                                  face(sel ? gsp::bold(texts.channels[b]) : texts.channels[b], L.mix_font)));
-            // (Dec 6 2026) the player's pictures: the track, then the fill up to the value
-            const bool own_track = has_picture && has_picture(kTrackBoxes[b]);
-            const bool art_track = own_track || (has_picture && has_picture("nb:bar-track"));
-            const bool art_fill = has_picture && has_picture(kFillBoxes[b]);
-            if (art_track || art_fill) {
-                const float ay = y + (kBarH - kArtTrackH) / 2;
-                if (art_track) out.push_back(P::box(own_track ? kTrackBoxes[b] : "nb:bar-track", kTrackX, ay, kTrackW, kArtTrackH));
-                else out.push_back(P::rect(kTrackX, ay, kTrackW, kArtTrackH, 0x000000A0));
-                const int v = channel(rgb, b);
-                if (art_fill && v > 0) {
-                    Command clip;
-                    clip.kind = Command::ClipPush;
-                    float from = 0, to = 1;
-                    if (!fill_span || !fill_span(kFillBoxes[b], from, to) || !(to > from)) from = 0, to = 1;
-                    clip.x = kTrackX, clip.y = ay, clip.h = kArtTrackH;
-                    clip.w = v >= 255 ? kTrackW : kTrackW * (from + (to - from) * float(v) / 255.0f);
-                    out.push_back(clip);
-                    out.push_back(P::box(kFillBoxes[b], kTrackX, ay, kTrackW, kArtTrackH));
-                    Command pop;
-                    pop.kind = Command::ClipPop;
-                    out.push_back(pop);
-                }
-                if (!art_fill) {  // the knob, as without pictures
-                    const float kx = kTrackX + kTrackW * float(v) / 255.0f;
-                    out.push_back(P::rect(kx - 4, ay - 4, 8, kArtTrackH + 8, 0x000000FF));
-                    out.push_back(P::rect(kx - 2, ay - 2, 4, kArtTrackH + 4, 0xFFFFFFFF));
-                }
-                const std::string value = std::to_string(v);
-                out.push_back(P::text(kRowX + kRowW - 12 - width(face(gsp::bold(value), L.mix_font), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, face(gsp::bold(value), L.mix_font)));
-                continue;
+            {  // the bar's name, made smaller if it would run into the track
+                const std::string name = face(sel ? gsp::bold(texts.channels[b]) : texts.channels[b], L.mix_font);
+                const float size = fit(name, L.mix_text_size, std::max(10.0f, kTrackX - kRowX - 20));
+                out.push_back(P::text(kRowX + 12, y + (kBarH - size) / 2, size, colors.text, name));
             }
-            // the track: black to the bar's own full colour (pure red, green or blue), the same whatever the colour
-            constexpr int kSteps = 24;
-            out.push_back(P::rect(kTrackX - 2, ty - 2, kTrackW + 4, kTrackH + 4, 0x000000A0));
-            for (int i = 0; i < kSteps; i++) {
-                const int v = int(std::lround(255.0f * (float(i) + 0.5f) / float(kSteps)));
-                out.push_back(P::rect(kTrackX + kTrackW * float(i) / kSteps, ty, kTrackW / kSteps + 0.5f, kTrackH,
-                                      (with_channel(0, b, v) << 8) | 0xFF));
+            const int v = hsb_[b];
+            float from = 0, to = 1;
+            span(b, from, to);
+            const float frac = float(v) / float(kHsbMax[b]);
+            const bool art = picture(kBarBoxes[b]);
+            const float bh = art ? kArtTrackH : kTrackH, by = y + (kBarH - bh) / 2;
+            if (art) {
+                // (Dec 10 2026) his bar: hue and brightness as they are, saturation tinted with the colour being mixed
+                Command bar = P::box(kBarBoxes[b], kTrackX, by, kTrackW, bh);
+                if (b == 1) bar.rgba = (rgb << 8) | 0xFF;
+                out.push_back(bar);
+            } else {
+                // drawn: hue round the rainbow; saturation grey to full at this hue and brightness; brightness black
+                // to this hue and saturation at full
+                constexpr int kSteps = 36;
+                out.push_back(P::rect(kTrackX - 2, ty - 2, kTrackW + 4, kTrackH + 4, 0x000000A0));
+                for (int i = 0; i < kSteps; i++) {
+                    const float t = (float(i) + 0.5f) / float(kSteps);
+                    const uint32_t c = b == 0 ? hsb_rgb(int(std::lround(t * 359)), 100, 100)
+                                       : b == 1 ? hsb_rgb(hsb_[0], int(std::lround(t * 100)), hsb_[2])
+                                                : hsb_rgb(hsb_[0], hsb_[1], int(std::lround(t * 100)));
+                    out.push_back(P::rect(kTrackX + kTrackW * float(i) / kSteps, ty, kTrackW / kSteps + 0.5f, kTrackH, (c << 8) | 0xFF));
+                }
             }
-            // the knob at the bar's value
-            const float kx = kTrackX + kTrackW * float(channel(rgb, b)) / 255.0f;
-            out.push_back(P::rect(kx - 4, ty - 7, 8, kTrackH + 14, 0x000000FF));
-            out.push_back(P::rect(kx - 2, ty - 5, 4, kTrackH + 10, 0xFFFFFFFF));
-            const std::string value = std::to_string(channel(rgb, b));
+            // the knob at the value: his bar-knob, else the black and white one
+            const float kx = kTrackX + kTrackW * (from + (to - from) * frac);
+            if (picture(kKnobBox)) {
+                out.push_back(P::box(kKnobBox, kx - L.mix_knob_w / 2, y + (kBarH - L.mix_knob_h) / 2, L.mix_knob_w, L.mix_knob_h));
+            } else {
+                out.push_back(P::rect(kx - 4, by - 7, 8, bh + 14, 0x000000FF));
+                out.push_back(P::rect(kx - 2, by - 5, 4, bh + 10, 0xFFFFFFFF));
+            }
+            const std::string value = std::to_string(v);
             out.push_back(P::text(kRowX + kRowW - 12 - width(face(gsp::bold(value), L.mix_font), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, face(gsp::bold(value), L.mix_font)));
         }
         {  // the cursor: the game's brackets around the bar or button chosen

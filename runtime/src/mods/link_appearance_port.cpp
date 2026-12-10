@@ -728,7 +728,7 @@ void texts() {
     auto& t = g_page.texts;
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
     t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left/Right: change   L/R: 10 at a time");
-    t.channels[0] = tr("Red"), t.channels[1] = tr("Green"), t.channels[2] = tr("Blue");
+    t.channels[0] = tr("Hue"), t.channels[1] = tr("Saturation"), t.channels[2] = tr("Brightness");
     t.new_outfit = tr("Add new outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();

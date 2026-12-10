@@ -34,8 +34,10 @@ inline const std::vector<std::string>& names() {
     // circles, the line between rows and the mixer's preview circle: drawn only when the player has their pictures,
     // never exported (player_only)
     static const std::vector<std::string> n = {"window", "panel",     "plate",     "plate-on",   "tab",     "tab-on",
-                                               "cursor", "bar-track", "bar-red",   "bar-green",  "bar-blue",
-                                               "bar-track-red", "bar-track-green", "bar-track-blue",
+                                               "cursor",
+                                               // (Dec 10 2026) the mixer's Hue / Saturation / Brightness bars (the
+                                               // saturation one tinted with the colour mixed) and the knob on them
+                                               "bar-hue", "bar-saturation", "bar-brightness", "bar-knob",
                                                "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
                                                "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
                                                "chip", "plus", "button", "shoulder",
@@ -70,7 +72,7 @@ inline bool flipped(const std::string& name) { return flip_source(name) != name;
 inline bool whole(const std::string& name) {
     const std::string n = flip_source(name);
     return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" || n == "stick" || n.rfind("cursor-", 0) == 0 ||
-           n.rfind("swatch-", 0) == 0;
+           n.rfind("swatch-", 0) == 0 || n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob";
 }
 // a picture (straight RGBA) turned round: mirrored left-right, or upside down
 inline std::vector<uint8_t> flip(const uint8_t* src, int w, int h, bool left_right) {

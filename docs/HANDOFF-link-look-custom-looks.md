@@ -1,0 +1,101 @@
+# Handoff: SwitchWakerHD, Link's look colour page ("Custom Looks"), Dec 10 2026
+
+Repo: redlambert/SwitchWakerHD (public; read it from GitHub, no need to ask for a zip). State: main at 5094a7b
+(Dec 9 21:48) holds everything up to build 39d; build 40 (the HSB mixer, Dec 10) is in this zip, to upload. Full history of every build: docs/link-look-build35-handoff.md.
+
+## How Alec works (read before replying)
+- He uploads changed files on GitHub's upload page (https://github.com/redlambert/SwitchWakerHD/upload/main) and builds
+  on his PC: `py D:\SwitchWaking\SwitchWakerHD\tools\pc\build.py --card E:`. The full game build is 10-15 min; build.py
+  skips it when nothing that goes into wwhd.nro changed (pictures, colors.json, layout.json are copied only)
+- Always say before the steps whether a build needs the full game build or not
+- One zip per build: every changed file at its repo path plus this handoff doc updated; steps as one short numbered
+  list, every command in full, no manual file moving (a command must put files in place)
+- No em dashes, no periods at the ends of bullet points, his words for things
+- Never set expectations about what a build will do; say what changed and the goals. Call something working only
+  after he has seen it or a log shows it. Say clearly when something is a guess
+- He makes all art himself (PNGs). Never generate pictures without asking several times
+- Every build a real attempt at his goal; batch as much as possible per build; fixes that add stutter are not fixes
+- Log lines saying skipped / not written / didn't match are leads: explain them before the next build
+
+## Confirmed working (by Alec)
+- Build 37: Link no longer looks at the dyer from the moment her dialogue closes until the colour page closes
+  (hook on daPy_lk_c::setNeckAngle 02400C4C in climb.cpp, link_appearance::neck_before / neck_after)
+- Daytime shadow transition on the page (Dec 8): "looks excellent"
+
+## Built, NOT yet tested in game
+- Build 38: the night light measured from the lamps that light Link at the dyer's talk's end (the first night light
+  was "comically too bright"). His goal at night: intensity and coverage like Link lit by the lamps while talking to
+  the dyer at night, with the same slow elegant fade in. WWHD_APPEARANCE_NIGHT_LEVEL in settings.ini [dev] scales it.
+  The falloff formula (colour x (1 - distance / power)) is a guess for HD
+- Builds 39 to 39d: the Custom Looks redesign (below)
+- Build 40: the mixer's bars are Hue (0..359, wraps), Saturation and Brightness (0..100) instead of red, green and
+  blue (below)
+
+## Custom Looks redesign (his mockups: New_UI_sidebyside.png and outfits_mockup.png; ask him for them if needed)
+Goal: the colour page looks much more like the game's other menus, every place, size, text size and word editable
+from the SD card, art as his own PNGs.
+
+His decisions:
+- Title "Custom Looks" centred; tabs as banners with L / R above them: the shown tab has its own picture
+  (tab-colors-on blue, tab-outfits-on teal), the other tab is its text only; R switches which banner shows
+- Colors rows: colour circle, name, a box in the area's colour with its hex code, for every row. Left / Right do
+  nothing on rows; A (or a tap on the box) opens the mixer
+- Outfits rows: name, then the outfit's 8 colours as circles on a dark plate; "+ Add new outfit" in grey with the "+"
+  as a text character in the same font (never the plus picture)
+- Buttons Reset and Save; "< (R stick) > Rotate" at the bottom; no B / A prompts at the top
+- The game's message font (CKingMsg, the NPC text / button font, RocknRoll in HD) for everything except the two tab
+  headers (COLORS, OUTFITS)
+- Tab text colours do not change between shown and not shown
+
+Code (all in runtime/src/mods unless noted):
+- link_appearance_page.h: `Layout` (every number, defaults measured from the mockup), `layout_keys()` (its names in
+  layout.json), the draw (title, tabs, value_box, outfit_row, rotate_hint, bottom_button, cursor), *-font switches
+- link_appearance_port.cpp: `read_layout` (assets/ui/layout.json each time the page opens; numbers, "text-*" words,
+  "area-<id>" names; unknown keys logged), `write_layout_defaults` (ui-export/link-appearance/layout-defaults.json),
+  colors.json names, `cursor_corner` / `cursor_piece` (39d), the words (tr)
+- story_notebook_font.h: a bold line's own outline colour (`outlined()`, U+E0F3 + six U+E0E0-E0EF digits)
+- ui_skin.h: new picture names tab-colors-on, tab-outfits-on, tab-colors, tab-outfits, hex-box (tinted with the
+  colour), hex-frame, stick, cursor-tl / -tr / -bl / -br (cut from cursor.png)
+- tools/pc/build.py: makes his `wwhd-mods\link-appearance-edit\assets\ui\layout.json` from the game's
+  layout-defaults.json when he has none (once it exists, later default changes no longer reach the keys it holds)
+- runtime/tools/link_appearance_test.cpp: 1100 checks pass (not run by the Switch build)
+
+His colors.json (sent Dec 9 21:23, made from the mockups' pixels; lives in his edit folder, not the repo):
+title C5CDCC / title-outline 283C3A, text 030303, text-soft 7C7B7B, tab-colors and -off 00117C, tab-outfits and -off
+094656, all four tab outlines F6F3E1, color-label FFFFFF / color-label-outline 000000, button 1E2806, hint and
+arrows BABCB9 / hint-outline 101C0A (a guess), hex 030303, button-letter 5C5D5C, stick D0D4CE, stick-letter 5C5D5C,
+outfit-plate 030303, outline-light-text 0C0C0C, outline-dark-text FFFFFF
+
+Picture sizes at 1.5 pixels a page unit (blank templates sent as custom-looks-blank-pngs.zip): window 707x1031,
+panel 620x615, tab banners 293x129, hex-box / hex-frame 248x53, buttons (plate, plate-on) 291x68, shoulder 65x35,
+stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets are cut out and drawn unstretched
+(his is 603x84 with 34x34 brackets; the old stretching bent them: likely the "bit bugged" cursor, unconfirmed)
+
+## The colour mixer (build 40, his decisions Dec 10)
+- Bars: Hue, Saturation, Brightness. Same controls as before (Up / Down a bar, Left / Right by 1 and faster held,
+  L / R by 10, tap to set)
+- His pictures in wwhd-mods\link-appearance-edit\assets\ui: bar-hue.png and bar-brightness.png (static, drawn as
+  they are), bar-saturation.png (white where the colour goes: tinted live with the colour being mixed), bar-knob.png
+  (optional; else the black and white knob). Sizes at 1.5: bars 324 x 42, knob 18 x 54. Each drawn whole, scaled
+  to its place. The value runs between each bar picture's first and last non-transparent column
+- His old bar-red / -green / -blue and bar-track* pictures are no longer used
+- Without his bar pictures: drawn gradients in their place
+
+## Export script v43 (Dec 10)
+- Diamond Steppe's waterfall and stream (sea room 36, SC_Water_HS_v... materials), shrunk into the dyer scene by him
+  to see how other running water works, go in their own group steppe_water drawn with sea room 36, found by
+  material (KIT_BY_MATERIAL) rather than name. No collision. In Blender their textures are mostly see-through
+  streaks (Txa_test_nagare_j cut away, faint white spray); how they look in the game hasn't been seen yet
+- Smoke for his "brewing pot" idea (apothecary vibe): the warp pot's smoke (0x8161/0x8162), Fire Mountain's
+  (MINIKAZANSMOKE00) and the steam vents' are scene-specific effects, absent at Windfall; the always-loaded death
+  cloud and bomb smoke are one-time bursts (he rejected looping them). Rooms 20 and 36 animate only water. Offered
+  next: the lava bubbles game object in the pot (not built, he hasn't chosen)
+
+## Open / next
+- He builds 39d, opens the page, runs build.py again to get layout.json, then reports what he sees (photos + log)
+- Night light (38), the whole redesign (39-39d) and the HSB mixer (40) still need his test
+- Sun light idea he raised Dec 10 (not built): Link's toon light at LinkLight's real position (a point for the cel
+  band) instead of 10000 units out along its direction; shadows would stay sun-style (parallel). He hasn't chosen
+- Possible follow-ups he may raise: positions / sizes that don't match the mockup in game (fix in layout.json
+  first: no game build), font sizes in the message font (they were measured from the mockup in the menu font)
+- Longer term: custom Link models from old GameCube Wind Waker modding, to work with the dyer mod

@@ -496,10 +496,29 @@ static void outfit_edits() {
     CHECK(p.menu() == -1 && !a.closed && p.is_open());
 }
 
-// (Dec 5 2026) the colour mixer: A on an area opens it; red, green, blue bars 0..255; hold speeds up; B puts back
+// (Dec 5 2026) the colour mixer: A on an area opens it; (Dec 10 2026) hue 0..359 (wrapping), saturation and
+// brightness 0..100; hold speeds up; B puts back
 static void mixer() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
+    using PP = pg::Page;
+    // the conversions: known colours both ways, and every hue / saturation / brightness survives the round trip
+    {
+        CHECK(PP::hsb_rgb(0, 100, 100) == 0xFF0000 && PP::hsb_rgb(120, 100, 100) == 0x00FF00 && PP::hsb_rgb(240, 100, 100) == 0x0000FF);
+        CHECK(PP::hsb_rgb(0, 0, 100) == 0xFFFFFF && PP::hsb_rgb(77, 40, 0) == 0x000000 && PP::hsb_rgb(60, 100, 50) == 0x808000);
+        int h[3];
+        PP::rgb_hsb(0xFF8000, h);
+        CHECK(h[0] == 30 && h[1] == 100 && h[2] == 100);
+        PP::rgb_hsb(0x808080, h);
+        CHECK(h[0] == 0 && h[1] == 0 && h[2] == 50);
+        bool same = true;
+        for (uint32_t c : {0x102030u, 0xE52B36u, 0x4A8C6Eu, 0xFCC49Cu, 0x2E2A28u, 0x000000u, 0xFFFFFFu}) {
+            PP::rgb_hsb(c, h);
+            const uint32_t back = PP::hsb_rgb(h[0], h[1], h[2]);
+            for (int k = 0; k < 3; k++) same &= std::abs(int(back >> (16 - 8 * k) & 0xFF) - int(c >> (16 - 8 * k) & 0xFF)) <= 3;
+        }
+        CHECK(same);
+    }
     pg::Page p;
     Look start;
     start.put(Slot::kTunic, 0x102030);
@@ -512,75 +531,72 @@ static void mixer() {
         p.input(in);
         return a;
     };
+    auto shown = [&]() { return PP::hsb_rgb(p.mix_value(0), p.mix_value(1), p.mix_value(2)); };
     p.open(start);
     in.buttons = 0, p.input(in);
     while (p.row() != int(Slot::kTunic)) press(gsp::kPadDown);
-    // the prompt says Mix color on an area row
     bool mix_prompt = false;
     for (const auto& c : p.draw()) mix_prompt |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos;
     CHECK(!mix_prompt);  // (Dec 9 2026, Custom Looks: no prompts)
     pg::Action a = press(gsp::kPadA);
+    int h0[3];
+    PP::rgb_hsb(0x102030, h0);
     CHECK(p.mixing() && p.is_open() && !a.closed && p.mix_bar() == 0 && p.look() == start);
-    // Right: red 0x10 -> 0x11, shown at once
+    CHECK(p.mix_value(0) == h0[0] && p.mix_value(1) == h0[1] && p.mix_value(2) == h0[2]);
+    // Right: hue + 1, shown at once
     a = press(gsp::kPadRight);
-    CHECK(a.changed && a.sound == Sound::Change && p.look().colour(Slot::kTunic) == 0x112030);
-    // Down to green, Left three times: 0x20 -> 0x1D
+    CHECK(a.sound == Sound::Change && p.mix_value(0) == h0[0] + 1 && p.look().colour(Slot::kTunic) == shown());
+    // Down to saturation, Left three times
     press(gsp::kPadDown);
     CHECK(p.mix_bar() == 1);
     press(gsp::kPadLeft), press(gsp::kPadLeft), press(gsp::kPadLeft);
-    CHECK(p.look().colour(Slot::kTunic) == 0x111D30);
-    // Up from green wraps: red, the buttons (Dec 6 2026), then blue
+    CHECK(p.mix_value(1) == h0[1] - 3 && p.look().colour(Slot::kTunic) == shown());
+    // Up from saturation wraps: hue, the buttons (Dec 6 2026), then brightness
     press(gsp::kPadUp), press(gsp::kPadUp), press(gsp::kPadUp);
     CHECK(p.mix_bar() == 2);
-    // (Dec 6 2026) L / R move the bar by 10 (blue 0x30 -> 0x3A -> 0x30), the tab stays
+    // L / R move the bar by 10, the tab stays
     a = press(gsp::kPadR);
-    CHECK(p.mixing() && p.tab() == pg::kColorsTab && a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x3A);
+    CHECK(p.mixing() && p.tab() == pg::kColorsTab && a.changed && p.mix_value(2) == h0[2] + 10 && p.look().colour(Slot::kTunic) == shown());
     a = press(gsp::kPadL);
-    CHECK(a.changed && (p.look().colour(Slot::kTunic) & 0xFF) == 0x30);
-    // (Dec 6 2026) the player's bar pictures: the track, and each fill cut off at its value (0x11, 0x1D, 0x30)
+    CHECK(a.changed && p.mix_value(2) == h0[2]);
+    // (Dec 10 2026) his pictures: the three bars drawn whole, the saturation one tinted with the colour, hue and
+    // brightness as they are; bar-knob at each value (between 10% and 90% of the bar picture)
     {
-        pg::Page::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0; };
-        int clips = 0, fills = 0, tracks = 0, knobs = 0;
-        bool widths = true;
-        const int values[3] = {0x11, 0x1D, 0x30};
+        PP::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0; };
+        PP::fill_span = [](const std::string&, float& from, float& to) { from = 0.1f, to = 0.9f; return true; };
+        int bars = 0, knobs = 0, rect_knobs = 0;
+        uint32_t tint[3] = {};
+        bool places = true;
         for (const auto& c : p.draw()) {
-            if (c.kind == gsp::Command::ClipPush) {
-                widths &= std::fabs(c.w - pg::Page::kTrackW * float(values[clips]) / 255.0f) < 0.01f && c.x == pg::Page::kTrackX;
-                clips++;
+            for (int k = 0; k < 3; k++)
+                if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kBarBoxes[k]) + "@", 0) == 0) bars++, tint[k] = c.rgba;
+            if (c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-knob@", 0) == 0) {
+                const float want = PP::kTrackX + PP::kTrackW * (0.1f + 0.8f * float(p.mix_value(knobs)) / float(PP::kHsbMax[knobs]));
+                places &= std::fabs(c.x + c.w / 2 - want) < 0.01f;
+                knobs++;
             }
-            fills += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-", 0) == 0 && c.text.rfind("nb:bar-track", 0) != 0;
-            tracks += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track", 0) == 0;
-            knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
+            rect_knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
         }
-        CHECK(clips == 3 && fills == 3 && tracks == 3 && knobs == 0 && widths);
-        // only a track picture: the knobs stay; no pictures: the old gradient bars
-        pg::Page::has_picture = [](const std::string& box) { return box == "nb:bar-track"; };
-        knobs = 0, clips = 0;
-        for (const auto& c : p.draw()) {
-            knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
-            clips += c.kind == gsp::Command::ClipPush;
-        }
-        CHECK(knobs == 3 && clips == 0);
-        // a frame of the green bar's own; the fill between 10% and 90% of its picture (green 0x1D)
-        pg::Page::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0 && box != "nb:bar-track-red" && box != "nb:bar-track-blue"; };
-        pg::Page::fill_span = [](const std::string&, float& from, float& to) { from = 0.1f, to = 0.9f; return true; };
-        int shared = 0, own = 0;
-        clips = 0;
-        widths = true;
-        for (const auto& c : p.draw()) {
-            shared += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track@", 0) == 0;
-            own += c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-track-green", 0) == 0;
-            if (c.kind == gsp::Command::ClipPush) {
-                widths &= std::fabs(c.w - pg::Page::kTrackW * (0.1f + 0.8f * float(values[clips]) / 255.0f)) < 0.01f;
-                clips++;
-            }
-        }
-        CHECK(shared == 2 && own == 1 && clips == 3 && widths);
-        pg::Page::has_picture = nullptr;
-        pg::Page::fill_span = nullptr;
-        CHECK(ui_skin::skinnable("bar-red") && ui_skin::skinnable("bar-track-blue") && ui_skin::player_only("bar-track") && !ui_skin::player_only("plate"));
+        CHECK(bars == 3 && knobs == 3 && rect_knobs == 0 && places);
+        CHECK(tint[0] == 0xFFFFFFFF && tint[2] == 0xFFFFFFFF && tint[1] == ((p.look().colour(Slot::kTunic) << 8) | 0xFF));
+        // the bars without bar-knob: the black and white knobs
+        PP::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0 && box != "nb:bar-knob"; };
+        rect_knobs = 0;
+        for (const auto& c : p.draw()) rect_knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
+        CHECK(rect_knobs == 3);
+        // a tap at the hue bar's picture's 90% mark: the last hue
+        in.touch = true, in.x = PP::kTrackX + PP::kTrackW * 0.9f, in.y = PP::bar_y(0) + PP::kBarH / 2;
+        p.input(in);
+        in.touch = false;
+        p.input(in);
+        CHECK(p.mix_bar() == 0 && p.mix_value(0) == 359);
+        press(gsp::kPadDown), press(gsp::kPadDown);
+        PP::has_picture = nullptr;
+        PP::fill_span = nullptr;
+        CHECK(ui_skin::skinnable("bar-hue") && ui_skin::skinnable("bar-saturation") && ui_skin::skinnable("bar-brightness") && ui_skin::skinnable("bar-knob"));
+        CHECK(!ui_skin::skinnable("bar-red") && ui_skin::player_only("bar-knob") && ui_skin::whole("bar-saturation") && !ui_skin::player_only("plate"));
     }
-    // L at 5 stops at 0, then refused; red stays where it was
+    // brightness at 2 stops at 0, then refused; Left on hue wraps round
     {
         pg::Page q;
         Look l;
@@ -589,21 +605,24 @@ static void mixer() {
         q.input(in);
         auto qpress = [&](uint32_t b) { in.buttons = b; pg::Action r = q.input(in); in.buttons = 0; q.input(in); return r; };
         qpress(gsp::kPadA);
-        CHECK(q.mixing());
+        CHECK(q.mixing() && q.mix_value(2) == 2);
+        CHECK(qpress(gsp::kPadLeft).sound == Sound::Change && q.mix_value(0) == 359);  // grey: the hue moves, the colour doesn't
+        CHECK(q.look().colour(Slot::kHair) == 0x050505);
+        qpress(gsp::kPadDown), qpress(gsp::kPadDown);
         qpress(gsp::kPadL);
-        CHECK(q.look().colour(Slot::kHair) == 0x000505);
+        CHECK(q.mix_value(2) == 0 && q.look().colour(Slot::kHair) == 0x000000);
         CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);
-        // (Dec 6 2026) the buttons: Down past blue reaches them with OK chosen; Left chooses Put back, A presses it
-        qpress(gsp::kPadDown), qpress(gsp::kPadDown), qpress(gsp::kPadDown);
+        // the buttons: Down past brightness reaches them with OK chosen; Left chooses Put back, A presses it
+        qpress(gsp::kPadDown);
         CHECK(q.mix_bar() == pg::Page::kMixButtons && q.mix_button() == pg::Page::kOkButton);
         bool cursor_on_ok = false, prompt_ok = false;
         for (const auto& c : q.draw()) {
             cursor_on_ok |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor", 0) == 0 && c.y < pg::kButtonY && c.y > pg::kButtonY - 12 &&
                             c.x < pg::button_x(1) && c.x > pg::button_x(1) - 12;
-            prompt_ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos && c.y >= pg::kButtonY;  // (the button)
+            prompt_ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos && c.y >= pg::kButtonY;
         }
         CHECK(cursor_on_ok && prompt_ok);
-        CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);  // L / R on the buttons: nothing to move
+        CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);
         qpress(gsp::kPadLeft);
         CHECK(q.mix_button() == pg::Page::kPutBackButton);
         bool prompt_put_back = false;
@@ -611,73 +630,93 @@ static void mixer() {
         CHECK(prompt_put_back);
         pg::Action r = qpress(gsp::kPadA);
         CHECK(!q.mixing() && q.is_open() && r.changed && q.look() == l);
-        // again: Up from red wraps to the buttons, Right then A on OK keeps the colour
+        // again: Up from hue wraps to the buttons, Right then A on OK keeps the colour
         qpress(gsp::kPadA);
-        qpress(gsp::kPadL);
         qpress(gsp::kPadUp);
         CHECK(q.mix_bar() == pg::Page::kMixButtons);
         qpress(gsp::kPadLeft), qpress(gsp::kPadRight);
         r = qpress(gsp::kPadA);
-        CHECK(!q.mixing() && q.is_open() && !r.closed && q.look().colour(Slot::kHair) == 0x000505);
-        // Down from the buttons goes back to red
+        CHECK(!q.mixing() && q.is_open() && !r.closed && q.look().colour(Slot::kHair) == 0x050505);
         qpress(gsp::kPadA);
         qpress(gsp::kPadUp), qpress(gsp::kPadDown);
         CHECK(q.mix_bar() == 0);
     }
-    // blue held Right: the step grows, and it stops at 255
+    // hue held Right: the step grows to 17 and goes round past 359
+    while (p.mix_bar() != 0) press(gsp::kPadUp);
     in.buttons = gsp::kPadRight;
-    int before = 0x30, biggest = 0;
+    int before = p.mix_value(0), biggest = 0;
+    bool wrapped = false;
     for (int f = 0; f < 600; f++) {
         p.input(in);
-        const int now = int(p.look().colour(Slot::kTunic) & 0xFF);
-        biggest = std::max(biggest, now - before), before = now;
+        const int now = p.mix_value(0);
+        if (now < before) wrapped = true;
+        else biggest = std::max(biggest, now - before);
+        before = now;
     }
     in.buttons = 0, p.input(in);
-    CHECK(biggest == 17 && (p.look().colour(Slot::kTunic) & 0xFF) == 0xFF);
-    // at 255 a fresh Right is refused
+    CHECK(biggest == 17 && wrapped && p.look().colour(Slot::kTunic) == shown());
+    // brightness held Right: the step grows to 5, it stops at 100, then a fresh Right is refused
+    press(gsp::kPadDown), press(gsp::kPadDown);
+    in.buttons = gsp::kPadRight;
+    before = p.mix_value(2), biggest = 0;
+    for (int f = 0; f < 600; f++) {
+        p.input(in);
+        biggest = std::max(biggest, p.mix_value(2) - before), before = p.mix_value(2);
+    }
+    in.buttons = 0, p.input(in);
+    CHECK(biggest == 5 && p.mix_value(2) == 100);
     a = press(gsp::kPadRight);
     CHECK(!a.changed && a.sound == Sound::Blocked);
-    // drawing: the mixer's title, the area in the tabs' place, three bars with their numbers, the hex code, OK and
-    // Put back, no tabs
+    // drawing: the mixer's title, the area in the tabs' place, three bars with their names and numbers, the hex code,
+    // OK and Put back, no tabs
     unsigned rects = 0, tabs = 0;
-    bool hex = false, ok = false, red = false, put_back = false, title = false, area = false;
+    bool hex = false, ok = false, names = false, put_back = false, title = false, area = false;
+    char want_hex[8];
+    snprintf(want_hex, sizeof want_hex, "#%06X", p.look().colour(Slot::kTunic));
+    bool hue = false, sat = false, bri = false;
     for (const auto& c : p.draw()) {
         rects += c.kind == gsp::Command::Rect;
         tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab@", 0) == 0;
-        hex |= c.kind == gsp::Command::Text && c.text.find("#111DFF") != std::string::npos;  // (Dec 9 2026: in the message font)
+        hex |= c.kind == gsp::Command::Text && c.text.find(want_hex) != std::string::npos;
         ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
-        red |= c.kind == gsp::Command::Text && c.text.find("Red") != std::string::npos;
+        hue |= c.kind == gsp::Command::Text && c.text.find("Hue") != std::string::npos;
+        sat |= c.kind == gsp::Command::Text && c.text.find("Saturation") != std::string::npos;
+        bri |= c.kind == gsp::Command::Text && c.text.find("Brightness") != std::string::npos;
         put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
         title |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos && c.y < pg::kTabY;
         area |= c.kind == gsp::Command::Text && c.text.find(la::slot_label(Slot::kTunic)) != std::string::npos && c.y >= pg::kTabY && c.y < pg::kListY;
         CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
     }
-    CHECK(rects >= 3 * 24 && hex && ok && red && put_back && title && area && tabs == 0);
-    // each bar's track: black to its own pure colour, whatever the colour mixed
+    names = hue && sat && bri;
+    CHECK(rects >= 3 * 36 && hex && ok && names && put_back && title && area && tabs == 0);
+    // drawn bars: the hue bar round the rainbow (its first step a red), saturation from grey, brightness from black
     {
-        bool black = false, full_red = false, full_green = false, full_blue = false;
+        const uint32_t hue_first = (PP::hsb_rgb(int(std::lround(0.5f / 36 * 359)), 100, 100) << 8) | 0xFF;
+        const uint32_t sat_first = (PP::hsb_rgb(p.mix_value(0), int(std::lround(0.5f / 36 * 100)), p.mix_value(2)) << 8) | 0xFF;
+        const uint32_t bri_first = (PP::hsb_rgb(p.mix_value(0), p.mix_value(1), int(std::lround(0.5f / 36 * 100))) << 8) | 0xFF;
+        bool a1 = false, a2 = false, a3 = false;
         for (const auto& c : p.draw()) {
             if (c.kind != gsp::Command::Rect) continue;
-            black |= c.rgba == 0x050000FF || c.rgba == 0x000500FF || c.rgba == 0x000005FF;
-            full_red |= c.rgba == 0xFA0000FF, full_green |= c.rgba == 0x00FA00FF, full_blue |= c.rgba == 0x0000FAFF;
+            a1 |= c.rgba == hue_first, a2 |= c.rgba == sat_first, a3 |= c.rgba == bri_first;
         }
-        CHECK(black && full_red && full_green && full_blue);
+        CHECK(a1 && a2 && a3);
     }
     // B: the tunic's colour from before the mixer, the page still open on the rows
     a = press(gsp::kPadB);
     CHECK(!p.mixing() && p.is_open() && !a.closed && a.changed && p.look() == start);
-    // again, a tap on the red bar's track at its middle, then the OK button keeps it
+    // again, a tap on the hue bar at its middle, then the OK button keeps it
     press(gsp::kPadA);
-    in.touch = true, in.x = pg::Page::kTrackX + pg::Page::kTrackW / 2, in.y = pg::Page::bar_y(0) + pg::Page::kBarH / 2;
+    in.touch = true, in.x = PP::kTrackX + PP::kTrackW / 2, in.y = PP::bar_y(0) + PP::kBarH / 2;
     p.input(in);
     in.touch = false;
     a = p.input(in);
-    CHECK(a.changed && (p.look().colour(Slot::kTunic) >> 16) == 128);
+    CHECK(a.changed && p.mix_value(0) == 180 && p.look().colour(Slot::kTunic) == shown());
+    const uint32_t mixed = p.look().colour(Slot::kTunic);
     in.touch = true, in.x = pg::button_x(1) + 20, in.y = pg::kButtonY + 20;
     p.input(in);
     in.touch = false;
     a = p.input(in);
-    CHECK(!p.mixing() && p.is_open() && (p.look().colour(Slot::kTunic) >> 16) == 128);
+    CHECK(!p.mixing() && p.is_open() && p.look().colour(Slot::kTunic) == mixed);
     // an area with no colour starts from its first preset; B takes it off again
     press(gsp::kPadUp);
     CHECK(p.row() == int(Slot::kEyes));
@@ -689,7 +728,7 @@ static void mixer() {
     while (p.row() != pg::kButtonsRow) press(gsp::kPadDown);
     press(gsp::kPadRight);
     a = press(gsp::kPadA);
-    CHECK(a.closed && a.keep && (p.look().colour(Slot::kTunic) >> 16) == 128);
+    CHECK(a.closed && a.keep && p.look().colour(Slot::kTunic) == mixed);
 }
 
 // (Dec 5 2026) the page's own pictures: nine pieces, the cursor's shapes painted, the layout file
@@ -969,8 +1008,7 @@ static void look_images() {
     static const std::set<std::string> his = {"window", "panel", "tab-on", "tab", "plate-on", "plate", "cursor", "button",
                                               "shoulder", "chip", "color-label-on", "color-label", "arrow", "row-line",
                                               "outfit-colors", "outfit-colors-on", "plus", "swatch-shape", "swatch-frame",
-                                              "bar-track-red", "bar-red", "bar-track-green", "bar-green", "bar-track-blue",
-                                              "bar-blue"};
+                                              "bar-hue", "bar-saturation", "bar-brightness", "bar-knob"};
     static auto has = [](const std::string& box) {
         const std::string n = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
         return his.count(n) != 0;
@@ -1021,7 +1059,7 @@ static void look_images() {
     CHECK(run(10) == 0);  // Mix color: the bars and the swatch too
     size_t bars = 0;
     for (const auto& [key, box] : look.boxes) bars += key.rfind("nb:bar-", 0) == 0 && box.handle;
-    CHECK(bars == 6);
+    CHECK(bars == 4);  // (Dec 10 2026) hue, saturation, brightness and the knob (one size)
     size_t swatch = 0;
     for (const auto& [key, box] : look.boxes) swatch += key.rfind("nb:swatch-", 0) == 0 && box.handle;
     CHECK(swatch == 2);  // the shape and the frame
