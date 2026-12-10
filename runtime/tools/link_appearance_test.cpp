@@ -644,7 +644,7 @@ static void mixer() {
     for (const auto& c : p.draw()) {
         rects += c.kind == gsp::Command::Rect;
         tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab@", 0) == 0;
-        hex |= c.kind == gsp::Command::Text && c.text == "#111DFF";
+        hex |= c.kind == gsp::Command::Text && c.text.find("#111DFF") != std::string::npos;  // (Dec 9 2026: in the message font)
         ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
         red |= c.kind == gsp::Command::Text && c.text.find("Red") != std::string::npos;
         put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
@@ -832,7 +832,7 @@ static void own_pictures() {
     int lines2 = 0;
     circles = 0;
     for (const auto& c : d) lines2 += c.kind == Command::Line && c.thickness == 3.5f, circles += c.kind == Command::Circle || c.kind == Command::CircleOutline;
-    CHECK(boxes(d, "nb:plus") == 1 && lines2 == 0 && circles == 6);  // (the stick's 2, each outfit plate's round ends)
+    CHECK(boxes(d, "nb:plus") == 0 && lines2 == 0 && circles == 6);  // (Dec 9 2026: the "+" is text)  // (the stick's 2, each outfit plate's round ends)
     pg::Page::has_picture = nullptr;
     // the game's own colours: an area left alone shows its colour as a filled circle, the mixer starts from it
     {

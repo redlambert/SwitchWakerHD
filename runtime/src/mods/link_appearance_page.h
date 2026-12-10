@@ -68,6 +68,10 @@ struct Layout {
     // (Dec 9 2026, the Outfits mockup) an outfit's name, and its colours as circles on a dark plate (from the row's left)
     float outfit_name_x = 12, outfit_plate_x = 170, outfit_plate_y = 8.3f, outfit_plate_w = 200, outfit_plate_h = 30;
     float outfit_chip_r = 8.5f, outfit_chip_inset = 22;
+    // (Dec 9 2026) which font each group of texts is drawn in: 0 the game's menu (header) font, 1 its message font
+    // (CKingMsg: the talks', the item menu Info box's; RocknRoll in the HD game). Alec (21:26): the mockups use it for
+    // everything except the two tab headers (COLORS, OUTFITS)
+    float title_font = 1, tab_font = 0, label_font = 1, value_font = 1, button_font = 1, hint_font = 1, mix_font = 1;
     float hint_y = 659.5f, hint_size = 20, stick_w = 32, stick_h = 27, stick_y = 653, hint_arrow = 8, hint_gap = 8, hint_text_gap = 14;
     float button_x = 824, button2_x = 1043, button_y = 587, button_w = 194, button_h = 45;
     float button_text_size = 25, button_text_y = 12.5f, button_text_bold = 0;
@@ -117,6 +121,9 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"outfit-name-x", &Layout::outfit_name_x}, {"outfit-plate-x", &Layout::outfit_plate_x}, {"outfit-plate-y", &Layout::outfit_plate_y},
         {"outfit-plate-w", &Layout::outfit_plate_w}, {"outfit-plate-h", &Layout::outfit_plate_h}, {"outfit-chip-r", &Layout::outfit_chip_r},
         {"outfit-chip-inset", &Layout::outfit_chip_inset},
+        {"title-font", &Layout::title_font}, {"tab-font", &Layout::tab_font}, {"label-font", &Layout::label_font},
+        {"value-font", &Layout::value_font}, {"button-font", &Layout::button_font}, {"hint-font", &Layout::hint_font},
+        {"mix-font", &Layout::mix_font},
         {"hint-y", &Layout::hint_y}, {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
         {"stick-y", &Layout::stick_y}, {"hint-arrow", &Layout::hint_arrow}, {"hint-gap", &Layout::hint_gap},
         {"hint-text-gap", &Layout::hint_text_gap},
@@ -407,7 +414,7 @@ public:
             if (!ink) ink = on ? colors.tab : colors.tab_off;
             const uint32_t edge = t == kColorsTab ? (on ? colors.tab_colors_outline : colors.tab_colors_off_outline)
                                                   : (on ? colors.tab_outfits_outline : colors.tab_outfits_off_outline);
-            const std::string text = edged(gsp::bold(label), edge);
+            const std::string text = face(edged(gsp::bold(label), edge), L.tab_font);
             const float size = fit(text, L.tab_text_size, L.tab_w - 12);
             const float cx = tab_x(t) + L.tab_w / 2 + L.tab_text_x;
             out.push_back(P::text(cx - width(text, size) / 2, L.tab_y + L.tab_text_y + (L.tab_text_size - size) / 2, size, ink, text));
@@ -646,7 +653,7 @@ private:
     void label(std::vector<Command>& out, float x, float y, const std::string& name, bool sel, uint32_t ink = 0) const {
         const Layout& L = layout();
         const bool b = sel && L.label_bold_selected > 0.5f;
-        out.push_back(gsp::Page::text(x, y + L.label_y, L.label_size, ink ? ink : colors.text, b ? gsp::bold(name) : name));
+        out.push_back(gsp::Page::text(x, y + L.label_y, L.label_size, ink ? ink : colors.text, face(b ? gsp::bold(name) : name, L.label_font)));
     }
     // (Dec 9 2026) the value box of a Colors row at y: the player's hex-box picture tinted with the colour (white where
     // the colour goes) and hex-frame over it, else a box in the colour with a darker border; the hex code on it
@@ -667,7 +674,7 @@ private:
             out.push_back(P::rect(x + 3, by + 3, w - 6, h - 6, (fill << 8) | 0xFF));
         }
         if (picture("nb:hex-frame")) out.push_back(P::box("nb:hex-frame", x, by, w, h));
-        const std::string text = edged(gsp::bold(known ? hex_code(rgb) : texts.original), colors.label_outline);
+        const std::string text = face(edged(gsp::bold(known ? hex_code(rgb) : texts.original), colors.label_outline), L.value_font);
         const float size = fit(text, L.value_text_size, w - 12);
         out.push_back(P::text(x + (w - width(text, size)) / 2, y + L.value_text_y + (L.value_text_size - size) / 2, size,
                               colors.label, text));
@@ -700,8 +707,9 @@ private:
         if (menu_ >= 0 && size_t(menu_) < outfits.size()) return draw_menu(out);
         const int worn = outfit_index(), n = rows();
         if (outfits.empty() && !can_add()) {
-            const float w = width(texts.no_outfit, layout().label_size);
-            out.push_back(P::text(kRowX + (kRowW - w) / 2, list_y(0) + layout().label_y, layout().label_size, colors.text_soft, texts.no_outfit));
+            const std::string t = face(texts.no_outfit, layout().label_font);
+            const float w = width(t, layout().label_size);
+            out.push_back(P::text(kRowX + (kRowW - w) / 2, list_y(0) + layout().label_y, layout().label_size, colors.text_soft, t));
             return;
         }
         for (int i = 0; i < kListRows && top_ + i < n; i++) {
@@ -710,17 +718,9 @@ private:
             const bool sel = r == row_;
             if (layout().row_lines > 0.5f && i && !sel && r != row_ + 1) rule(out, y);
             if (r == new_row()) {
-                // (Dec 9 2026, the Outfits mockup) "+ Add new outfit" in the soft colour, at the names' place (the
-                // player's plus picture in place of the "+" when there is one)
-                const Layout& L = layout();
-                float x = kRowX + L.outfit_name_x;
-                if (picture("nb:plus")) {
-                    const float cy = y + kRowH / 2;
-                    out.push_back(P::box("nb:plus", x, cy - kPlusBox / 2, kPlusBox, kPlusBox));
-                    label(out, x + kPlusBox + 6, y, texts.new_outfit, sel, colors.text_soft);
-                } else {
-                    label(out, x, y, "+ " + texts.new_outfit, sel, colors.text_soft);
-                }
+                // (Dec 9 2026, the Outfits mockup) "+ Add new outfit" in the soft colour, at the names' place; (21:27) the
+                // "+" a character in the same font as the words, never the plus picture
+                label(out, kRowX + layout().outfit_name_x, y, "+ " + texts.new_outfit, sel, colors.text_soft);
                 continue;
             }
             outfit_row(out, outfits[size_t(r)], y, sel, r == worn);
@@ -736,7 +736,7 @@ private:
         rule(out, list_y(1));
         int first = 0;
         if (confirm_) {
-            out.push_back(P::text(kRowX + 12, option_y(0) + 12, 22, colors.text, texts.delete_ask));
+            out.push_back(P::text(kRowX + 12, option_y(0) + layout().label_y, layout().label_size, colors.text, face(texts.delete_ask, layout().label_font)));
             first = 1;
         }
         for (int k = 0; k < options(); k++) {
@@ -747,8 +747,9 @@ private:
             const float y = option_y(first + k);
             const bool dim = !confirm_ && ((k == kWearOption && look_ == o.look) || (k == kSaveOption && (look_.empty() || look_ == o.look)));
             out.push_back(P::box(sel ? "nb:plate-on" : "nb:plate", kRowX + 40, y + 4, kRowW - 80, kRowH - 8));
-            const float w = width(gsp::bold(label), 21);
-            out.push_back(P::text(kRowX + (kRowW - w) / 2, y + 11, 21, dim ? colors.text_soft : colors.button, gsp::bold(label)));
+            const std::string t = face(label, layout().button_font);
+            const float w = width(t, layout().label_size);
+            out.push_back(P::text(kRowX + (kRowW - w) / 2, y + layout().label_y, layout().label_size, dim ? colors.text_soft : colors.button, t));
         }
     }
 
@@ -839,7 +840,7 @@ private:
         const float hx = std::min(tab_x(0), tab_x(1)), hw = std::max(tab_x(0), tab_x(1)) + L.tab_w - hx;
         out.push_back(P::box(picture("nb:tab-colors-on") ? "nb:tab-colors-on" : "nb:tab-on", hx, L.tab_y, hw, L.tab_h));
         {
-            const std::string text = edged(gsp::bold(name), colors.tab_colors_outline);
+            const std::string text = face(edged(gsp::bold(name), colors.tab_colors_outline), L.tab_font);
             const uint32_t ink = colors.tab_colors ? colors.tab_colors : colors.tab;
             const float size = fit(text, L.tab_text_size, hw - 2 * (L.chip_r * 2 + 30));
             const float tw = width(text, size), cx = hx + hw / 2;
@@ -863,12 +864,12 @@ private:
         hex[0] = '#';
         for (int i = 0; i < 6; i++) hex[1 + i] = digits[rgb >> (20 - 4 * i) & 0xF];
         hex[7] = 0;
-        out.push_back(P::text(cx - width(hex, L.mix_hex_size) / 2, kSwatchY + kSwatchR + 10, L.mix_hex_size, colors.hex, hex));
+        out.push_back(P::text(cx - width(face(hex, L.mix_font), L.mix_hex_size) / 2, kSwatchY + kSwatchR + 10, L.mix_hex_size, colors.hex, face(hex, L.mix_font)));
         for (int b = 0; b < 3; b++) {
             const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
             const bool sel = b == mix_bar_;
             out.push_back(P::text(kRowX + 12, y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text,
-                                  sel ? gsp::bold(texts.channels[b]) : texts.channels[b]));
+                                  face(sel ? gsp::bold(texts.channels[b]) : texts.channels[b], L.mix_font)));
             // (Dec 6 2026) the player's pictures: the track, then the fill up to the value
             const bool own_track = has_picture && has_picture(kTrackBoxes[b]);
             const bool art_track = own_track || (has_picture && has_picture("nb:bar-track"));
@@ -897,7 +898,7 @@ private:
                     out.push_back(P::rect(kx - 2, ay - 2, 4, kArtTrackH + 4, 0xFFFFFFFF));
                 }
                 const std::string value = std::to_string(v);
-                out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, gsp::bold(value)));
+                out.push_back(P::text(kRowX + kRowW - 12 - width(face(gsp::bold(value), L.mix_font), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, face(gsp::bold(value), L.mix_font)));
                 continue;
             }
             // the track: black to the bar's own full colour (pure red, green or blue), the same whatever the colour
@@ -913,7 +914,7 @@ private:
             out.push_back(P::rect(kx - 4, ty - 7, 8, kTrackH + 14, 0x000000FF));
             out.push_back(P::rect(kx - 2, ty - 5, 4, kTrackH + 10, 0xFFFFFFFF));
             const std::string value = std::to_string(channel(rgb, b));
-            out.push_back(P::text(kRowX + kRowW - 12 - width(gsp::bold(value), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, gsp::bold(value)));
+            out.push_back(P::text(kRowX + kRowW - 12 - width(face(gsp::bold(value), L.mix_font), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, face(gsp::bold(value), L.mix_font)));
         }
         {  // the cursor: the game's brackets around the bar or button chosen
             const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
@@ -923,7 +924,7 @@ private:
                 cursor(out, kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k);
         }
         {
-            const std::string text = edged(gsp::bold(texts.mix_hint), colors.hint_outline);
+            const std::string text = face(edged(gsp::bold(texts.mix_hint), colors.hint_outline), L.mix_font);
             const float size = fit(text, L.hint_size, L.window_w - 40);
             out.push_back(P::text(L.window_x + (L.window_w - width(text, size)) / 2, kHintY, size, colors.hint, text));
         }
@@ -984,6 +985,10 @@ private:
         }
         out.push_back(gsp::Page::text(x + 32, y + 4, 20, colors.prompt, gsp::bold(what)));
     }
+    // (Dec 9 2026) a text in the game's message font when `message` (a *-font of 1 in layout.json), else as it is
+    static std::string face(const std::string& text, float message) {
+        return message > 0.5f ? story_notebook::font::kMessage + text : text;
+    }
     // (Dec 9 2026, Custom Looks) a bold text with its own border colour (RRGGBBAA; 0: the page's usual)
     static std::string edged(const std::string& text, uint32_t outline) {
         return outline ? story_notebook::font::outlined(text, outline >> 8) : text;
@@ -996,7 +1001,7 @@ private:
     // the title, centred in the window
     void title(std::vector<Command>& out, const std::string& what) const {
         const Layout& L = layout();
-        const std::string text = edged(gsp::bold(what), colors.title_outline);
+        const std::string text = face(edged(gsp::bold(what), colors.title_outline), L.title_font);
         const float size = fit(text, L.title_size, L.window_w - 60);
         out.push_back(gsp::Page::text(L.window_x + (L.window_w - width(text, size)) / 2 + L.title_x, L.title_y, size, colors.title, text));
     }
@@ -1017,7 +1022,7 @@ private:
     void bottom_button(std::vector<Command>& out, int b, bool on, const std::string& label) const {
         const Layout& L = layout();
         out.push_back(gsp::Page::box(on ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
-        std::string text = L.button_text_bold > 0.5f ? edged(gsp::bold(label), colors.button_outline) : label;
+        std::string text = face(L.button_text_bold > 0.5f ? edged(gsp::bold(label), colors.button_outline) : label, L.button_font);
         const float size = fit(text, L.button_text_size, kButtonW - 16);
         out.push_back(gsp::Page::text(button_x(b) + (kButtonW - width(text, size)) / 2, kButtonY + L.button_text_y + (L.button_text_size - size) / 2,
                                       size, colors.button, text));
@@ -1027,7 +1032,7 @@ private:
     void rotate_hint(std::vector<Command>& out, const std::string& what) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        const std::string text = edged(gsp::bold(what), colors.hint_outline);
+        const std::string text = face(edged(gsp::bold(what), colors.hint_outline), L.hint_font);
         const float a = L.hint_arrow, tw = width(text, L.hint_size);
         const float total = a + L.hint_gap + L.stick_w + L.hint_gap + a + L.hint_text_gap + tw;
         float x = L.window_x + (L.window_w - total) / 2;

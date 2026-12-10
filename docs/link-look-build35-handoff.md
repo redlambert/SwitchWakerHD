@@ -345,3 +345,16 @@ the row's left, its 8 colours as circles on a dark plate with pointed / round en
 - the worn outfit's plate: outfit-colors-on.png, else outfit-colors.png, else the dark plate
 - outfit-colors.png size at 1.5: 300 x 45
 - tests: 1097 checks pass
+
+### Build 39c: the game's message font (RocknRoll) for everything but the tab headers (Dec 9 2026, 21:25)
+
+Alec: the mod's menus should use the game's other font, the one of NPC text, buttons and non-headers (RocknRoll One
+in the HD game). The port already draws a line in the game's message font (CKingMsg) when it starts with kMessage
+(story_notebook_font.h; the Story Notebook uses it), and measures it in that font. 21:26: his mockups use it for
+everything except the two tab headers.
+- Layout keys title-font, tab-font, label-font, value-font, button-font, hint-font, mix-font: 1 the message font,
+  0 the menu font. Defaults: all 1 except tab-font 0 (COLORS, OUTFITS, and the mixer's area name on the banner)
+- 21:27: "+ Add new outfit": the "+" is a character in the same font as the words, never the plus picture
+- also his colors.json from the mockups' pixels (sent at 21:23, not in the repo): title C5CDCC / 283C3A, text 030303,
+  text-soft 7C7B7B, COLORS 00117C and OUTFITS 094656 (both with F6F3E1 borders, the same shown or not), hex codes
+  FFFFFF / 000000, buttons 1E2806, Rotate BABCB9 / 101C0A (the border a guess), outfit-plate 030303
