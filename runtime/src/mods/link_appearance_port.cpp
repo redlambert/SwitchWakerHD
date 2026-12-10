@@ -553,6 +553,18 @@ const ColorKey kColorKeys[] = {
     {"arrows", &page::Page::Colors::arrows},         {"line", &page::Page::Colors::line},
     {"cursor", &page::Page::Colors::cursor},         {"cursor-outline", &page::Page::Colors::cursor_outline},
     {"button-letter", &page::Page::Colors::button_letter},
+    // (Dec 9 2026, Custom Looks) each tab's name, shown and not; a bold text's own border (0 or left out: the usual);
+    // the value box's hex code is "color-label"; the right stick's knob and letter when there is no stick.png
+    {"tab-colors", &page::Page::Colors::tab_colors},           {"tab-colors-off", &page::Page::Colors::tab_colors_off},
+    {"tab-outfits", &page::Page::Colors::tab_outfits},         {"tab-outfits-off", &page::Page::Colors::tab_outfits_off},
+    {"title-outline", &page::Page::Colors::title_outline},     {"tab-colors-outline", &page::Page::Colors::tab_colors_outline},
+    {"tab-colors-off-outline", &page::Page::Colors::tab_colors_off_outline},
+    {"tab-outfits-outline", &page::Page::Colors::tab_outfits_outline},
+    {"tab-outfits-off-outline", &page::Page::Colors::tab_outfits_off_outline},
+    {"color-label-outline", &page::Page::Colors::label_outline}, {"hint-outline", &page::Page::Colors::hint_outline},
+    {"button-outline", &page::Page::Colors::button_outline},
+    {"stick", &page::Page::Colors::stick},                     {"stick-letter", &page::Page::Colors::stick_letter},
+    {"outfit-plate", &page::Page::Colors::outfit_plate},
 };
 void list_sized_files();
 void read_colors() {
@@ -623,6 +635,93 @@ void read_originals() {
     }
 }
 
+// (Dec 9 2026, Custom Looks) the page's places, sizes and words from the player's assets/ui/layout.json (the edit
+// folder; read each time the page opens, like colors.json): {"window-x": 795, "title-size": 26, "text-title":
+// "Custom Looks", "area-hair": "Hair", ...}. A number key left out keeps the build's own (the mockup's); every key
+// and its value now is written to ui-export/link-appearance/layout-defaults.json each time the page opens, and
+// build.py makes the PC's assets\ui\layout.json from it when there is none yet
+struct TextKey {
+    const char* key;
+    std::string page::Page::Texts::*field;
+};
+const TextKey kTextKeys[] = {
+    {"text-title", &page::Page::Texts::title},     {"text-colors", &page::Page::Texts::colors},
+    {"text-outfits", &page::Page::Texts::outfits}, {"text-reset", &page::Page::Texts::reset},
+    {"text-save", &page::Page::Texts::done},       {"text-rotate", &page::Page::Texts::turn},
+    {"text-original", &page::Page::Texts::original}, {"text-mix", &page::Page::Texts::mix},
+    {"text-mix-hint", &page::Page::Texts::mix_hint}, {"text-ok", &page::Page::Texts::ok},
+    {"text-put-back", &page::Page::Texts::put_back}, {"text-no-outfits", &page::Page::Texts::no_outfit},
+    {"text-new-outfit", &page::Page::Texts::new_outfit},
+};
+std::string json_quote(const std::string& v) {
+    std::string o = "\"";
+    for (char ch : v) {
+        if (ch == '"' || ch == '\\') o += '\\';
+        o += ch;
+    }
+    return o + "\"";
+}
+void write_layout_defaults() {
+    const page::Layout& L = page::layout();
+    std::string j = "{\n";
+    char b[96];
+    for (const page::LayoutKey& k : page::layout_keys()) {
+        std::snprintf(b, sizeof b, "  \"%s\": %g,\n", k.key, double(L.*(k.field)));
+        j += b;
+    }
+    for (const TextKey& k : kTextKeys) j += "  \"" + std::string(k.key) + "\": " + json_quote(g_page.texts.*(k.field)) + ",\n";
+    for (int i = 0; i < kSlots; i++)
+        j += "  \"area-" + std::string(slot_id(Slot(i))) + "\": " +
+             json_quote(size_t(i) < g_page.area_names.size() ? g_page.area_names[size_t(i)] : std::string(slot_label(Slot(i)))) +
+             (i + 1 < kSlots ? ",\n" : "\n");
+    j += "}\n";
+    // written on a thread of its own (the card is slow: never on the game's thread)
+    std::thread([j] {
+        const std::string dir = host::config_dir() + "/ui-export/link-appearance";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream(dir + "/layout-defaults.json") << j;
+    }).detach();
+}
+void read_layout() {
+    page::Layout& L = page::layout();
+    L = page::Layout{};
+    std::span<const uint8_t> bytes;
+    int numbers = 0, words = 0;
+    if (guestbuiltin::package_file("builtin:link-appearance", "assets/ui/layout.json", bytes)) {
+        mods::json::Value v;
+        bool ok = true;
+        try {
+            v = mods::json::parse(std::string(bytes.begin(), bytes.end()));
+        } catch (const std::exception& e) {
+            LOG("[appearance] assets/ui/layout.json is not read: %s (the build's own layout is used)", e.what());
+            ok = false;
+        }
+        if (ok) {
+            for (const auto& [key, value] : v.object) {
+                bool used = false;
+                for (const page::LayoutKey& k : page::layout_keys())
+                    if (key == k.key && value.type == mods::json::Value::Number && std::isfinite(value.number)) {
+                        L.*(k.field) = float(value.number), used = true, numbers++;
+                    }
+                for (const TextKey& k : kTextKeys)
+                    if (key == k.key && value.type == mods::json::Value::String) g_page.texts.*(k.field) = value.string(), used = true, words++;
+                for (int i = 0; i < kSlots && !used; i++)
+                    if (key == "area-" + std::string(slot_id(Slot(i))) && value.type == mods::json::Value::String && size_t(i) < g_page.area_names.size())
+                        g_page.area_names[size_t(i)] = value.string(), used = true, words++;
+                if (!used) LOG("[appearance] layout.json: \"%s\" is not used (not a known name, or a number / text where the other is wanted)", key.c_str());
+            }
+        }
+    }
+    L.derive();
+    static int told = -1;
+    if (numbers * 1000 + words != told) {
+        told = numbers * 1000 + words;
+        LOG("[appearance] layout.json: %d number(s) and %d word(s) of yours%s", numbers, words,
+            bytes.empty() ? " (no layout.json: the build's own layout)" : "");
+    }
+    write_layout_defaults();
+}
 void texts() {
     read_colors();
     read_originals();
@@ -630,11 +729,12 @@ void texts() {
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
     t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left/Right: change   L/R: 10 at a time");
     t.channels[0] = tr("Red"), t.channels[1] = tr("Green"), t.channels[2] = tr("Blue");
-    t.new_outfit = tr("New outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
+    t.new_outfit = tr("Add new outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();
-    t.title = tr("Link's look"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Original look"), t.done = tr("Done");
-    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Right stick: turn");
+    // (Dec 9 2026, Custom Looks) the mockup's words
+    t.title = tr("Custom Looks"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Reset"), t.done = tr("Save");
+    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("COLORS"), t.outfits = tr("OUTFITS");
     g_page.area_names.clear(), g_page.colour_names.clear();
     for (int i = 0; i < kSlots; i++) {
         g_page.area_names.push_back(tr(slot_label(Slot(i))));
@@ -642,6 +742,11 @@ void texts() {
         for (const Preset& p : presets(Slot(i))) names.push_back(tr(p.name));
         g_page.colour_names.push_back(names);
     }
+    // (Dec 9 2026) the mockup's names for two areas
+    if (size_t(Slot::kTunic) < g_page.area_names.size()) g_page.area_names[size_t(Slot::kTunic)] = tr("Tunic + Cap");
+    for (int i = 0; i < kSlots; i++)
+        if (std::string(slot_id(Slot(i))) == "buckle" || std::string(slot_id(Slot(i))) == "belt") g_page.area_names[size_t(i)] = tr("Belt Buckle");
+    read_layout();  // (Dec 9 2026) the player's layout.json: places, sizes and words
 }
 
 void sound(Cpu* c, Sound s) {

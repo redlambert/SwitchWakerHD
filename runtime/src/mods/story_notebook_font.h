@@ -96,7 +96,7 @@ struct Face {
 inline int line_pixels(const Face& f, const std::string& text) {
     int w = 0;
     for (uint32_t cp : codes(text))
-        if (cp >= 0xE0F0 && cp <= 0xE0FF) continue;  // a style code (kBold)
+        if (cp >= 0xE0E0 && cp <= 0xE0FF) continue;  // a style code (kBold, (Dec 9) an outline colour)
         else
         if (const game_glyph::Glyph* g = f.find(cp)) w += g->advance;
     return w;
@@ -140,10 +140,45 @@ inline game_glyph::Bitmap button_picture(const game_glyph::Glyph* icon, int face
 // A line that starts with kMessage is drawn in the game's message font (CKingMsg, the font of its
 // talks and of the item menu's Info box) instead of its menu font.
 inline const std::string kBold = "\xEE\x83\xB1", kMessage = "\xEE\x83\xB2";  // U+E0F1, U+E0F2
-inline bool style_code(uint32_t cp) { return cp >= 0xE0F0 && cp <= 0xE0FF; }
+// (Dec 9 2026) a bold line's own border colour: kOutlineColour then six digits, each U+E0E0 + its value (0-F),
+// RRGGBB; appended to the line (outlined()). Without it the border is g_outline_light_text / g_outline_dark_text
+inline const std::string kOutlineColour = "\xEE\x83\xB3";  // U+E0F3
+inline bool style_code(uint32_t cp) { return cp >= 0xE0E0 && cp <= 0xE0FF; }
+inline std::string outlined(const std::string& text, uint32_t rgb) {
+    std::string out = text + kOutlineColour;
+    for (int i = 0; i < 6; i++) {
+        const uint32_t cp = 0xE0E0 + (rgb >> (20 - 4 * i) & 0xF);  // U+E0E0..E0EF: EE 83 A0..AF
+        out += char(0xEE), out += char(0x83), out += char(0x80 | (cp & 0x3F));
+    }
+    return out;
+}
 inline std::string plain_text(std::string text) {
     while (text.size() >= 3 && (text.rfind(kBold, 0) == 0 || text.rfind(kMessage, 0) == 0)) text = text.substr(3);
-    return text;
+    // (Dec 9 2026) the outline colour's codes too (they are not letters)
+    std::string out;
+    for (size_t i = 0; i < text.size();) {
+        const size_t at = i;
+        const unsigned char c = (unsigned char)text[i];
+        const size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+        uint32_t cp = 0;
+        if (n == 3 && i + 3 <= text.size()) cp = (uint32_t(c & 0x0F) << 12) | (uint32_t((unsigned char)text[i + 1] & 0x3F) << 6) | ((unsigned char)text[i + 2] & 0x3F);
+        i += n;
+        if (!style_code(cp)) out.append(text, at, std::min(n, text.size() - at));
+    }
+    return out;
+}
+// the border colour a line asks for (kOutlineColour), or -1
+inline int64_t outline_of(const std::vector<uint32_t>& cps) {
+    for (size_t i = 0; i + 6 < cps.size(); i++)
+        if (cps[i] == 0xE0F3) {
+            uint32_t rgb = 0;
+            for (int k = 1; k <= 6; k++) {
+                if (cps[i + k] < 0xE0E0 || cps[i + k] > 0xE0EF) return -1;
+                rgb = (rgb << 4) | (cps[i + k] - 0xE0E0);
+            }
+            return rgb;
+        }
+    return -1;
 }
 inline bool has_style(const std::string& text, const std::string& code) {
     for (size_t i = 0; i + 3 <= text.size() && (text.compare(i, 3, kBold) == 0 || text.compare(i, 3, kMessage) == 0); i += 3)
@@ -445,7 +480,9 @@ private:
         const Face* second = message ? &main : fallback;
         const float fill[3] = {float(rgb >> 16 & 255), float(rgb >> 8 & 255), float(rgb & 255)};
         const bool light = fill[0] * 0.3f + fill[1] * 0.59f + fill[2] * 0.11f > 140.0f;
-        const uint32_t ol = light ? g_outline_light_text.load(std::memory_order_relaxed) : g_outline_dark_text.load(std::memory_order_relaxed);
+        const int64_t own = outline_of(codes(text));  // (Dec 9 2026) the line's own border colour
+        const uint32_t ol = own >= 0 ? uint32_t(own)
+                            : light ? g_outline_light_text.load(std::memory_order_relaxed) : g_outline_dark_text.load(std::memory_order_relaxed);
         const float border[3] = {float(ol >> 16 & 255), float(ol >> 8 & 255), float(ol & 255)};
         // plain text keeps the letters, bold text draws the border in the border colour around them
         const int margin = 2, stride = w + 2 * margin + 2;

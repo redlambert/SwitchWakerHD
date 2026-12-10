@@ -284,3 +284,64 @@ dialogue is up: lit only by the lamps around him, warm, a moderate pool of light
 
 ### Build
 Changes wwhd.nro: the full game build.
+
+## Build 39: Custom Looks, the colour page redesign (Dec 9 2026, 20:05)
+
+Alec's mockup (New_UI_sidebyside.png, his own; not in game) to make the page look like the game's other menus. His
+answers: every row gets its colour circle and a hex box (the mockup's white rows were unfinished); the value box
+always shows the hex code and Left / Right do nothing on the rows (A opens the mixer); the art is his own PNGs; every
+place, size, text size and word comes from a file on the SD card. 20:08: the Outfits tab looks like the mockup's
+OUTFITS while Colors is shown; on R its own teal banner (same as the blue one) turns on and the blue one goes away.
+
+- `runtime/src/mods/link_appearance_page.h`
+  - `Layout` (every number of the page, defaults measured from the mockup at 0.987 mockup pixels a page unit: window
+    795,15 471x687; paper 824,155 413x410; title centred, size 26; tabs 807 / 1057, y 86, 195x86, text 42; L / R
+    43x23 centred above each tab; rows from y 173.4, 46.6 apart, from x 840, 378 wide; circle at +20 r 12; name at
+    +45 size 21; value box at +208, 165x35, hex size 22; buttons 824 / 1043, y 587, 194x45, text 25 plain; Rotate
+    line at y 653-680), `layout_keys()` its names in layout.json; the old k* names follow it
+  - the shown tab: its own picture `tab-colors-on` / `tab-outfits-on` (else the game's `tab-on`); the other tab its
+    name only (or `tab-colors` / `tab-outfits` if he has a picture for it). The mixer's header: the Colors banner
+    across both tabs' places with the area's circle and name
+  - value box: `hex-box` tinted with the colour (white where the colour goes, greys stay darker) and `hex-frame`
+    over it; without pictures a box in the colour with a border 62% as bright; the hex code bold white (an area on
+    the game's own colour shows that colour; "Original" while it isn't known)
+  - "< R > Rotate": the arrow pictures (or lines), `stick` (or a grey knob with R), the word; centred in the window
+  - no B / A prompts (B still closes; nothing to tap for Back); no lines between rows (`row-lines` 1 brings them)
+  - Colors defaults from the mockup (text 262626, title / Rotate D9D9D9, tab shown FFFFFF, Colors off 1E2C6E,
+    Outfits off 1E5A5C, hex FFFFFF, buttons 24331A) and each bold text's own border colour (*_outline)
+  - Left / Right on a Colors row: nothing; a tap on the value box opens the mixer
+- `runtime/src/mods/story_notebook_font.h`: a bold line's own border colour (kOutlineColour U+E0F3 + six digits
+  U+E0E0-E0EF appended; `outlined()`); style codes now U+E0E0-E0FF
+- `runtime/src/mods/ui_skin.h`: tab-colors-on, tab-outfits-on, tab-colors, tab-outfits, hex-box, hex-frame, stick
+  (his own pictures only; stick scaled whole)
+- `runtime/src/mods/link_appearance_port.cpp`: `read_layout` (assets/ui/layout.json each page open: numbers, "text-*"
+  words, "area-<id>" names; unknown keys logged), `write_layout_defaults` (ui-export/link-appearance/
+  layout-defaults.json, off the game's thread); colors.json's new names (tab-colors, tab-colors-off, tab-outfits,
+  tab-outfits-off, title-outline, tab-colors-outline, tab-colors-off-outline, tab-outfits-outline,
+  tab-outfits-off-outline, color-label-outline, hint-outline, button-outline, stick, stick-letter); words: Custom
+  Looks, COLORS, OUTFITS, Reset, Save, Rotate, Tunic + Cap, Belt Buckle
+- `tools/pc/build.py`: makes wwhd-mods\link-appearance-edit\assets\ui\layout.json from the game's
+  layout-defaults.json when there is none (then copied to the card with the pictures). Once it exists, the build's
+  own defaults no longer reach the keys it holds
+- `runtime/tools/link_appearance_test.cpp`: updated to the new page (1081 checks pass)
+
+His colors.json still applies on top: a "text", "title", "tab", "color-label" or "button" set for the old grey page
+wins over the mockup's colours.
+
+Picture sizes at 1.5 pixels a page unit (1080p): window 707x1031, panel 620x615, tab banners 293x129, hex-box
+248x53, buttons 291x68, shoulder 65x35, stick 48x41 (layout-colors.json lists each box's size as drawn)
+
+### Build
+Changes wwhd.nro: the full game build.
+
+### Build 39b: the Outfits tab from his outfits mockup (Dec 9 2026, 20:30)
+
+His second mockup (outfits_mockup.png): OUTFITS on its teal banner, COLORS dark blue text only; each outfit's name at
+the row's left, its 8 colours as circles on a dark plate with pointed / round ends, wider than the Colors value box
+(from row +170, 200 x 30, circles 8.5 radius, 22 in from each end); "+ Add new outfit" in grey at the names' place.
+"Shadow Link" with no plate in the mockup is taken as unfinished, like the first mockup's white rows.
+- Layout keys: outfit-name-x, outfit-plate-x, outfit-plate-y, outfit-plate-w, outfit-plate-h, outfit-chip-r,
+  outfit-chip-inset; colors.json: outfit-plate (the plate drawn without his outfit-colors.png, 161616)
+- the worn outfit's plate: outfit-colors-on.png, else outfit-colors.png, else the dark plate
+- outfit-colors.png size at 1.5: 300 x 45
+- tests: 1097 checks pass

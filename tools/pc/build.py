@@ -13,7 +13,7 @@
   5. stops if the Blender export report is older than the PC's export script (re-run it in Blender first), then
      the props' cache files (kit_models.py) and, with your painting in wwhd-mods\\dyer-paint, the dyer's colours
      (dyer_look.py)
-  6. copies it all to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json, props, your pictures (assets\\ui)
+  6. copies it all to the card: wwhd.nro, dyer_look.bin, the mod's manifest.json, props, your pictures and layout.json (assets\\ui)
      and the .kit-models files. The card must be in the PC (--card E:). Then the Story Notebook's model and townspeople's names
      (story_cache.py), which the Switch can't build itself
 Everything it prints also goes to D:\\SwitchWaking\\SwitchWakerHD\\logs\\build-<date>.txt: that file is what to send when anything fails.
@@ -105,6 +105,15 @@ def save_ui_export(wwhd):
                 shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
                 n += 1
         print("%s (%d files) saved: %s" % (what, n, dst))
+    # (Dec 9 2026, Custom Looks) the colour page's layout file for you to edit: made once from the one the game wrote
+    # (every place, size and word of the page as the build has them), when you have none yet. Copied to the card with
+    # your pictures (step 6); the game reads it each time the page opens
+    layout = os.path.join(g.EDIT, "assets", "ui", "layout.json")
+    defaults = os.path.join(g.ROOT, "ui-export", "link-appearance", "layout-defaults.json")
+    if not os.path.isfile(layout) and os.path.isfile(defaults):
+        os.makedirs(os.path.dirname(layout), exist_ok=True)
+        shutil.copy2(defaults, layout)
+        print("The colour page's layout file made for you to edit: %s" % layout)
 
 
 def wait_for_check(sha, no_wait):

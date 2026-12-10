@@ -39,7 +39,13 @@ inline const std::vector<std::string>& names() {
                                                "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
                                                "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
                                                "chip", "plus", "button", "shoulder",
-                                               "arrow-left", "scroll-arrow-up", "shoulder-left"};
+                                               "arrow-left", "scroll-arrow-up", "shoulder-left",
+                                               // (Dec 9 2026, Custom Looks) each tab's own banner when it is the one
+                                               // shown (and when not: drawn only if you have a picture for it), the
+                                               // value box (tinted with the area's colour) and a frame over it, and
+                                               // the right stick of the Rotate line
+                                               "tab-colors-on", "tab-outfits-on", "tab-colors", "tab-outfits",
+                                               "hex-box", "hex-frame", "stick"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -61,7 +67,7 @@ inline bool flipped(const std::string& name) { return flip_source(name) != name;
 // (Dec 6 2026) pictures scaled whole to the size drawn (round or pointed shapes: nine pieces would bend them)
 inline bool whole(const std::string& name) {
     const std::string n = flip_source(name);
-    return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" ||
+    return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" || n == "stick" ||
            n.rfind("swatch-", 0) == 0;
 }
 // a picture (straight RGBA) turned round: mirrored left-right, or upside down
@@ -77,6 +83,7 @@ inline std::vector<uint8_t> flip(const uint8_t* src, int w, int h, bool left_rig
 // (Dec 6 2026) the player's own pictures only: nothing of the game's to export
 inline bool player_only(const std::string& name) {
     return name.rfind("bar-", 0) == 0 || name.rfind("color-label", 0) == 0 || name.rfind("outfit-colors", 0) == 0 ||
+           name.rfind("tab-colors", 0) == 0 || name.rfind("tab-outfits", 0) == 0 || name.rfind("hex-", 0) == 0 ||
            name == "row-line" || name.rfind("swatch-", 0) == 0 || whole(name);
 }
 // the file name of a box's picture at one size
