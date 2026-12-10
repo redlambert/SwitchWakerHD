@@ -358,3 +358,13 @@ everything except the two tab headers.
 - also his colors.json from the mockups' pixels (sent at 21:23, not in the repo): title C5CDCC / 283C3A, text 030303,
   text-soft 7C7B7B, COLORS 00117C and OUTFITS 094656 (both with F6F3E1 borders, the same shown or not), hex codes
   FFFFFF / 000000, buttons 1E2806, Rotate BABCB9 / 101C0A (the border a guess), outfit-plate 030303
+
+### Build 39d: the cursor's brackets drawn at their own size (Dec 9 2026, 21:30)
+
+Alec: the cursor is a bit bugged; his cursor.png is 603 x 84 with 34 x 34 pixel brackets in its corners. It was drawn
+stretched as nine pieces to each pulsing size (game_look.cpp rounds the player's cursor to 16 pixel steps, then
+stretches it to the box): nine pieces keep a third of the smaller side, 28 pixels, so his brackets were cut and
+stretched. Now (with cursor.png, or his first size-named cursor picture) each quarter's drawn pixels are cut out
+(cursor_corners: the box around them) and drawn as cursor-tl / -tr / -bl / -br at their own size (pixels / 1.5),
+as far from their corner as in the picture, moving with the pulse. Logged once: "cursor.png (WxH): its brackets ...".
+Without cursor.png the brackets drawn as shapes, as before. tests: 1100 checks pass

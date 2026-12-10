@@ -802,8 +802,23 @@ static void own_pictures() {
     // a cursor picture of the player's wins over the colours
     pg::Page::has_picture = [](const std::string& box) { return box == "nb:cursor"; };
     CHECK(boxes(p.draw(), "nb:cursor") == 1);
+    // (Dec 9 2026) with the driver's brackets: four pieces at their own size, the same size however the cursor pulses
+    pg::Page::cursor_corner = [](int, float& w, float& h, float& dx, float& dy) { return w = 22, h = 22, dx = 1, dy = 1, true; };
+    {
+        auto d1 = p.draw();
+        p.tick(0.3f);
+        auto d2 = p.draw();
+        int n1 = 0;
+        bool same = true;
+        for (const auto& c : d1) n1 += c.kind == Command::Picture && c.text.rfind("nb:cursor-", 0) == 0;
+        for (const auto& c : d2)
+            if (c.kind == Command::Picture && c.text.rfind("nb:cursor-", 0) == 0) same &= c.w == 22 && c.h == 22;
+        CHECK(n1 == 4 && same && boxes(d1, "nb:cursor") == 0);
+    }
+    pg::Page::cursor_corner = nullptr;
     pg::Page::has_picture = nullptr;
-    for (const char* n : {"color-label", "color-label-on", "outfit-colors", "outfit-colors-on", "row-line", "swatch-shape", "swatch-frame"})
+    for (const char* n : {"color-label", "color-label-on", "outfit-colors", "outfit-colors-on", "row-line", "swatch-shape", "swatch-frame",
+                          "cursor-tl", "cursor-br"})
         CHECK(ui_skin::skinnable(n) && ui_skin::player_only(n));
     CHECK(!ui_skin::player_only("tab") && !ui_skin::player_only("cursor"));
     // the arrows (the left one mirrored), the colour circles (tinted; an area left as the game's own in its game colour) and the plus

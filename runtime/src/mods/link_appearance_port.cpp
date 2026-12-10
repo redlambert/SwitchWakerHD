@@ -879,7 +879,10 @@ std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w,
     }
     return skin_file(name + ".png");
 }
+std::shared_ptr<guestmods::hud::Pixels> cursor_picture();
 bool has_skin(const std::string& box) {
+    // (Dec 9 2026) the cursor's brackets come from cursor.png (any of its size-named ones too)
+    if (box.rfind("nb:cursor-", 0) == 0 || box.rfind("cursor-", 0) == 0) return cursor_picture() != nullptr;
     const std::string name = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
     if (!ui_skin::skinnable(name)) return false;
     if (skin_file(name + ".png")) return true;
@@ -912,6 +915,62 @@ bool fill_span(const std::string& box, float& from, float& to) {
     from = it->second.first, to = it->second.second;
     return true;
 }
+// (Dec 9 2026) the cursor's picture: cursor.png, else the player's first size-named cursor picture
+std::shared_ptr<guestmods::hud::Pixels> cursor_picture() {
+    if (auto p = skin_file("cursor.png")) return p;
+    if (!g_sized_listed) list_sized_files();
+    auto it = g_sized_files.find("cursor");
+    if (it != g_sized_files.end())
+        for (const auto& [w, h] : it->second)
+            if (auto p = skin_file(ui_skin::file_name("cursor", w, h))) return p;
+    return nullptr;
+}
+// each bracket of it: the box around the drawn (not transparent) pixels in its quarter of the picture
+struct CursorCorner {
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // picture pixels, x1 / y1 past the last
+    bool ok = false;
+};
+std::array<CursorCorner, 4> cursor_corners(const guestmods::hud::Pixels& p) {
+    static const guestmods::hud::Pixels* seen = nullptr;
+    static std::array<CursorCorner, 4> c;
+    if (seen == &p) return c;
+    seen = &p;
+    const int w = int(p.width), h = int(p.height), hw = w / 2, hh = h / 2;
+    for (int q = 0; q < 4; q++) {
+        const int ax = (q & 1) ? hw : 0, bx = (q & 1) ? w : hw, ay = (q & 2) ? hh : 0, by = (q & 2) ? h : hh;
+        CursorCorner k{bx, by, ax, ay, false};
+        for (int y = ay; y < by; y++)
+            for (int x = ax; x < bx; x++)
+                if (p.rgba[(size_t(y) * w + x) * 4 + 3]) k.x0 = std::min(k.x0, x), k.y0 = std::min(k.y0, y), k.x1 = std::max(k.x1, x + 1), k.y1 = std::max(k.y1, y + 1), k.ok = true;
+        c[size_t(q)] = k;
+    }
+    LOG("[appearance] cursor.png (%ux%u): its brackets %dx%d, %dx%d, %dx%d, %dx%d pixels, drawn at their own size", p.width, p.height,
+        c[0].x1 - c[0].x0, c[0].y1 - c[0].y0, c[1].x1 - c[1].x0, c[1].y1 - c[1].y0, c[2].x1 - c[2].x0, c[2].y1 - c[2].y0,
+        c[3].x1 - c[3].x0, c[3].y1 - c[3].y0);
+    return c;
+}
+bool cursor_corner(int q, float& w, float& h, float& dx, float& dy) {
+    const auto p = cursor_picture();
+    if (!p || q < 0 || q > 3) return false;
+    const CursorCorner k = cursor_corners(*p)[size_t(q)];
+    if (!k.ok) return false;
+    w = float(k.x1 - k.x0) / kSkinScale, h = float(k.y1 - k.y0) / kSkinScale;
+    dx = float((q & 1) ? int(p->width) - k.x1 : k.x0) / kSkinScale, dy = float((q & 2) ? int(p->height) - k.y1 : k.y0) / kSkinScale;
+    return true;
+}
+// one bracket's pixels, scaled whole to w x h
+std::shared_ptr<guestmods::hud::Image> cursor_piece(const std::string& name, int w, int h) {
+    const auto p = cursor_picture();
+    const int q = name == "cursor-tl" ? 0 : name == "cursor-tr" ? 1 : name == "cursor-bl" ? 2 : 3;
+    if (!p) return nullptr;
+    const CursorCorner k = cursor_corners(*p)[size_t(q)];
+    if (!k.ok) return nullptr;
+    const int cw = k.x1 - k.x0, ch = k.y1 - k.y0;
+    std::vector<uint8_t> cut(size_t(cw) * ch * 4);
+    for (int y = 0; y < ch; y++)
+        std::copy_n(&p->rgba[(size_t(k.y0 + y) * p->width + k.x0) * 4], size_t(cw) * 4, &cut[size_t(y) * cw * 4]);
+    return ui_skin::scaled(cut.data(), cw, ch, w, h);
+}
 void hook_skins() {
     static bool done = false;
     if (done) return;
@@ -919,9 +978,11 @@ void hook_skins() {
     g_look.has_custom = has_skin;
     page::Page::has_picture = has_skin;  // (Dec 6 2026) the mixer's bars
     page::Page::fill_span = fill_span;
+    page::Page::cursor_corner = cursor_corner;  // (Dec 9 2026) the cursor's brackets
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+        if (name.rfind("cursor-", 0) == 0) return cursor_piece(name, w, h);  // (Dec 9 2026)
         bool left_right = true;
         const auto p = skin_for(ui_skin::flip_source(name, &left_right), w, h);
         if (!p) return nullptr;

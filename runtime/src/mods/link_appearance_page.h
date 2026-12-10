@@ -479,6 +479,9 @@ public:
     // (Dec 6 2026) where a fill picture's fill is, as parts of its width (its first and last column that isn't
     // transparent): the value runs from one to the other. Unset or false: the whole width
     static inline bool (*fill_span)(const std::string& box, float& from, float& to) = nullptr;
+    // (Dec 9 2026) a bracket of the player's cursor.png (q: 0 top left, 1 top right, 2 bottom left, 3 bottom right):
+    // its size and how far it sits from its corner, in page units. Unset or false: the cursor as before
+    static inline bool (*cursor_corner)(int q, float& w, float& h, float& dx, float& dy) = nullptr;
 
 private:
     bool open_ = false;
@@ -1100,6 +1103,23 @@ private:
     // (Dec 6 2026) the cursor: the player's cursor picture, the game's brackets, or the brackets in colors.json's
     // colours (the same shapes as story_notebook_style.h draws, so the notebook's cursor is left alone)
     void cursor(std::vector<Command>& out, float x, float y, float w, float h) const {
+        // (Dec 9 2026) the player's cursor.png: its four brackets as four pictures at their own size (cursor-tl, -tr,
+        // -bl, -br: cut from it by the driver, cursor_corner), each kept as far from its corner as in the picture and
+        // moving with the pulse, never stretched (the whole picture stretched to each pulsing size bent the brackets)
+        if (picture("nb:cursor") && cursor_corner) {
+            static const char* kNames[4] = {"nb:cursor-tl", "nb:cursor-tr", "nb:cursor-bl", "nb:cursor-br"};
+            float cw[4], ch[4], dx[4], dy[4];
+            bool ok = true;
+            for (int q = 0; q < 4 && ok; q++) ok = cursor_corner(q, cw[q], ch[q], dx[q], dy[q]);
+            if (ok) {
+                for (int q = 0; q < 4; q++) {
+                    const bool right = q & 1, bottom = q & 2;
+                    const float px = right ? x + w - dx[q] - cw[q] : x + dx[q], py = bottom ? y + h - dy[q] - ch[q] : y + dy[q];
+                    out.push_back(gsp::Page::box(kNames[q], px, py, cw[q], ch[q]));
+                }
+                return;
+            }
+        }
         if ((!colors.cursor && !colors.cursor_outline) || picture("nb:cursor")) {
             out.push_back(gsp::Page::box("nb:cursor", x, y, w, h));
             return;
