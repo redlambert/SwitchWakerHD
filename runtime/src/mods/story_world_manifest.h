@@ -436,7 +436,8 @@ inline bool lines(const Value& v,std::string& text) {
 inline bool parse_models(const mods::json::Value& m,std::vector<ManifestModel>& out,std::string& why) {
     using namespace world_manifest;out.clear();const auto& list=m.get("models");
     if(list.type==Value::Null)return true;
-    if(list.type!=Value::Array||list.array.size()>8)return why="models must be a list of up to 8",false;
+    // (Dec 10 2026) up to 16 (was 8): what the mod actor's model index and a piece set allow (mod_actor.cpp)
+    if(list.type!=Value::Array||list.array.size()>16)return why="models must be a list of up to 16",false;
     std::vector<ManifestModel> parsed;
     for(const auto& v:list.array){
         if(!keys(v,{"id","source","kind","kit","material","materials"})||!id(v.get("id"))||v.get("source").type!=Value::String)return why="invalid model declaration",false;

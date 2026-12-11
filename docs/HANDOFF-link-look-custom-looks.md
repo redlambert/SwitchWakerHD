@@ -91,6 +91,18 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   cloud and bomb smoke are one-time bursts (he rejected looping them). Rooms 20 and 36 animate only water. Offered
   next: the lava bubbles game object in the pot (not built, he hasn't chosen)
 
+## Build 41 (Dec 10 evening): a mod may have 16 models
+- Build 40b's export (v43) wrote 9 models (steppe_water the 9th); the port refused the whole manifest ("World
+  manifest link-appearance: models must be a list of up to 8", game log 20:35): the dyer and every prop gone
+- story_world_manifest.h parse_models: up to 16 models (mod_actor.cpp already takes a model index up to 16 and piece
+  sets of up to 16 models); the editor's water check says 16 too; docs mod-editor.md and world-objects.md updated
+- export_dyer_props.py v44: MAX_MODELS = 16; over it the script writes no manifest.json (report says STOPPED), so
+  the mod is never refused for this again
+- Not checked: whether anything else in the port assumes 8 (the parse check was the only 8 found)
+- He asked whether the steppe water could use Outset's water instead (one model fewer): Outset's water materials in
+  his scene are SC_01_mizu, _v (swirl test_mizu_uzu_c) and _v_x (foam Txa_umi_kiwa_01), pond water; no falling
+  stream texture among them. Kept as its own model
+
 ## Open / next
 - He builds 39d, opens the page, runs build.py again to get layout.json, then reports what he sees (photos + log)
 - Night light (38), the whole redesign (39-39d) and the HSB mixer (40) still need his test

@@ -229,8 +229,8 @@ static bool plan_water(Host* host, const Value& manifest, const std::string& kin
                     if (users <= 1) count--;
                 }
             }
-    if (count > 8)
-        out.problems.push_back({"the mod would have " + std::to_string(count) + " models; a mod has at most 8 and a body of water takes two (remove one, or put it in another mod)", "models"});
+    if (count > 16)
+        out.problems.push_back({"the mod would have " + std::to_string(count) + " models; a mod has at most 16 and a body of water takes two (remove one, or put it in another mod)", "models"});
     if (replacing.empty()) {
         unsigned in_room = 0;
         for (const auto& a : manifest.get("actors").array)

@@ -8,7 +8,9 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v43"
+VERSION = "v44"
+# v44, Dec 10 2026: a mod may have 16 models (the port's limit, raised from 8 in the same build). Over it, the script
+# writes no manifest.json (the port would refuse the whole mod: the dyer and every prop gone, Dec 10 20:35 game log)
 # v43, Dec 10 2026: pieces cut from another room's export are found by their materials (KIT_BY_MATERIAL) and drawn
 # with that room: Diamond Steppe's waterfall and stream (SC_Water_HS_v... materials, sea room 36) go in the group
 # steppe_water, whatever their names (a name like Polygon1.001 used to put them in outset, a room without those
@@ -150,6 +152,8 @@ GROUPS = {
     # copy (beso_glow) takes its place
     "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl", "background": True},
 }
+# (v44) the port's limit on a mod's models (story_world_manifest.h parse_models); more and the whole mod is refused
+MAX_MODELS = 16
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
 # (v43) pieces cut from another room's export, found by their materials: a mesh whose every material starts with one
@@ -892,10 +896,11 @@ def main():
     for g in [g for g in GROUPS if g not in (WINDFALL_GROUP, "flame") and not any(v == g for v in taken.values())]:
         say("%s: no pieces left in the scene, so the group is left out" % g)
         GROUPS.pop(g)
-    if len(GROUPS) > 8:
-        say("WARNING: %d groups, but a mod has at most 8 models" % len(GROUPS))
+    if len(GROUPS) > MAX_MODELS:
+        say("STOPPED: %d groups, but a mod has at most %d models; manifest.json is NOT written (the port would refuse the "
+            "whole mod). Put fewer groups in the scene, then run the script again" % (len(GROUPS), MAX_MODELS))
     unassigned = sorted(o.name for o in candidates() if o.name not in taken and o.name not in LEFT_OUT)
-    say("Groups: %d of 8 models (%s)" % (len(GROUPS), ", ".join(GROUPS)))
+    say("Groups: %d of %d models (%s)" % (len(GROUPS), MAX_MODELS, ", ".join(GROUPS)))
     if unassigned:
         say("NOT EXPORTED (in no group): " + ", ".join(unassigned))
     say("Left out on purpose: " + ", ".join(sorted(LEFT_OUT)))
@@ -1590,6 +1595,9 @@ def main():
                 say("WARNING: model %s is not declared in manifest.json" % group)
         for m in sorted(declared - set(GROUPS)):
             say("WARNING: manifest.json declares model %s, which this script doesn't export" % m)
+        if len(manifest.get("models", [])) > MAX_MODELS:
+            say("STOPPED: manifest.json would declare %d models, over the port's %d: NOT written" % (len(manifest["models"]), MAX_MODELS))
+            return
         with open(MANIFEST, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, ensure_ascii=False)
             f.write("\n")
