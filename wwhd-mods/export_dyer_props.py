@@ -8,7 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v44"
+VERSION = "v45"
+# v45, Dec 12 2026: the windfall group gets "ignore_doors" (the port's new setting, same build): its wall pieces sunk into
+# the wall beside the door TGDR:KNOB00D:7 were inside the game's door space (3 m round the door, 0.5 to 4.5 m up),
+# so the game left the whole group out (Dec 12 16:05 game log); the doorway itself stays open. The report says so
 # v44, Dec 10 2026: a mod may have 16 models (the port's limit, raised from 8 in the same build). Over it, the script
 # writes no manifest.json (the port would refuse the whole mod: the dyer and every prop gone, Dec 10 20:35 game log)
 # v43, Dec 10 2026: pieces cut from another room's export are found by their materials (KIT_BY_MATERIAL) and drawn
@@ -156,6 +159,9 @@ GROUPS = {
 MAX_MODELS = 16
 # groups that may sit into Windfall's walls on purpose (the Outset pieces stay clipped into the wall behind them)
 IGNORE_WALLS = {"outset"}
+# (v45) groups allowed beside the island's doors: the game leaves their doors out of the placement check (the windfall
+# group, added when it is made; its pieces sit in the wall next to a doorway, not in it)
+IGNORE_DOORS = set()
 # (v43) pieces cut from another room's export, found by their materials: a mesh whose every material starts with one
 # of these goes in that group, drawn with that room (its materials, textures and texture animation), whatever its
 # name and whichever group its name would have put it in. Dec 10: Diamond Steppe's waterfall and stream (sea room 36)
@@ -732,6 +738,7 @@ def main():
     GROUPS.pop("flame", None)
     GROUPS.pop(WINDFALL_GROUP, None)
     IGNORE_WALLS.discard(WINDFALL_GROUP)
+    IGNORE_DOORS.discard(WINDFALL_GROUP)
     windfall_names = {n for d in wf.values() for n in d}
     if FLAME_KIND == "glow":
         glows = wf.get(GLOW_MODEL, {})
@@ -892,6 +899,7 @@ def main():
     if moved:
         GROUPS[WINDFALL_GROUP] = {"names": tuple(sorted(moved)), "kit": ("sea", 11)}
         IGNORE_WALLS.add(WINDFALL_GROUP)
+        IGNORE_DOORS.add(WINDFALL_GROUP)
         say("%s: %d piece(s) drawn with Windfall's own materials: %s" % (WINDFALL_GROUP, len(moved), ", ".join(sorted(moved))))
     for g in [g for g in GROUPS if g not in (WINDFALL_GROUP, "flame") and not any(v == g for v in taken.values())]:
         say("%s: no pieces left in the scene, so the group is left out" % g)
@@ -1132,6 +1140,9 @@ def main():
                     say("    %s: %s %s, %.2f m from it (reach %.2f), %.2f m above it" % (
                         o.name, "IN villager route" if inside else "near miss, villager route", name, d, ROUTE_REACH, rise))
                     hits[group].append(name)
+                elif name.startswith("KNOB") and group in IGNORE_DOORS:
+                    say("    %s: beside door %s, %.2f m from it, %.2f m above its floor: allowed (ignore_doors)" % (
+                        o.name, name, d, rise))
                 else:
                     say("    %s: IN THE WAY of %s, %.2f m from it, %.2f m above its floor: move it (no opt-out for this)" % (
                         o.name, name, d, rise))
@@ -1581,6 +1592,11 @@ def main():
                 say("dyer-shop-%s: ignore_walls on" % group)
             else:
                 a.pop("ignore_walls", None)
+            if group in IGNORE_DOORS:
+                a["ignore_doors"] = True
+                say("dyer-shop-%s: ignore_doors on" % group)
+            else:
+                a.pop("ignore_doors", None)
             if group in NIGHT_ONLY:
                 a["when"] = {"time": "night"}
                 say("dyer-shop-%s: night only" % group)

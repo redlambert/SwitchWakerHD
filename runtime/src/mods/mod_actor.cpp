@@ -906,6 +906,13 @@ bool world_object_query(const std::string&mod,const story_notebook::ManifestActo
             if(x.kind!="collision")return false;
             if(told.insert(mod+":"+spec.id+":"+x.id).second)LOG("[world_collision] %s:%s ignore_walls: placed through %s (%s)",mod.c_str(),spec.id.c_str(),x.id.c_str(),x.message.c_str());
             return true;}),conflicts.end());}
+    // "ignore_doors": the room's doors (the space kept clear in front of each) don't count (story_world_manifest.h);
+    // logged once per door so the log shows what was let through
+    if(spec.ignore_doors){static std::set<std::string> told;
+        conflicts.erase(std::remove_if(conflicts.begin(),conflicts.end(),[&](const Conflict&x){
+            if(x.kind!="door")return false;
+            if(told.insert(mod+":"+spec.id+":"+x.id).second)LOG("[world_collision] %s:%s ignore_doors: placed beside door %s (%s)",mod.c_str(),spec.id.c_str(),x.id.c_str(),x.message.c_str());
+            return true;}),conflicts.end());}
     const uint64_t own_allocation=story_world_collision::mesh::allocation_bytes(*geometry)+spec.grapple_points.size()*(story_world_grapple::kProxyBytes+64);
     uint64_t allocation=own_allocation;size_t grapple_count=spec.grapple_points.size();
     for(const auto&d:declarations){

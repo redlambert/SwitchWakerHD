@@ -1107,3 +1107,12 @@ examples because their demonstration placements share the same sea area.
 placement check, for a model made to sit slightly into a wall. Villagers, routes, doors, chests, start points,
 cutscene areas and other world objects still count. Each crossing it lets through is logged once as
 `[world_collision] <mod>:<id> ignore_walls: placed through ...`.
+
+### Letting a model stand beside a door
+
+`"ignore_doors": true` on a static world object leaves the room's doors out of the placement check. The game keeps
+a space clear in front of every door (3 m out from it, from 0.5 m above its floor up to 4.5 m), and walls don't stop
+that space, so a wall piece sunk into the wall right beside a doorway is refused even though the doorway stays open.
+Use it only when nothing stands in the doorway itself. Villagers, routes, chests, start points, cutscene areas, the
+room's walls and other world objects still count. Each door it lets through is logged once as
+`[world_collision] <mod>:<id> ignore_doors: placed beside door ...`.

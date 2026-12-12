@@ -1,7 +1,7 @@
 # Handoff: SwitchWakerHD, Link's look colour page ("Custom Looks"), Dec 10 2026
 
 Repo: redlambert/SwitchWakerHD (public; read it from GitHub, no need to ask for a zip). State: main at 5094a7b
-(Dec 9 21:48) holds everything up to build 39d; build 40 (the HSB mixer, Dec 10) is in this zip, to upload. Full history of every build: docs/link-look-build35-handoff.md.
+(Dec 9 21:48) holds everything up to build 39d; builds 40 to 41 are on main (23dca76, Dec 10); build 42 (Dec 12) is in this zip, to upload. Full history of every build: docs/link-look-build35-handoff.md.
 
 ## How Alec works (read before replying)
 - He uploads changed files on GitHub's upload page (https://github.com/redlambert/SwitchWakerHD/upload/main) and builds
@@ -103,8 +103,33 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   his scene are SC_01_mizu, _v (swirl test_mizu_uzu_c) and _v_x (foam Txa_umi_kiwa_01), pond water; no falling
   stream texture among them. Kept as its own model
 
+## Build 42 (Dec 12): ignore_doors for the windfall group
+- Confirmed by him in game (Dec 12): build 41 works (props and dyer back, 9 of 16 models); Diamond Steppe's stream
+  and waterfall "look great"
+- He replaced parts of the Outset bath prefab with copies of Windfall's archway and wall pieces (the windfall group
+  grew from 38 to 49 pieces). The game then left the whole windfall group out: "placement rejected
+  link-appearance:dyer-shop-windfall (a door of the island (the model rises 239 units above its floor within 300 of
+  it ...))", door TGDR:KNOB00D:7 (game logs 15:36 and 16:05). The door space (story_world_placement.cpp
+  building_extent: Keep::Door 250 + 50 clearance, 50 to 450 above the door's floor) is a circle that walls don't
+  stop: his pieces sunk into the wall beside the doorway were inside it. He made the closest piece smaller (the
+  model went 294 to 275 triangles); still refused at 239. He promised nothing comes near the doorway itself
+- The port: `"ignore_doors": true` on a static world object leaves the room's doors (conflict kind "door") out of
+  placement, logged once per door as "[world_collision] <mod>:<id> ignore_doors: placed beside door ..."
+  (story_world_manifest.h, mod_actor.cpp world_object_query; docs world-objects.md). Door start points (PLYR,
+  "start point") still count
+- export_dyer_props.py v45: the windfall group gets ignore_doors (IGNORE_DOORS); when the door Empties
+  (KNOB00D 007FF0FF.001, KNOB00D 002FF0FF.004) are in the scene, its pieces near them are reported "allowed"
+- His Blender scene lacks those door Empties (every report: "not in the scene, not checked"). sea_room11_col is back
+  in his scene since Dec 12, so the wall checks run again
+- Leads not yet looked into: "[runtime error] Guest mod build tools are unavailable; run setup again" once per kit
+  model at start-up (every model still loads from its cache); the first colour page frame takes 133 to 141 ms
+  (composing about 101 ms), then 32 to 51 ms frames: stutter he'd count as a bug
+
 ## Open / next
-- He builds 39d, opens the page, runs build.py again to get layout.json, then reports what he sees (photos + log)
+- He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
+- Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He
+  hasn't looked at the HSB bars yet (next build)
+- Brewing pot: lava bubbles paused while he reworks the dyer scene
 - Night light (38), the whole redesign (39-39d) and the HSB mixer (40) still need his test
 - Sun light idea he raised Dec 10 (not built): Link's toon light at LinkLight's real position (a point for the cel
   band) instead of 10000 units out along its direction; shadows would stay sun-style (parallel). He hasn't chosen

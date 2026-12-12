@@ -117,6 +117,11 @@ struct ManifestActor {
     // `"ignore_walls": true` on a static world object: placement leaves out the room's own collision (its walls and
     // ground), for a model made to sit slightly into a wall; everything else still counts. Each finding is logged once.
     bool ignore_walls=false;
+    // `"ignore_doors": true` on a static world object: placement leaves out the room's doors (the space the game keeps
+    // clear in front of each, story_world_placement.cpp building_extent), for a model beside a doorway that the check's
+    // circle reaches but that leaves the doorway itself open (a wall piece sunk into the wall next to it); everything
+    // else still counts. Each door it lets through is logged once.
+    bool ignore_doors=false;
     bool game_piece()const{return !piece.empty();}
     // a static world object whose model is a kit model (ManifestModel kind "kit"): drawn like a game piece
     bool kit_model=false;
@@ -532,7 +537,7 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
     unsigned need=0;if(m.get("requires").type==Value::Object&&!story_game_objects::required_version(m,std::max(story_game_objects::catalogue().version,story_game_pieces::catalogue().version),need,why))return false;
     unsigned chart_marker_count=0,calm_water_count=0;
     for(const auto& v:list.array){ManifestActor a;
-        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","ignore_villagers","ignore_walls","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant","lights","appearance_spot"}))return why="unknown actor field",false;
+        if(!keys(v,{"id","actor","kind","model","animation","look_at","path","collision","behaviour","group","ignore_villagers","ignore_walls","ignore_doors","buoyancy","drift","anchor","grapple_points","distant","shoreline","chart_marker","arrival","calm_water","attention","stage","room","position","rotation","scale","params","parameters","flag","broken_flag","defeated_flag","drops","carry","combat","native_drops","switch_flag","switch","defeat_switch","when","lines","then","texture","talks","variant","lights","appearance_spot"}))return why="unknown actor field",false;
         if(!id(v.get("id")))return why="invalid actor id",false;a.id=v.get("id").text;a.actor=v.get("actor").string();
         if(v.object.contains("lights")&&!lights(v.get("lights"),a,why))return false;
         if(story_game_pieces::is_reference(a.actor)){
@@ -649,6 +654,7 @@ inline bool parse_actors_impl(const mods::json::Value& m,std::vector<ManifestAct
         if(v.object.contains("group")){if(!id(v.get("group"))||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": group names the composition of static world objects it belongs to (an id)",false;a.group=v.get("group").text;}
         if(v.object.contains("ignore_villagers")){if(v.get("ignore_villagers").type!=Value::Bool||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": ignore_villagers (true or false) is for static world objects",false;a.ignore_villagers=v.get("ignore_villagers").boolean;}
         if(v.object.contains("ignore_walls")){if(v.get("ignore_walls").type!=Value::Bool||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": ignore_walls (true or false) is for static world objects",false;a.ignore_walls=v.get("ignore_walls").boolean;}
+        if(v.object.contains("ignore_doors")){if(v.get("ignore_doors").type!=Value::Bool||!a.world_object()||a.behaviour!="static")return why="actor "+a.id+": ignore_doors (true or false) is for static world objects",false;a.ignore_doors=v.get("ignore_doors").boolean;}
         if((v.object.contains("buoyancy")||v.object.contains("drift")||v.object.contains("anchor"))&&!a.water_object())return why="motion settings require floating or drifting behaviour",false;
         // a kit model: a static world object turned about the vertical axis only, at its own size (as game pieces)
         if(a.kit_model&&(a.behaviour!="static"||a.scale.x!=1||a.scale.y!=1||a.scale.z!=1||a.rotation.x!=0||a.rotation.z!=0))return why="actor "+a.id+": a kit model is a static world object, turned about the vertical axis only, at scale 1",false;
