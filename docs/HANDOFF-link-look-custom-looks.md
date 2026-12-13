@@ -158,6 +158,18 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   options: never saved over, renamed or deleted); it doesn't count toward the 16. layout.json text-heros-clothes.
   He'll make a "special outfit" picture later; no new pictures for now (link_appearance_test: 1174 checks)
 
+## Build 45 (Dec 13): his final Custom Looks mockup measured (UI_Mockup_FINAL.png)
+- Pictures are drawn at kSkinScale 1.5 picture pixels per page unit (the export's <name>_<w>x<h>.png sizes):
+  a box W x H wants a W*1.5 x H*1.5 picture to be drawn as-is (else nine pieces). (I wrongly told him 500 x 720 for
+  the window first; corrected)
+- From the mockup: window 760,0 520x720 (its white wave reaches x 760) -> window.png 780x1080; panel 828,166
+  406x391 -> panel.png 609x587; tabs at 813 / 1060, y 94 (size unchanged, 293x129 pictures); list-x 845, list-y
+  179, row-h 46, value-x 205; buttons 828 / 1048, y 591, 190x40 -> plate.png 285x60, button-text-y 10,
+  button-text-bold 1 (white text, navy outline); title-x 7; the new hint-x 12 (Rotate and the mixer's hint, from
+  the window's centre, like title-x). Colours sampled: title / Rotate BABBC5 on 070C29; buttons FFFFFF on 040013;
+  COLORS 60004F on F6F3E1; OUTFITS (not shown) 25485E on A9ACAB; the water is the game's #0F1A4F
+- Not in the mockup yet: the Outfits view, the mixer, the shown Outfits tab and the not-shown Colors tab's colours
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He

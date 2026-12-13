@@ -254,6 +254,27 @@ static void heros_clothes() {
     CHECK(int(p.outfits.size()) == la::page::kMaxOutfits + 1 && !p.can_add());
 }
 
+// (Dec 13 2026) hint-x moves the Rotate hint from the window's centre, as title-x does the title
+static void hint_shift() {
+    namespace pg = la::page;
+    pg::Page p;
+    p.open(Look{});
+    auto rotate_x = [&]() {
+        for (const auto& c : p.draw())
+            if (c.text.find(p.texts.turn) != std::string::npos) return c.x;
+        return -1.0f;
+    };
+    const float before = rotate_x();
+    CHECK(before > 0);
+    auto& L = pg::layout();
+    bool found = false;
+    for (const auto& k : pg::layout_keys()) found |= std::string(k.key) == "hint-x";
+    CHECK(found && L.hint_x == 0);
+    L.hint_x = 12;
+    CHECK(std::fabs(rotate_x() - (before + 12)) < 0.01f);
+    L.hint_x = 0;
+}
+
 static void page() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
@@ -1194,6 +1215,7 @@ int main() {
     areas();
     save_files();
     page();
+    hint_shift();
     heros_clothes();
     look_images();
     irises();

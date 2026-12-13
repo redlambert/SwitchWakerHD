@@ -81,6 +81,7 @@ struct Layout {
     // (CKingMsg: the talks', the item menu Info box's; RocknRoll in the HD game). Alec (21:26): the mockups use it for
     // everything except the two tab headers (COLORS, OUTFITS)
     float title_font = 1, tab_font = 0, label_font = 1, value_font = 1, button_font = 1, hint_font = 1, mix_font = 1;
+    float hint_x = 0;  // (Dec 13 2026) the hints' (Rotate, the mixer's) shift from the window's centre, like title_x
     float hint_y = 659.5f, hint_size = 20, stick_w = 32, stick_h = 27, stick_y = 653, hint_arrow = 8, hint_gap = 8, hint_text_gap = 14;
     float button_x = 824, button2_x = 1043, button_y = 587, button_w = 194, button_h = 45;
     float button_text_size = 25, button_text_y = 12.5f, button_text_bold = 0;
@@ -134,7 +135,7 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"title-font", &Layout::title_font}, {"tab-font", &Layout::tab_font}, {"label-font", &Layout::label_font},
         {"value-font", &Layout::value_font}, {"button-font", &Layout::button_font}, {"hint-font", &Layout::hint_font},
         {"mix-font", &Layout::mix_font},
-        {"hint-y", &Layout::hint_y}, {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
+        {"hint-x", &Layout::hint_x}, {"hint-y", &Layout::hint_y}, {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
         {"stick-y", &Layout::stick_y}, {"hint-arrow", &Layout::hint_arrow}, {"hint-gap", &Layout::hint_gap},
         {"hint-text-gap", &Layout::hint_text_gap},
         {"button-x", &Layout::button_x}, {"button2-x", &Layout::button2_x}, {"button-y", &Layout::button_y},
@@ -1059,7 +1060,7 @@ private:
         {
             const std::string text = face(edged(gsp::bold(texts.mix_hint), colors.hint_outline), L.mix_font);
             const float size = fit(text, L.hint_size, L.window_w - 40);
-            out.push_back(P::text(L.window_x + (L.window_w - width(text, size)) / 2, kHintY, size, colors.hint, text));
+            out.push_back(P::text(L.window_x + (L.window_w - width(text, size)) / 2 + L.hint_x, kHintY, size, colors.hint, text));
         }
         // the bottom buttons: put the area's colour back, or keep it (the one A presses lit: OK on a bar)
         const int lit = mix_bar_ == kMixButtons ? mix_button_ : kOkButton;
@@ -1170,7 +1171,7 @@ private:
         const std::string text = face(edged(gsp::bold(what), colors.hint_outline), L.hint_font);
         const float a = L.hint_arrow, tw = width(text, L.hint_size);
         const float total = a + L.hint_gap + L.stick_w + L.hint_gap + a + L.hint_text_gap + tw;
-        float x = L.window_x + (L.window_w - total) / 2;
+        float x = L.window_x + (L.window_w - total) / 2 + L.hint_x;
         const float cy = L.stick_y + L.stick_h / 2;
         chevron(out, x + a / 2, cy, a, false, colors.arrows);
         x += a + L.hint_gap;
