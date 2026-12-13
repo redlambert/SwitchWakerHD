@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """export_liquids.py on synthetic data: how game names split into words, which kind a material gets, and that each
 picture is saved once with every material and archive that uses it"""
-import csv
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -75,6 +75,49 @@ class Saving(unittest.TestCase):
             s.add("lava", "b", (1, 2), "x", "m", False, pic)
             s.add("water", "c", (1, 3), "x", "m", False, pic)
             self.assertEqual([r["kind"] for r in s.rows()], ["water", "lava", "moving"])
+
+
+class FakeMaterial:
+    """the parts of a BFRES material shader_params reads: records at 0x100, names, data at 0x400"""
+
+    def __init__(self, params):
+        self.b = bytearray(0x600)
+        self.names = []
+        data = 0
+        struct.pack_into(">H", self.b, 0x16, 0x100)
+        for i, (name, values) in enumerate(params):
+            rec = 0x100 + 20 * i
+            self.b[rec] = 0xC + len(values) - 1
+            self.b[rec + 1] = 4 * len(values)
+            struct.pack_into(">H", self.b, rec + 2, data)
+            struct.pack_into(">%df" % len(values), self.b, 0x400 + data, *values)
+            data += 4 * len(values)
+            self.names.append((name, rec))
+
+    def rel(self, o):
+        return {0x34: 0x100, 0x38: 0x200, 0x3C: 0x400}.get(o, 0)
+
+    def u16(self, o):
+        return struct.unpack_from(">H", self.b, o)[0]
+
+    def dict(self, o):
+        return self.names
+
+
+class Colours(unittest.TestCase):
+    def test_params_and_hex(self):
+        m = FakeMaterial([("mat_color0", [0.0, 0.5, 1.0, 1.0]), ("konst0", [0.2, 0.4, 0.6]), ("scale", [2.0])])
+        params = el.shader_params(m, 0)
+        self.assertEqual([n for n, _ in params], ["mat_color0", "konst0", "scale"])
+        self.assertAlmostEqual(params[1][1][2], 0.6, places=5)
+        self.assertEqual(el.colour_hex(params[0][1]), "#0080FF")
+        self.assertEqual(el.colour_hex([0.0, 0.0, 0.0, 0.5]), "#00000080")
+        self.assertIsNone(el.colour_hex([2.0, 0.0, 0.0]))
+        self.assertIsNone(el.colour_hex([0.5]))
+        text = el.describe_params(params)
+        self.assertIn("mat_color0=0.000,0.500,1.000,1.000 (#0080FF)", text)
+        self.assertIn("scale=2.000", text)
+        self.assertNotIn("scale=2.000 (", text)
 
 
 class Walking(unittest.TestCase):

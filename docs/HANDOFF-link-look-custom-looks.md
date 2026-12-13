@@ -134,6 +134,12 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   distinct texture once as a full-size PNG in ui-export\liquids\<kind>\, with index.csv (kind, file, size,
   animated, materials, archives) and problems.txt. Tests: test_export_liquids.py (names, saving, walking; synthetic).
   Not yet run on his game files
+- Dec 13: he wants the game's exact water blue for a water-themed Custom Looks window. He says the water textures
+  are only the white swirl accents, so the export now also writes materials.csv: each sorted material's shader
+  parameters (mat_color0, amb_color0, konst0 ...) with a hex code for each colour. Whether the blue is there or in
+  the stage's lighting is unchecked
+- Dec 13: window-x 780, window-y 0, window-w 500, window-h 720 in his layout.json, so the window reaches the top,
+  right and bottom edges; his window.png is to be 500 x 720 (an exact size is drawn without nine-piece stretching)
 
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)

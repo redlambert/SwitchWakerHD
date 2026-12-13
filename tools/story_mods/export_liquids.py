@@ -20,6 +20,11 @@ A word counts only as a whole part of the name (split at _ - . digits and lower-
 matches SC_01_mizu_v but "umi" doesn't match "lumi". Names are the game's own, so a few matches will be something
 else (bin_nami_v is a bottle's wave pattern); the list shows the material each texture came from to judge by.
 
+The colour of most water isn't in a texture (the pictures are the white swirls and foam): it's in each material's
+colour settings (shader parameters such as mat_color0, amb_color0, konst0). <out>/materials.csv lists every sorted
+material once per archive with all its parameters: their numbers, and a hex code for each that is a colour (3 or 4
+numbers from 0 to 1).
+
 Each texture is saved once, at full size, in <out>/<kind>/<texture>.png; the same name with different pixels gets
 <texture>__2.png and so on. <out>/index.csv has one row per saved texture: kind, file, size, animated (the room
 moves it), the materials that use it and the archives it is in.
@@ -34,6 +39,7 @@ import argparse
 import csv
 import os
 import re
+import struct
 import sys
 import zlib
 
@@ -131,8 +137,47 @@ def texture_key(src, at):
     return length, zlib.crc32(bytes(src.b[data:data + length]))
 
 
+def shader_params(src, material):
+    """(name, [numbers]) of each of a material's shader parameters, in the file's order: each a 20-byte record (its
+    type, its size in bytes, where its value is in the material's parameter data), read as big-endian floats"""
+    out = []
+    records = src.rel(material + 0x34)
+    data = src.rel(material + 0x3C)
+    data_size = src.u16(material + 0x16)
+    names = src.rel(material + 0x38)
+    if not records or not data or not names:
+        return out
+    for pname, at in src.dict(names):
+        size, offset = src.b[at + 1], src.u16(at + 2)
+        if size == 0 or size % 4 or offset + size > data_size:
+            out.append((pname, []))
+            continue
+        out.append((pname, list(struct.unpack_from(">%df" % (size // 4), src.b, data + offset))))
+    return out
+
+
+def colour_hex(values):
+    """#RRGGBB (and AA when the fourth number isn't 1) of 3 or 4 numbers from 0 to 1; else None"""
+    if len(values) not in (3, 4) or any(not (-0.0001 <= v <= 1.0001) for v in values):
+        return None
+    c = [max(0, min(255, int(round(v * 255)))) for v in values]
+    text = "#%02X%02X%02X" % tuple(c[:3])
+    return text + ("%02X" % c[3] if len(c) == 4 and c[3] != 255 else "")
+
+
+def describe_params(params):
+    """one text of all parameters: name=1.000,0.500 (#FF8000) ..."""
+    parts = []
+    for pname, values in params:
+        nums = ",".join("%.3f" % v for v in values[:16]) + (",..." if len(values) > 16 else "")
+        h = colour_hex(values)
+        parts.append("%s=%s%s" % (pname, nums or "?", " (%s)" % h if h else ""))
+    return "  ".join(parts)
+
+
 def liquid_materials(src):
-    """(material, kind, animated, [texture names]) of every material in the file's models that kind_of sorts"""
+    """(material, kind, animated, [texture names], material offset) of every material in the file's models that
+    kind_of sorts"""
     out = []
     moving = animated_materials(src)
     models = src.rel(0x20)
@@ -147,7 +192,7 @@ def liquid_materials(src):
             anim = mname in moving
             kind = kind_of([mname] + textures, anim)
             if kind:
-                out.append((mname, kind, anim, textures))
+                out.append((mname, kind, anim, textures, at))
     return out
 
 
@@ -193,8 +238,9 @@ class Saved:
         return sorted(self.by_key.values(), key=lambda r: (order[r["kind"]], r["texture"].lower(), r["file"]))
 
 
-def scan_archive(name, data, saved, problems):
-    """every liquid texture of one archive into `saved`; a file it can't read goes into `problems`"""
+def scan_archive(name, data, saved, problems, materials=None):
+    """every liquid texture of one archive into `saved`, and (when given) a row per sorted material into
+    `materials`; a file it can't read goes into `problems`"""
     files = npc.unpack(data)
     for member in sorted(n for n in files if n.lower().endswith(".bfres")):
         try:
@@ -203,7 +249,13 @@ def scan_archive(name, data, saved, problems):
             if not mats:
                 continue
             textures = dict(src.dict(src.rel(0x24))) if src.rel(0x24) else {}
-            for mname, kind, anim, names in mats:
+            for mname, kind, anim, names, at in mats:
+                if materials is not None:
+                    try:
+                        params = describe_params(shader_params(src, at))
+                    except Exception as exc:
+                        params = "not read: %s" % exc
+                    materials.append([kind, name, member, mname, "yes" if anim else "", " ".join(names), params])
                 for t in names:
                     if t not in textures:
                         problems.append("%s/%s: material %s samples %s, which is in another file (not saved from here)" % (
@@ -228,6 +280,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     saved = Saved(args.out)
     problems = []
+    materials = []
     count = 0
     for name, where, data in archives(args.game):
         if args.only and args.only.lower() not in name.lower():
@@ -235,7 +288,7 @@ def main():
         count += 1
         before = len(saved.by_key)
         try:
-            scan_archive(name, data, saved, problems)
+            scan_archive(name, data, saved, problems, materials)
         except Exception as exc:
             problems.append("%s (%s): %s: %s" % (name, where, type(exc).__name__, exc))
         if len(saved.by_key) > before:
@@ -248,6 +301,17 @@ def main():
         for r in rows:
             w.writerow([r["kind"], r["file"], r["texture"], r["width"], r["height"], "yes" if r["animated"] else "",
                         " ".join(r["materials"]), " ".join(r["archives"])])
+    order = {k: i for i, (k, _) in enumerate(KINDS)}
+    order[MOVING] = len(order)
+    seen = set()
+    with open(os.path.join(args.out, "materials.csv"), "w", newline="", encoding="utf-8") as h:
+        w = csv.writer(h)
+        w.writerow(["kind", "archive", "file", "material", "animated", "textures", "colour settings"])
+        for row in sorted(materials, key=lambda r: (order[r[0]], r[3].lower(), r[1].lower())):
+            if (row[1], row[3]) in seen:
+                continue
+            seen.add((row[1], row[3]))
+            w.writerow(row)
     if problems:
         with open(os.path.join(args.out, "problems.txt"), "w", encoding="utf-8") as h:
             h.write("\n".join(problems) + "\n")
@@ -259,7 +323,8 @@ def main():
         count, ", ".join("%s %d" % (k, totals.get(k, 0)) for k in [k for k, _ in KINDS] + [MOVING])))
     if problems:
         print("%d file(s) or texture(s) not read: see problems.txt" % len(problems))
-    print("PNGs and index.csv in %s" % os.path.abspath(args.out))
+    print("%d material(s) with their colour settings in materials.csv" % len(seen))
+    print("PNGs, index.csv and materials.csv in %s" % os.path.abspath(args.out))
 
 
 if __name__ == "__main__":
