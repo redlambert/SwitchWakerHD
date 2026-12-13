@@ -141,6 +141,15 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
 - Dec 13: window-x 780, window-y 0, window-w 500, window-h 720 in his layout.json, so the window reaches the top,
   right and bottom edges; his window.png is to be 500 x 720 (an exact size is drawn without nine-piece stretching)
 
+## Build 43 (Dec 13): the exit question
+- He asked for a yes/no box when B is pressed on the Colors / Outfits list, since B closed the page and put back the
+  opening look without saving. B there now asks "Exit the custom looks menu?" with "Yes, save colors" (closes,
+  keeps), "Yes, don't save colors" (closes, puts back) and "No, keep customizing" (the cursor starts on it; B in
+  the question chooses it). Drawn in the list's place like the outfit delete question (plates, the game's brackets).
+  + still closes and keeps; B in the mixer and in an outfit's options is unchanged. Text keys in layout.json:
+  text-exit-ask, text-exit-save, text-exit-no-save, text-exit-stay (link_appearance_page.h, link_appearance_port.cpp;
+  link_appearance_test: 1161 checks). The host test build needs game_look.cpp linked too (CMake has it elsewhere)
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He

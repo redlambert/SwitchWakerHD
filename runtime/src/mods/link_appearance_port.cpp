@@ -652,6 +652,9 @@ const TextKey kTextKeys[] = {
     {"text-mix-hint", &page::Page::Texts::mix_hint}, {"text-ok", &page::Page::Texts::ok},
     {"text-put-back", &page::Page::Texts::put_back}, {"text-no-outfits", &page::Page::Texts::no_outfit},
     {"text-new-outfit", &page::Page::Texts::new_outfit},
+    // (Dec 13 2026) the exit question B asks
+    {"text-exit-ask", &page::Page::Texts::exit_ask},   {"text-exit-save", &page::Page::Texts::exit_save},
+    {"text-exit-no-save", &page::Page::Texts::exit_no_save}, {"text-exit-stay", &page::Page::Texts::exit_stay},
 };
 std::string json_quote(const std::string& v) {
     std::string o = "\"";

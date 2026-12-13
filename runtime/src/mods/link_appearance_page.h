@@ -18,8 +18,10 @@
 //   Link as a new outfit. A name is asked for (Action::ask_name: the driver shows the keyboard and gives the answer
 //   to named()); every change says so (Action::outfits_changed: the driver saves the list).
 //   Up / Down move through the list and the buttons, wrapping around (the last row goes to the buttons, the
-//   buttons to the first row); Left / Right choose a button there. B closes and puts back the look the page was
-//   opened with; Done (or +) closes and keeps it. Touch: the tabs, rows, plates' halves, buttons and Back.
+//   buttons to the first row); Left / Right choose a button there. Done (or +) closes and keeps the look.
+//   (Dec 13 2026) B on the Colors or Outfits list asks first: "Exit the custom looks menu?" with "Yes, save colors"
+//   (closes, keeps the look), "Yes, don't save colors" (closes, puts back the look the page was opened with) and
+//   "No, keep customizing" (the cursor starts there; B in the question chooses it too, so a stray B loses nothing). Touch: the tabs, rows, plates' halves, buttons and Back.
 //
 //   (Dec 5 2026) The colour mixer: the title says so and the tabs give way to the area being mixed; a swatch of
 //   the colour and its hex code; three bars, red, green and blue, 0 to 255 each. Up / Down choose a bar (wrapping),
@@ -223,6 +225,9 @@ public:
                     colors = "COLORS", outfits = "OUTFITS", wear = "Wear", worn = "Wearing", put_back = "Put back",
                     new_outfit = "Add new outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
+        // (Dec 13 2026) the question B asks on the Colors / Outfits list, and its three answers
+        std::string exit_ask = "Exit the custom looks menu?", exit_save = "Yes, save colors",
+                    exit_no_save = "Yes, don't save colors", exit_stay = "No, keep customizing";
         std::string channels[3] = {"Hue", "Saturation", "Brightness"};
     } texts;
     // (Dec 6 2026) the page's colours (RRGGBBAA): the player's assets/ui/colors.json sets them (link_appearance_port.cpp);
@@ -262,7 +267,12 @@ public:
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
         mixing_ = false, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
         menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
+        quitting_ = false, quit_option_ = kQuitStay;
     }
+    // (Dec 13 2026) the exit question (B on the list): shown, and which answer the cursor is on
+    static constexpr int kQuitSave = 0, kQuitNoSave = 1, kQuitStay = 2, kQuitOptions = 3;
+    bool quitting() const { return quitting_; }
+    int quit_option() const { return quit_option_; }
     // (Dec 5 2026) the colour mixer: open, which bar (0 red, 1 green, 2 blue; (Dec 6 2026) kMixButtons: the buttons
     // below them) and which button there (kPutBackButton, kOkButton)
     static constexpr int kMixButtons = 3, kPutBackButton = 0, kOkButton = 1;
@@ -342,7 +352,8 @@ public:
         if (asking_ != kAskNone) return act;  // (Dec 6 2026) the keyboard shows: nothing else until its answer
         if (mixing_) return mix_input(act, in, pressed, fire, again);
         if (menu_ >= 0) return menu_input(act, in, pressed, fire);
-        if (pressed & gsp::kPadB) return close(act, false);
+        if (quitting_) return quit_input(act, in, pressed, fire);
+        if (pressed & gsp::kPadB) return ask_quit(act);
         if (pressed & gsp::kPadPlus) return close(act, true);
         if (pressed & (gsp::kPadL | gsp::kPadR)) {
             switch_tab(act, (pressed & gsp::kPadL) ? kColorsTab : kOutfitsTab);
@@ -426,17 +437,20 @@ public:
             out.push_back(P::text(cx - width(text, size) / 2, L.tab_y + L.tab_text_y + (L.tab_text_size - size) / 2, size, ink, text));
             shoulder(out, t, tab_x(t) + L.tab_w / 2, L.tab_y + L.shoulder_y);
         }
-        if (tab_ == kColorsTab) draw_colors(out);
+        if (quitting_) draw_quit(out);
+        else if (tab_ == kColorsTab) draw_colors(out);
         else draw_outfits(out);
         rotate_hint(out, texts.turn);
         // the bottom buttons
         for (int b = 0; b < 2; b++) {
-            const bool on = row_ == kButtonsRow && button_ == b;
+            const bool on = !quitting_ && row_ == kButtonsRow && button_ == b;
             bottom_button(out, b, on, b == kResetButton ? texts.reset : texts.done);
         }
         // the cursor: the game's brackets around the row or button chosen
         const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
-        if (tab_ == kOutfitsTab && menu_ >= 0)
+        if (quitting_)
+            cursor(out, kRowX + 40 - k, quit_y(quit_option_) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k);
+        else if (tab_ == kOutfitsTab && menu_ >= 0)
             cursor(out, kRowX + 40 - k, option_y(option_ + (confirm_ ? 1 : 0)) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k);
         else if (row_ == kButtonsRow)
             cursor(out, button_x(button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k);
@@ -535,6 +549,62 @@ private:
     static constexpr int kAskNone = 0, kAskNew = 1, kAskRename = 2;
     int menu_ = -1, option_ = 0, asking_ = kAskNone, ask_index_ = -1;
     bool confirm_ = false;
+    bool quitting_ = false;
+    int quit_option_ = kQuitStay;
+
+    // (Dec 13 2026) B on the list: the exit question, the cursor on "No, keep customizing"
+    Action& ask_quit(Action& act) {
+        quitting_ = true, quit_option_ = kQuitStay, act.sound = Sound::Decide;
+        return act;
+    }
+    void stay(Action& act) { quitting_ = false, act.sound = Sound::Cancel; }
+    Action& pick_quit(Action& act) {
+        if (quit_option_ == kQuitSave) return quitting_ = false, close(act, true);
+        if (quit_option_ == kQuitNoSave) return quitting_ = false, close(act, false);
+        stay(act);
+        return act;
+    }
+    // the answers' rows: the question in the list's first row, an answer per row below it
+    static float quit_y(int k) { return list_y(1 + k); }
+    Action& quit_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire) {
+        if (pressed & gsp::kPadB) {
+            stay(act);  // B never loses the colours: it is "No, keep customizing"
+            return act;
+        }
+        if (pressed & gsp::kPadA) return pick_quit(act);
+        if (fire & (gsp::kPadUp | gsp::kPadDown)) {
+            quit_option_ = (quit_option_ + ((fire & gsp::kPadUp) ? kQuitOptions - 1 : 1)) % kQuitOptions;
+            act.sound = Sound::Cursor;
+        }
+        if (in.touch && !touch_) down_x_ = in.x, down_y_ = in.y;
+        if (in.touch) at_x_ = in.x, at_y_ = in.y;
+        const bool tap = !in.touch && touch_ && gsp::near(at_x_, at_y_, down_x_, down_y_, gsp::kTapSlop);
+        touch_ = in.touch;
+        if (tap)
+            for (int k = 0; k < kQuitOptions; k++)
+                if (gsp::inside(at_x_, at_y_, kRowX, quit_y(k), kRowW, kRowH)) {
+                    quit_option_ = k;
+                    return pick_quit(act);
+                }
+        return act;
+    }
+    // the question in the list's place: its words centred in the first row, the answers as plates below
+    void draw_quit(std::vector<Command>& out) const {
+        using P = gsp::Page;
+        const Layout& L = layout();
+        const std::string ask = face(texts.exit_ask, L.label_font);
+        const float ask_size = fit(ask, L.label_size, kRowW - 16);
+        out.push_back(P::text(kRowX + (kRowW - width(ask, ask_size)) / 2, list_y(0) + L.label_y, ask_size, colors.text, ask));
+        rule(out, list_y(1));
+        for (int k = 0; k < kQuitOptions; k++) {
+            const std::string& label = k == kQuitSave ? texts.exit_save : k == kQuitNoSave ? texts.exit_no_save : texts.exit_stay;
+            const float y = quit_y(k);
+            out.push_back(P::box(k == quit_option_ ? "nb:plate-on" : "nb:plate", kRowX + 40, y + 4, kRowW - 80, kRowH - 8));
+            const std::string t = face(label, L.button_font);
+            const float size = fit(t, L.label_size, kRowW - 96);
+            out.push_back(P::text(kRowX + (kRowW - width(t, size)) / 2, y + L.label_y + (L.label_size - size) / 2, size, colors.button, t));
+        }
+    }
 
     // A on an Outfits row: the outfit's options, or "New outfit"
     void choose_outfit(Action& act, int r) {
@@ -649,8 +719,8 @@ private:
         look_ = outfits[size_t(i)].look, act.changed = true, act.sound = Sound::Decide;
     }
     Action& tap_rows(Action& act) {
-        // the prompts (top right): Back, then the action
-        if (on_back(at_x_, at_y_)) return close(act, false);
+        // the prompts (top right): Back (the exit question), then the action
+        if (on_back(at_x_, at_y_)) return ask_quit(act);
         for (int t = 0; t < 2; t++)
             if (gsp::inside(at_x_, at_y_, tab_x(t), kTabY, kTabW, kTabH)) {
                 switch_tab(act, t);
@@ -1008,6 +1078,7 @@ private:
     // (Dec 5 2026) the prompts at the top right, as the game's menus show them: B Back, A and what it does
     const std::string& action_text() const {
         if (mixing_) return mix_bar_ == kMixButtons && mix_button_ == kPutBackButton ? texts.put_back : texts.ok;
+        if (quitting_) return texts.select;
         if (row_ == kButtonsRow) return button_ == kResetButton ? texts.reset : texts.done;
         if (tab_ == kColorsTab) return texts.mix;
         if (menu_ >= 0) return texts.select;

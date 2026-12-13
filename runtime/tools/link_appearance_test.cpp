@@ -235,9 +235,49 @@ static void page() {
     press(gsp::kPadRight);
     press(gsp::kPadA);
     CHECK(!p.mixing() && p.look().colour(Slot::kTunic) != 0xE52B36);
-    // B: back to the look the page was opened with
+    // (Dec 13 2026) B asks first: "Exit the custom looks menu?", the cursor on "No, keep customizing"; nothing
+    // changes until an answer
+    const Look mixed = p.look();
     a = press(gsp::kPadB);
-    CHECK(a.closed && !a.keep && a.changed && p.look() == start && !p.is_open());
+    CHECK(p.quitting() && p.quit_option() == pg::Page::kQuitStay && !a.closed && !a.changed && p.is_open());
+    CHECK(a.sound == Sound::Decide && p.look() == mixed);
+    {
+        bool asked = false;
+        for (const auto& c : p.draw()) asked |= c.text.find(p.texts.exit_ask) != std::string::npos;
+        CHECK(asked);
+    }
+    // B in the question is "No, keep customizing": the colours stay, the page open on the same row
+    a = press(gsp::kPadB);
+    CHECK(!p.quitting() && !a.closed && p.is_open() && p.look() == mixed && p.row() == int(Slot::kTunic));
+    CHECK(a.sound == Sound::Cancel);
+    // A on "No, keep customizing" too
+    press(gsp::kPadB);
+    a = press(gsp::kPadA);
+    CHECK(!p.quitting() && !a.closed && p.look() == mixed);
+    // Up / Down go round the three answers; the list underneath doesn't move
+    press(gsp::kPadB);
+    press(gsp::kPadDown);
+    CHECK(p.quit_option() == pg::Page::kQuitSave && p.row() == int(Slot::kTunic));
+    press(gsp::kPadUp);
+    CHECK(p.quit_option() == pg::Page::kQuitStay);
+    press(gsp::kPadUp);
+    CHECK(p.quit_option() == pg::Page::kQuitNoSave);
+    // L / R don't switch tabs behind the question
+    press(gsp::kPadR);
+    CHECK(p.tab() == pg::kColorsTab && p.quitting());
+    // "Yes, don't save colors": back to the look the page was opened with
+    a = press(gsp::kPadA);
+    CHECK(a.closed && !a.keep && a.changed && p.look() == start && !p.is_open() && !p.quitting());
+    // "Yes, save colors": closes and keeps the colours
+    p.open(mixed);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadB), press(gsp::kPadUp), press(gsp::kPadUp);
+    CHECK(p.quit_option() == pg::Page::kQuitSave);
+    a = press(gsp::kPadA);
+    CHECK(a.closed && a.keep && p.look() == mixed && !p.is_open());
+    // the question is gone when the page opens again
+    p.open(start);
+    CHECK(!p.quitting());
     // wrapping: Up from the first row goes to the buttons (Done chosen), Down from there to the first row; the last
     // area's Down goes to the buttons
     p.open(start);
@@ -300,8 +340,11 @@ static void page() {
         CHECK(window && cursor && tabs == 1 && plates == 2 && colors && outfits_tab && done && !back_right);
         CHECK(texts >= unsigned(la::kSlots) * 2 + 6);
     }
-    // (Dec 9 2026, Custom Looks) no Back prompt to tap: B closes and puts back
+    // (Dec 9 2026, Custom Looks) no Back prompt to tap: B asks (Dec 13 2026), "Yes, don't save colors" puts back
     a = press(gsp::kPadB);
+    CHECK(!a.closed && p.quitting());
+    press(gsp::kPadUp);
+    a = press(gsp::kPadA);
     CHECK(a.closed && !a.keep);
     // (this fork) outfits on their own tab: A wears one (refused when already worn), its plate lit; the tab opens on
     // the outfit worn; a changed area makes the look no outfit's
@@ -365,7 +408,8 @@ static void page() {
     in.touch = false;
     a = p.input(in);
     CHECK(a.changed && p.look() == teal.look && p.menu() == -1);
-    a = press(gsp::kPadB);
+    press(gsp::kPadB), press(gsp::kPadUp);  // the exit question: "Yes, don't save colors"
+    a = press(gsp::kPadA);
     CHECK(a.closed && p.look().empty());
     outfit_edits();
     // many outfits scroll: the 10th is reachable and drawn, the 1st no longer
