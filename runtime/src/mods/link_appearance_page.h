@@ -19,7 +19,10 @@
 //   to named()); every change says so (Action::outfits_changed: the driver saves the list).
 //   Up / Down move through the list and the buttons, wrapping around (the last row goes to the buttons, the
 //   buttons to the first row); Left / Right choose a button there. Done (or +) closes and keeps the look.
-//   (Dec 13 2026) B on the Colors or Outfits list asks first: "Exit the custom looks menu?" with "Yes, save colors"
+//   (Dec 13 2026) Reset puts back the colours Link had when the page opened (no longer the game's own: the Outfits
+//   tab's first row, "Hero's Clothes", is those). Hero's Clothes is always there and can't be changed, renamed or
+//   deleted: A wears it at once (no options), it isn't saved in my-outfits.json and doesn't count toward kMaxOutfits.
+//   B on the Colors or Outfits list asks first: "Exit the custom looks menu?" with "Yes, save colors"
 //   (closes, keeps the look), "Yes, don't save colors" (closes, puts back the look the page was opened with) and
 //   "No, keep customizing" (the cursor starts there; B in the question chooses it too, so a stray B loses nothing). Touch: the tabs, rows, plates' halves, buttons and Back.
 //
@@ -200,6 +203,7 @@ inline std::string utf8_prefix(const std::string& s, size_t n) {
 struct Outfit {
     std::string name;
     Look look;
+    bool fixed = false;  // (Dec 13 2026) Hero's Clothes: always first, never changed, never saved
 };
 
 struct Action {
@@ -226,6 +230,7 @@ public:
                     new_outfit = "Add new outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
         // (Dec 13 2026) the question B asks on the Colors / Outfits list, and its three answers
+        std::string heros_clothes = "Hero's Clothes";  // (Dec 13 2026) the fixed first outfit's name
         std::string exit_ask = "Exit the custom looks menu?", exit_save = "Yes, save colors",
                     exit_no_save = "Yes, don't save colors", exit_stay = "No, keep customizing";
         std::string channels[3] = {"Hue", "Saturation", "Brightness"};
@@ -295,7 +300,15 @@ public:
     int option() const { return option_; }
     bool confirming() const { return confirm_; }
     bool asking() const { return asking_ != kAskNone; }
-    bool can_add() const { return int(outfits.size()) < kMaxOutfits; }
+    // (Dec 13 2026) the player's own outfits (Hero's Clothes left out): at most kMaxOutfits
+    int own_outfits() const { return int(std::count_if(outfits.begin(), outfits.end(), [](const Outfit& o) { return !o.fixed; })); }
+    bool can_add() const { return own_outfits() < kMaxOutfits; }
+    // (Dec 13 2026) the fixed first outfit: the game's own colours (an empty look); the driver puts it first
+    static Outfit heros_clothes() {
+        Outfit o;
+        o.name = "Hero's Clothes", o.fixed = true;
+        return o;
+    }
     // the row of "New outfit" (-1: the list is full)
     int new_row() const { return can_add() ? int(outfits.size()) : -1; }
     // the keyboard's answer to ask_name: the name (spaces around it dropped, at most kNameMax characters); a
@@ -608,7 +621,9 @@ private:
 
     // A on an Outfits row: the outfit's options, or "New outfit"
     void choose_outfit(Action& act, int r) {
-        if (r >= 0 && size_t(r) < outfits.size()) {
+        if (r >= 0 && size_t(r) < outfits.size() && outfits[size_t(r)].fixed) {
+            wear(act, r);  // (Dec 13 2026) Hero's Clothes: worn at once, no options to change it
+        } else if (r >= 0 && size_t(r) < outfits.size()) {
             menu_ = r, option_ = kWearOption, confirm_ = false, act.sound = Sound::Decide;
         } else if (r == new_row()) {
             new_outfit(act);
@@ -632,6 +647,7 @@ private:
     void close_menu(Action& act, Sound s) { menu_ = -1, confirm_ = false, act.sound = s; }
     void pick_option(Action& act) {
         const size_t i = size_t(menu_);
+        if (i >= outfits.size() || outfits[i].fixed) { close_menu(act, Sound::Blocked); return; }
         if (confirm_) {
             if (option_ == kConfirmKeep) {
                 confirm_ = false, option_ = kDeleteOption, act.sound = Sound::Cancel;
@@ -794,7 +810,7 @@ private:
     void outfit_row(std::vector<Command>& out, const Outfit& o, float y, bool bold, bool worn) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        label(out, kRowX + L.outfit_name_x, y, o.name, bold);
+        label(out, kRowX + L.outfit_name_x, y, o.fixed ? texts.heros_clothes : o.name, bold);
         const char* plate = worn ? "nb:outfit-colors-on" : "nb:outfit-colors";
         const float px = kRowX + L.outfit_plate_x, py = y + L.outfit_plate_y, pw = L.outfit_plate_w, ph = L.outfit_plate_h;
         if (picture(plate)) {
@@ -1065,9 +1081,10 @@ private:
         else look_.put(s, p[size_t(i)].rgb);
         act.changed = true, act.sound = Sound::Change;
     }
+    // (Dec 13 2026) Reset: the colours Link had when the page opened
     void reset(Action& act) {
-        if (look_.empty()) { act.sound = Sound::Blocked; return; }
-        look_ = Look{}, act.changed = true, act.sound = Sound::Change;
+        if (look_ == before_) { act.sound = Sound::Blocked; return; }
+        look_ = before_, act.changed = true, act.sound = Sound::Change;
     }
     float width(const std::string& s, float size) const {
         if (measure) return measure(s, size);

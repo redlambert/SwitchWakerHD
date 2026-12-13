@@ -150,6 +150,14 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   text-exit-ask, text-exit-save, text-exit-no-save, text-exit-stay (link_appearance_page.h, link_appearance_port.cpp;
   link_appearance_test: 1161 checks). The host test build needs game_look.cpp linked too (CMake has it elsewhere)
 
+## Build 44 (Dec 13): Hero's Clothes, Reset reverts
+- His idea: drop the "reset to the game's colours" use of Reset and add a permanent "Hero's Clothes" outfit. Reset
+  now puts back the colours Link had when the page opened (refused when nothing changed). Hero's Clothes is
+  Outfit::fixed (an empty look: the game's own colours, shown as the usual plate of colour dots): the driver puts
+  it first each time the page opens and save_outfits leaves it out of my-outfits.json; A wears it at once (no
+  options: never saved over, renamed or deleted); it doesn't count toward the 16. layout.json text-heros-clothes.
+  He'll make a "special outfit" picture later; no new pictures for now (link_appearance_test: 1174 checks)
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He

@@ -452,8 +452,12 @@ std::vector<page::Outfit> read_outfits() {
     return parse_outfits(std::string(bytes.begin(), bytes.end()), "outfits.json");
 }
 
-void save_outfits(const std::vector<page::Outfit>& outfits) {
+void save_outfits(const std::vector<page::Outfit>& all) {
     std::string text = "{\n  \"outfits\": [";
+    // (Dec 13 2026) Hero's Clothes (fixed) is never written: the page puts it first each time it opens
+    std::vector<page::Outfit> outfits;
+    for (const auto& o : all)
+        if (!o.fixed) outfits.push_back(o);
     for (size_t i = 0; i < outfits.size(); i++) {
         text += i ? ",\n    {" : "\n    {";
         text += "\"name\": " + mods::json::quote(outfits[i].name) + ", \"colours\": {";
@@ -653,6 +657,7 @@ const TextKey kTextKeys[] = {
     {"text-put-back", &page::Page::Texts::put_back}, {"text-no-outfits", &page::Page::Texts::no_outfit},
     {"text-new-outfit", &page::Page::Texts::new_outfit},
     // (Dec 13 2026) the exit question B asks
+    {"text-heros-clothes", &page::Page::Texts::heros_clothes},
     {"text-exit-ask", &page::Page::Texts::exit_ask},   {"text-exit-save", &page::Page::Texts::exit_save},
     {"text-exit-no-save", &page::Page::Texts::exit_no_save}, {"text-exit-stay", &page::Page::Texts::exit_stay},
 };
@@ -735,6 +740,8 @@ void texts() {
     t.new_outfit = tr("Add new outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();
+    g_page.outfits.insert(g_page.outfits.begin(), page::Page::heros_clothes());  // (Dec 13 2026) always first
+    t.heros_clothes = tr("Hero's Clothes");
     // (Dec 9 2026, Custom Looks) the mockup's words
     t.title = tr("Custom Looks"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Reset"), t.done = tr("Save");
     t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("COLORS"), t.outfits = tr("OUTFITS");

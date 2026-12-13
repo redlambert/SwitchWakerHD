@@ -200,6 +200,60 @@ static void in_page(link_appearance::page::Page& p, uint32_t button) {
     in.buttons = 0;
     p.input(in);
 }
+// (Dec 13 2026) Hero's Clothes: always the first outfit, the game's own colours; A wears it at once (no options to
+// change, rename or delete it); it doesn't count toward the 16, and its name is the page's text
+static void heros_clothes() {
+    namespace gsp = game_settings_page;
+    namespace pg = la::page;
+    pg::Page p;
+    Look teal;
+    teal.put(Slot::kTunic, 0x4A8C6E);
+    p.outfits = {pg::Page::heros_clothes(), {"Teal", teal}};
+    CHECK(p.outfits[0].fixed && p.outfits[0].look.empty() && !p.outfits[1].fixed);
+    CHECK(p.own_outfits() == 1 && p.can_add());
+    gsp::Input in;
+    in.dt = 1.0f / 60;
+    auto press = [&](uint32_t b) {
+        in.buttons = b;
+        pg::Action a = p.input(in);
+        in.buttons = 0;
+        pg::Action r = p.input(in);
+        if (r.closed) a = r;
+        return a;
+    };
+    p.open(teal);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadR);
+    CHECK(p.tab() == pg::kOutfitsTab && p.row() == 1);  // the worn outfit's row
+    press(gsp::kPadUp);
+    CHECK(p.row() == 0);
+    // A: worn at once, no options menu
+    pg::Action a = press(gsp::kPadA);
+    CHECK(a.changed && p.look().empty() && p.menu() == -1 && p.outfit_index() == 0);
+    // again: already worn
+    a = press(gsp::kPadA);
+    CHECK(a.sound == Sound::Blocked && p.menu() == -1);
+    // its row shows the page's name for it (layout.json's text-heros-clothes) and a plate of colour dots
+    p.texts.heros_clothes = "Hero Garb";
+    {
+        bool named = false;
+        size_t dots = 0;
+        for (const auto& c : p.draw()) {
+            named |= c.text.find("Hero Garb") != std::string::npos;
+            dots += c.kind == gsp::Command::Circle || c.kind == gsp::Command::CircleOutline;
+        }
+        CHECK(named && dots >= size_t(la::kSlots));
+    }
+    // the player's outfit still has its options
+    press(gsp::kPadDown);
+    press(gsp::kPadA);
+    CHECK(p.menu() == 1);
+    press(gsp::kPadB);
+    // 16 of the player's own: Hero's Clothes doesn't count
+    while (p.own_outfits() < la::page::kMaxOutfits) p.outfits.push_back({"X", teal});
+    CHECK(int(p.outfits.size()) == la::page::kMaxOutfits + 1 && !p.can_add());
+}
+
 static void page() {
     namespace gsp = game_settings_page;
     namespace pg = la::page;
@@ -288,16 +342,25 @@ static void page() {
     CHECK(p.row() == 0);
     for (int i = 0; i < la::kSlots; i++) press(gsp::kPadDown);
     CHECK(p.row() == pg::kButtonsRow);
-    // Left: Original look; A resets; again: refused; Right, A: Done closes and keeps
+    // Left: Reset; (Dec 13 2026) nothing changed since the page opened: refused
     press(gsp::kPadLeft);
     CHECK(p.button() == pg::kResetButton);
     a = press(gsp::kPadA);
-    CHECK(a.changed && p.look().empty());
+    CHECK(a.sound == Sound::Blocked && !a.changed && p.look() == start);
+    // after a change, Reset puts back the colours the page opened with (not the game's own); again: refused
+    press(gsp::kPadDown);
+    CHECK(p.row() == 0);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
+    CHECK(p.look() != start && p.look().has(Slot::kHair));
+    press(gsp::kPadUp);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kResetButton);
+    a = press(gsp::kPadA);
+    CHECK(a.changed && a.sound == Sound::Change && p.look() == start && !p.look().empty());
     a = press(gsp::kPadA);
     CHECK(a.sound == Sound::Blocked);
     press(gsp::kPadRight);
     a = press(gsp::kPadA);
-    CHECK(a.closed && a.keep && p.look().empty());
+    CHECK(a.closed && a.keep && p.look() == start);
     // turning: the right stick only (L / R are the tabs)
     p.open(Look{});
     in.buttons = 0, p.input(in);
@@ -1131,6 +1194,7 @@ int main() {
     areas();
     save_files();
     page();
+    heros_clothes();
     look_images();
     irises();
     printf("link_appearance_test: %d checks passed\n", g_checks);
