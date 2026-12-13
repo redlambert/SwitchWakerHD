@@ -125,6 +125,16 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   model at start-up (every model still loads from its cache); the first colour page frame takes 133 to 141 ms
   (composing about 101 ms), then 32 to 51 ms frames: stutter he'd count as a bug
 
+## Liquid textures export (Dec 12 evening, no game build)
+- He confirmed build 42 works (the windfall group placed; dialogue edited by him in the manifest: JSON commas fixed)
+- He asked for every water, lava, poison / swamp / bog texture in the game. tools/story_mods/export_liquids.py
+  walks every archive under content/ (rooms, stages, objects, pack members), sorts materials by words in their own
+  and their textures' names (water: mizu, umi, nagare, taki, sibuki, kiwa, awa ...; lava: yogan, magma; poison:
+  doku, numa, doro, hedoro ...; "moving": no such word but the file's texture SRT animation moves it) and saves each
+  distinct texture once as a full-size PNG in ui-export\liquids\<kind>\, with index.csv (kind, file, size,
+  animated, materials, archives) and problems.txt. Tests: test_export_liquids.py (names, saving, walking; synthetic).
+  Not yet run on his game files
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He
