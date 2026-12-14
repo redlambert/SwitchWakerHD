@@ -179,6 +179,12 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   (10 x 7 m) and room 12's (10.6 x 7.4 m). He got the room 11 pool as its own GLB to scale into the pot's mouth. Like steppe_water and windfall it has no collision
   mesh of its own, so its faces are solid stone (a lid on the pot). Untested: kit models from a dungeon stage
 
+## Export v47 (Dec 13): the pot's own group
+- His pot (pot_body, pot_lid, pot_lid2; materials lambert5_v, huta) is the Ltubw object. As pieces in no group
+  they went to outset (Polygon0.003, the body's old name, is even in outset's "names"), and the cache build
+  stopped: "material huta ... is not a material of the kit room (sea room 44)". GROUPS "pot": prefix pot, archive
+  Ltubw, background like beso. 11 of 16 models with it
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He

@@ -8,7 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v46"
+VERSION = "v47"
+# v47, Dec 13 2026: the brewing pot (pot_body, pot_lid, pot_lid2, from the Ltubw object) gets its own group, pot,
+# drawn with Ltubw's own textures like the lamp on the post; before, as pieces in no group, they went to outset and
+# Outset's room has neither of their materials (huta, lambert5_v), so the cache build stopped (Dec 13 18:17 build log)
 # v46, Dec 13 2026: Dragon Roost Cavern's moving lava for the pot: pieces drawn only with E3mYOGAN_v (its lava, which
 # the cavern's rooms animate) go in the group lava, drawn with M_NewD2 room 11 (its oval pool, the
 # smallest lava in the game's moving-lava rooms at 10 x 7 m) and its texture animation, like the
@@ -158,6 +161,8 @@ GROUPS = {
     # (v36) the lamp's glass, separated from it in Blender: dark by day (the Apzl texture); at night the script's lit
     # copy (beso_glow) takes its place
     "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl", "background": True},
+    # (v47) the brewing pot by the dyer (the lava inside it is the lava group): the Ltubw object's own textures
+    "pot": {"prefixes": ("pot",), "archive": "Ltubw", "background": True},
 }
 # (v44) the port's limit on a mod's models (story_world_manifest.h parse_models); more and the whole mod is refused
 MAX_MODELS = 16
