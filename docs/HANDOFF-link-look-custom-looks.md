@@ -170,6 +170,15 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   COLORS 60004F on F6F3E1; OUTFITS (not shown) 25485E on A9ACAB; the water is the game's #0F1A4F
 - Not in the mockup yet: the Outfits view, the mixer, the shown Outfits tab and the not-shown Colors tab's colours
 
+## Export v46 (Dec 13): lava in the pot
+- He placed a big pot in the dyer scene for a "brewing" effect. The lava bubbles I'd recommended (Dec 10) don't fit:
+  volcanic.recipe.json says they rise 13 to 27 m round their spot, at one size. Instead: Dragon Roost Cavern's lava
+  material E3mYOGAN_v (texture mag_edge), which its rooms animate (materials.csv: M_NewD2 rooms 2, 7, 8, 10 to 13,
+  15). KIT_BY_MATERIAL "E3mYOGAN_v" -> group lava, kit room M_NewD2 11, like steppe_water. Measured every lava
+  spot in those rooms (he sent the .szs files): none under 7 m; the smallest are M_NewD2 room 11's oval pool
+  (10 x 7 m) and room 12's (10.6 x 7.4 m). He got the room 11 pool as its own GLB to scale into the pot's mouth. Like steppe_water and windfall it has no collision
+  mesh of its own, so its faces are solid stone (a lid on the pot). Untested: kit models from a dungeon stage
+
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He

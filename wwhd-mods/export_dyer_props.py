@@ -8,7 +8,11 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v45"
+VERSION = "v46"
+# v46, Dec 13 2026: Dragon Roost Cavern's moving lava for the pot: pieces drawn only with E3mYOGAN_v (its lava, which
+# the cavern's rooms animate) go in the group lava, drawn with M_NewD2 room 11 (its oval pool, the
+# smallest lava in the game's moving-lava rooms at 10 x 7 m) and its texture animation, like the
+# Diamond Steppe stream (v43). The port's lava bubbles were no use there: they rise 13 to 27 m round their spot
 # v45, Dec 12 2026: the windfall group gets "ignore_doors" (the port's new setting, same build): its wall pieces sunk into
 # the wall beside the door TGDR:KNOB00D:7 were inside the game's door space (3 m round the door, 0.5 to 4.5 m up),
 # so the game left the whole group out (Dec 12 16:05 game log); the doorway itself stays open. The report says so
@@ -167,6 +171,8 @@ IGNORE_DOORS = set()
 # name and whichever group its name would have put it in. Dec 10: Diamond Steppe's waterfall and stream (sea room 36)
 KIT_BY_MATERIAL = {
     "SC_Water_HS_v": ("steppe_water", ("sea", 36)),
+    # (v46) Dec 13: Dragon Roost Cavern's lava (moving in M_NewD2 rooms 2, 7, 8, 10 to 13 and 15), for the pot
+    "E3mYOGAN_v": ("lava", ("M_NewD2", 11)),  # its 10 x 7 m oval pool, the cavern's smallest, scaled down
 }
 # meshes that are never exported: the dyer stand-in (and every Cylinder, v19) and a stray Outset piece far away
 LEFT_OUT = {"Cylinder", "ie.1597"}
