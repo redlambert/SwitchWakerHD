@@ -8,7 +8,10 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v47"
+VERSION = "v48"
+# v48, Dec 13 2026: the pot's pieces are found by the names the objects export gave them too (Polygon0.003 the body,
+# Ituhu and moefuta the lids), so they need no renaming; Polygon0.003 is no longer an outset name (it was an Outset
+# piece's name before; now it's the pot's body, material lambert5_v, which Outset's room doesn't have)
 # v47, Dec 13 2026: the brewing pot (pot_body, pot_lid, pot_lid2, from the Ltubw object) gets its own group, pot,
 # drawn with Ltubw's own textures like the lamp on the post; before, as pieces in no group, they went to outset and
 # Outset's room has neither of their materials (huta, lambert5_v), so the cache build stopped (Dec 13 18:17 build log)
@@ -149,7 +152,7 @@ GROUPS = {
     "vfuku": {"names": ("Polygon0.001",), "archive": "Vfuku", "light": 1, "brightness": 0.6, "background": True},
     # (Dec 2 night layout) the house wood, rock and water cut from Outset's export (A_ materials): Outset's room.
     # ie.1597 lies 175 m away, outside Windfall's square (a stray piece): left out, it would take the group with it
-    "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."), "names": ("Polygon0.003",),
+    "outset": {"prefixes": ("ie.", "iwa.", "Polygon1.", "Polygon4.", "Polygon7."),
                "exclude": ("ie.1597",), "kit": ("sea", 44)},
     # the Lamp Empty's pieces under lamp_00 (lamp, lamp.004 ... lamp.010), drawn with the Lamp object's own textures
     # (v21) and the moth under the Empty l_ga, now exported with it ("parents": every mesh under that Empty)
@@ -162,7 +165,7 @@ GROUPS = {
     # copy (beso_glow) takes its place
     "beso_glass": {"prefixes": ("Vbeso_ramp_glass",), "archive": "Apzl", "background": True},
     # (v47) the brewing pot by the dyer (the lava inside it is the lava group): the Ltubw object's own textures
-    "pot": {"prefixes": ("pot",), "archive": "Ltubw", "background": True},
+    "pot": {"prefixes": ("pot",), "names": ("Polygon0.003", "Ituhu", "moefuta"), "archive": "Ltubw", "background": True},
 }
 # (v44) the port's limit on a mod's models (story_world_manifest.h parse_models); more and the whole mod is refused
 MAX_MODELS = 16

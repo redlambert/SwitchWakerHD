@@ -184,6 +184,8 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   they went to outset (Polygon0.003, the body's old name, is even in outset's "names"), and the cache build
   stopped: "material huta ... is not a material of the kit room (sea room 44)". GROUPS "pot": prefix pot, archive
   Ltubw, background like beso. 11 of 16 models with it
+- v48: his pieces kept their export names (the objects sit deep in the import's hierarchy), so pot also takes
+  the names Polygon0.003, Ituhu, moefuta, and Polygon0.003 left outset's names
 
 ## Open / next
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
