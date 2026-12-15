@@ -187,7 +187,34 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
 - v48: his pieces kept their export names (the objects sit deep in the import's hierarchy), so pot also takes
   the names Polygon0.003, Ituhu, moefuta, and Polygon0.003 left outset's names
 
+## Build 46 (Dec 14): the colour popup
+- His design (mockups After_HEX_overlay_normal.png, After_HEX_overlay_above.png, Before_HEX_overlay.png; the item
+  menu's spoils / bait / delivery bag popups are the inspiration): A on a Colors row no longer replaces the page with
+  the mixer. The page stays drawn, darkness-overlay.png goes over the window, and the popup opens on the row
+- His pictures (assets/ui, drawn at their own size, 1.5 picture pixels a page unit): darkness-overlay (780x1080, at
+  window-x / -y), hex-panel-popup (611x455, rows Hair to Tunic + Cap: pill on top, panel below), hex-panel-above-popup
+  (611x455, Undershirt to Belt Buckle: panel above, pill at the bottom), hex-box-popup (261x72, tinted with the colour),
+  hex-frame-popup (261x72, over it). The rows' hex-box / hex-frame are now 215x59: drawn at their own size, centred
+  where value-x / -y / -w / -h put the box
+- The pill and panel are found from the panel picture itself (port: picture_shape; rows of drawn pixels, the narrow
+  stem splits them, the pill is the smaller band; logged once as "hex-panel-popup (611x455): pill x ... panel y ...").
+  The pill is centred on the row; the row's colour circle and name drawn on it at their row places; the badge's right
+  edge on the pill's right edge; the hex code where the row's own hex code is
+- Bars on the panel at his mockups' places (labels above the bars, numbers at the right, centred on the bar); his
+  two mockups put the bars 54 px below the panel top (below) and 46 px (above), so two keys. "Color Hue" replaces
+  "Hue". The chosen bar's name is not bold (his mockups). Cursor as wide as the rows' cursor
+- Controls: B, A and + close the popup keeping the colour (his decision); Up / Down wrap round the three bars; no Put
+  back / OK buttons, no swatch, no "Left/Right: change" hint, title stays Custom Looks. Touch: a tap on a bar sets
+  it, a tap off the popup closes it (keeping). Reset still puts back the opening look
+- layout.json keys (page units, defaults measured with list-x 845): popup-x 9.67, popup-y 0, popup-flip-row 4,
+  popup-hex-x 2, popup-hex-y -1.33, popup-hex-text-x / -y 0, popup-hex-text-size 0 (= value-text-size), popup-bars-y
+  36, popup-above-bars-y 30.67, popup-bar-step 64.33, popup-bar-x 13.33, popup-bar-w 300, popup-bar-h 30,
+  popup-label-x 14.67, popup-label-y -21.5, popup-label-size 16, popup-value-right 354.67, popup-value-size 21,
+  popup-cursor-top -22, popup-cursor-bottom 18. The old mix-swatch-* / mix-track-* keys are still read, unused
+- link_appearance_test: 1236 checks. Not yet seen in game
+
 ## Open / next
+- He tests build 46: the colour popup (placement against his mockups, the bar pictures' size, the row hex boxes)
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He
   hasn't looked at the HSB bars yet (next build)

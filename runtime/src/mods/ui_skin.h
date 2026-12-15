@@ -49,7 +49,11 @@ inline const std::vector<std::string>& names() {
                                                "tab-colors-on", "tab-outfits-on", "tab-colors", "tab-outfits",
                                                "hex-box", "hex-frame", "stick",
                                                // (Dec 9 2026) the cursor's four brackets, cut from cursor.png
-                                               "cursor-tl", "cursor-tr", "cursor-bl", "cursor-br"};
+                                               "cursor-tl", "cursor-tr", "cursor-bl", "cursor-br",
+                                               // (Dec 14 2026) the colour popup: the window darkened under it, its
+                                               // panel opening below or above the row, its hex badge and frame
+                                               "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup",
+                                               "hex-box-popup", "hex-frame-popup"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -68,11 +72,16 @@ inline std::string flip_source(const std::string& name, bool* left_right = nullp
     return name;
 }
 inline bool flipped(const std::string& name) { return flip_source(name) != name; }
+// (Dec 14 2026) the colour popup's pictures (drawn at their own size)
+inline bool popup(const std::string& n) {
+    return n == "darkness-overlay" || n == "hex-panel-popup" || n == "hex-panel-above-popup" || n == "hex-box-popup" || n == "hex-frame-popup";
+}
 // (Dec 6 2026) pictures scaled whole to the size drawn (round or pointed shapes: nine pieces would bend them)
 inline bool whole(const std::string& name) {
     const std::string n = flip_source(name);
     return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" || n == "stick" || n.rfind("cursor-", 0) == 0 ||
-           n.rfind("swatch-", 0) == 0 || n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob";
+           n.rfind("swatch-", 0) == 0 || n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob" ||
+           popup(n);
 }
 // a picture (straight RGBA) turned round: mirrored left-right, or upside down
 inline std::vector<uint8_t> flip(const uint8_t* src, int w, int h, bool left_right) {

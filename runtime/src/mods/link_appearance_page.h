@@ -37,6 +37,15 @@
 //   three numbers (a hue isn't lost when saturation or brightness reaches 0); the area's colour is made from them.
 //   Pictures (his): bar-hue and bar-brightness drawn as they are, bar-saturation tinted with the colour being mixed
 //   (white where the colour goes), bar-knob at each bar's value. Without them: drawn gradients and the old knob.
+//   (Dec 14 2026) Alec: the mixer is a popup over the Colors list, like the item menu's spoils / bait / delivery bag
+//   popups. The list stays drawn under darkness-overlay.png (the window darkened), and his hex-panel-popup.png opens
+//   on the chosen row: its pill sits on the row (the row's colour circle and name drawn on it, his hex-box-popup tinted
+//   with the colour and hex-frame-popup over it at the pill's right end, the hex code on them) and the three bars sit
+//   on its panel. Rows from popup-flip-row on (Undershirt and below) use hex-panel-above-popup.png, the panel above
+//   the row. Every popup picture is drawn at its own size (1.5 picture pixels a page unit), placed by its pill, which
+//   is found from the picture itself (the narrow stem splits it into the pill and the panel). B, A and + close the
+//   popup keeping the colour (Alec, Dec 14: B saves); Up / Down wrap round the three bars (no Put back / OK buttons,
+//   no swatch). Reset still puts back the look the page was opened with.
 // Coordinates: a 1280 x 720 page.
 #pragma once
 #include <algorithm>
@@ -88,6 +97,22 @@ struct Layout {
     float mix_swatch_y = 58, mix_swatch_r = 40, mix_bars_y = 150, mix_bar_h = 60;  // from list_y
     float mix_track_x = 92, mix_track_right = 70, mix_track_h = 20, mix_art_track_h = 28, mix_text_size = 22, mix_hex_size = 21;
     float mix_knob_w = 12, mix_knob_h = 36;  // (Dec 10 2026) bar-knob.png's size on the page, centred on the bar's value
+    // (Dec 14 2026) the colour popup, measured from Alec's mockups (After_HEX_overlay_normal / _above, 1920 x 1080 / 1.5,
+    // with list-x 845): popup-x: the pill's left edge from list-x; popup-y: the pill's centre from the row's centre;
+    // popup-flip-row: the first row (0 = Hair) whose popup opens above it (4 = Undershirt)
+    float popup_x = 9.67f, popup_y = 0, popup_flip_row = 4;
+    // the hex badge: its right edge on the pill's right edge, its top on the pill's top, moved by popup-hex-x / -y; the
+    // hex code where the row's own hex code is (the row's box centre, value-text-y), moved by popup-hex-text-x / -y;
+    // popup-hex-text-size 0: value-text-size
+    float popup_hex_x = 2, popup_hex_y = -1.33f, popup_hex_text_x = 0, popup_hex_text_y = 0, popup_hex_text_size = 0;
+    // the bars on the panel: the first bar's top from the panel's top (popup-bars-y below the row, popup-above-bars-y
+    // above it: his two mockups differ), the step to the next bar, each bar's place from the pill's left (x) and its
+    // size; the bar's name from the pill's left and from the bar's top (above: negative); the number's right edge from
+    // the pill's left (centred on the bar); the text sizes; the cursor's top and bottom from the chosen bar's top and
+    // bottom (its left and right are the rows' cursor's)
+    float popup_bars_y = 36, popup_above_bars_y = 30.67f, popup_bar_step = 64.33f, popup_bar_x = 13.33f, popup_bar_w = 300, popup_bar_h = 30;
+    float popup_label_x = 14.67f, popup_label_y = -21.5f, popup_label_size = 16, popup_value_right = 354.67f, popup_value_size = 21;
+    float popup_cursor_top = -22, popup_cursor_bottom = 18;
     // worked out from the above (derive)
     float value_abs_x = 0, swatch_abs_y = 0, bars_abs_y = 0, track_abs_x = 0, track_abs_w = 0, swatch_box = 0;
     float tab_w_ref = 0, button_w_ref = 0, title_ref_y = 0, prompt_ref_y = 0, hint_ref_y = 0, button_pic = 28;
@@ -145,6 +170,14 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"mix-bar-h", &Layout::mix_bar_h}, {"mix-track-x", &Layout::mix_track_x}, {"mix-track-right", &Layout::mix_track_right},
         {"mix-track-h", &Layout::mix_track_h}, {"mix-art-track-h", &Layout::mix_art_track_h}, {"mix-text-size", &Layout::mix_text_size},
         {"mix-hex-size", &Layout::mix_hex_size}, {"mix-knob-w", &Layout::mix_knob_w}, {"mix-knob-h", &Layout::mix_knob_h},
+        {"popup-x", &Layout::popup_x}, {"popup-y", &Layout::popup_y}, {"popup-flip-row", &Layout::popup_flip_row},
+        {"popup-hex-x", &Layout::popup_hex_x}, {"popup-hex-y", &Layout::popup_hex_y}, {"popup-hex-text-x", &Layout::popup_hex_text_x},
+        {"popup-hex-text-y", &Layout::popup_hex_text_y}, {"popup-hex-text-size", &Layout::popup_hex_text_size},
+        {"popup-bars-y", &Layout::popup_bars_y}, {"popup-above-bars-y", &Layout::popup_above_bars_y}, {"popup-bar-step", &Layout::popup_bar_step}, {"popup-bar-x", &Layout::popup_bar_x},
+        {"popup-bar-w", &Layout::popup_bar_w}, {"popup-bar-h", &Layout::popup_bar_h}, {"popup-label-x", &Layout::popup_label_x},
+        {"popup-label-y", &Layout::popup_label_y}, {"popup-label-size", &Layout::popup_label_size},
+        {"popup-value-right", &Layout::popup_value_right}, {"popup-value-size", &Layout::popup_value_size},
+        {"popup-cursor-top", &Layout::popup_cursor_top}, {"popup-cursor-bottom", &Layout::popup_cursor_bottom},
     };
     return k;
 }
@@ -234,7 +267,7 @@ public:
         std::string heros_clothes = "Hero's Clothes";  // (Dec 13 2026) the fixed first outfit's name
         std::string exit_ask = "Exit the custom looks menu?", exit_save = "Yes, save colors",
                     exit_no_save = "Yes, don't save colors", exit_stay = "No, keep customizing";
-        std::string channels[3] = {"Hue", "Saturation", "Brightness"};
+        std::string channels[3] = {"Color Hue", "Saturation", "Brightness"};  // (Dec 14 2026) "Color Hue": his mockup
     } texts;
     // (Dec 6 2026) the page's colours (RRGGBBAA): the player's assets/ui/colors.json sets them (link_appearance_port.cpp);
     // the defaults are the game's menu colours. cursor / cursor_outline 0: the game's brackets (or cursor.png)
@@ -425,10 +458,6 @@ public:
         if (!open_) return out;
         out.push_back(P::box("nb:window", L.window_x, L.window_y, L.window_w, L.window_h));
         out.push_back(P::box("nb:panel", L.panel_x, L.panel_y, L.panel_w, L.panel_h));
-        if (mixing_) {
-            draw_mix(out);
-            return out;
-        }
         title(out, texts.title);
         // (Dec 9 2026) the tabs: the shown one's banner (its own picture: tab-colors-on, tab-outfits-on), the other
         // one its name only (or its own picture, tab-colors / tab-outfits, when there is one); L / R above them
@@ -452,13 +481,18 @@ public:
             shoulder(out, t, tab_x(t) + L.tab_w / 2, L.tab_y + L.shoulder_y);
         }
         if (quitting_) draw_quit(out);
-        else if (tab_ == kColorsTab) draw_colors(out);
+        else if (tab_ == kColorsTab) draw_colors(out, mixing_);
         else draw_outfits(out);
         rotate_hint(out, texts.turn);
         // the bottom buttons
         for (int b = 0; b < 2; b++) {
-            const bool on = !quitting_ && row_ == kButtonsRow && button_ == b;
+            const bool on = !quitting_ && !mixing_ && row_ == kButtonsRow && button_ == b;
             bottom_button(out, b, on, b == kResetButton ? texts.reset : texts.done);
+        }
+        // (Dec 14 2026) the colour popup over the page, the page darkened under it
+        if (mixing_) {
+            draw_popup(out);
+            return out;
         }
         // the cursor: the game's brackets around the row or button chosen
         const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
@@ -480,15 +514,60 @@ public:
         return h;
     }
 
-    // (Dec 5 2026) the mixer's layout: the swatch, and each bar's row (its track inside)
-    static inline float& kSwatchY = layout().swatch_abs_y;
-    static inline float& kSwatchR = layout().mix_swatch_r;
-    static inline float& kBarY = layout().bars_abs_y;
-    static inline float& kBarH = layout().mix_bar_h;
-    static inline float& kTrackX = layout().track_abs_x;
-    static inline float& kTrackW = layout().track_abs_w;
-    static inline float& kTrackH = layout().mix_track_h;
-    static float bar_y(int b) { return kBarY + kBarH * float(b); }
+    // (Dec 14 2026) the colour popup's pictures, and what is found in the panel picture (page units): its size, and
+    // its pill and panel bands (the pill: the wide band on the far side of the narrow stem from the bigger band)
+    static constexpr const char* kPopupBelow = "nb:hex-panel-popup";
+    static constexpr const char* kPopupAbove = "nb:hex-panel-above-popup";
+    static constexpr const char* kPopupDim = "nb:darkness-overlay";
+    static constexpr const char* kPopupHexBox = "nb:hex-box-popup";
+    static constexpr const char* kPopupHexFrame = "nb:hex-frame-popup";
+    struct PictureShape {
+        float w = 0, h = 0;  // the picture's size on the page
+        bool bands = false;  // the pill and panel found
+        float pill_x0 = 0, pill_x1 = 0, pill_y0 = 0, pill_y1 = 0, panel_y0 = 0, panel_y1 = 0;
+    };
+    // the driver's (link_appearance_port.cpp): a player picture's size and bands. Unset or false: the defaults below
+    static inline bool (*picture_shape)(const std::string& box, PictureShape& s) = nullptr;
+    // where the popup is drawn for the chosen row
+    struct Popup {
+        const char* box = kPopupBelow;
+        bool above = false, art = false;
+        float x = 0, y = 0, w = 0, h = 0;
+        float pill_l = 0, pill_r = 0, pill_t = 0, pill_b = 0, panel_t = 0, panel_b = 0;
+    };
+    Popup popup() const {
+        const Layout& L = layout();
+        Popup p;
+        p.above = row_ >= int(std::lround(L.popup_flip_row));
+        p.box = p.above ? kPopupAbove : kPopupBelow;
+        p.art = picture(p.box);
+        // the defaults: Alec's hex-panel-popup.png (611 x 455) at 1.5
+        PictureShape s;
+        s.w = 611 / 1.5f, s.h = 455 / 1.5f, s.bands = true;
+        s.pill_x0 = 32 / 1.5f, s.pill_x1 = 590 / 1.5f;
+        if (p.above) s.pill_y0 = 371 / 1.5f, s.pill_y1 = 439 / 1.5f, s.panel_y0 = 16 / 1.5f, s.panel_y1 = 338 / 1.5f;
+        else s.pill_y0 = 16 / 1.5f, s.pill_y1 = 84 / 1.5f, s.panel_y0 = 117 / 1.5f, s.panel_y1 = 439 / 1.5f;
+        PictureShape got;
+        if (p.art && picture_shape && picture_shape(p.box, got) && got.w > 0 && got.h > 0) {
+            if (got.bands) s = got;
+            else s.w = got.w, s.h = got.h;
+        }
+        const float row_cy = list_y(row_ - top_) + kRowH / 2;
+        const float pill_l = kRowX + L.popup_x, pill_cy = row_cy + L.popup_y;
+        p.w = s.w, p.h = s.h;
+        p.x = pill_l - s.pill_x0, p.y = pill_cy - (s.pill_y0 + s.pill_y1) / 2;
+        p.pill_l = p.x + s.pill_x0, p.pill_r = p.x + s.pill_x1, p.pill_t = p.y + s.pill_y0, p.pill_b = p.y + s.pill_y1;
+        p.panel_t = p.y + s.panel_y0, p.panel_b = p.y + s.panel_y1;
+        return p;
+    }
+    // each bar's place in the popup
+    float track_x() const { return popup().pill_l + layout().popup_bar_x; }
+    float track_w() const { return layout().popup_bar_w; }
+    float bar_h() const { return layout().popup_bar_h; }
+    float bar_top(int b) const {
+        const Popup p = popup();
+        return p.panel_t + (p.above ? layout().popup_above_bars_y : layout().popup_bars_y) + layout().popup_bar_step * float(b);
+    }
     // (Dec 10 2026) the player's own bar pictures, drawn whole when the edit folder has them
     // (link_appearance_port.cpp): bar-hue and bar-brightness as they are, bar-saturation tinted with the colour being
     // mixed; bar-knob at the value. The value runs between the bar picture's first and last column that isn't
@@ -528,9 +607,8 @@ public:
     static inline bool (*has_picture)(const std::string& box) = nullptr;
     // (Dec 6 2026) the player's own pictures for more of the page (each drawn only when its picture is there, else
     // the page as before): the colour name's plate on the Colors tab ("-on": the area has a colour), the plate behind
-    // an outfit's colour circles ("-on": the outfit worn), the line between rows, and the mixer's preview circle: its
-    // shape (white where the colour goes: the picture is tinted with the colour) and a frame drawn over it
-    static inline float& kSwatchBox = layout().swatch_box;
+    // an outfit's colour circles ("-on": the outfit worn), the line between rows. (Dec 14 2026: the mixer's swatch is
+    // gone with the popup)
     static inline float& kLineH = layout().line_h;
     static inline float& kPlusBox = layout().plus_box;
     // (Dec 6 2026) the game's button pictures (CommandGuide_00): the round A / B / X / Y one (52 x 52) and the R
@@ -759,12 +837,12 @@ private:
         }
         return act;
     }
-    void draw_colors(std::vector<Command>& out) const {
+    void draw_colors(std::vector<Command>& out, bool under_popup = false) const {
         using P = gsp::Page;
         const Layout& L = layout();
         for (int r = 0; r < kSlots; r++) {
             const float y = list_y(r);
-            const bool sel = r == row_;
+            const bool sel = r == row_ && !under_popup;
             if (L.row_lines > 0.5f && r && !sel && r != row_ + 1) rule(out, y);
             const Slot s = Slot(r);
             const bool set = look_.has(s);
@@ -786,10 +864,18 @@ private:
     void value_box(std::vector<Command>& out, float y, uint32_t rgb) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        const float x = kValueX, by = y + L.value_y, w = L.value_w, h = L.value_h;
+        float x = kValueX, by = y + L.value_y, w = L.value_w, h = L.value_h;
         const bool known = rgb != kUnknown;
         const uint32_t fill = known ? rgb : 0xFFFFFF;
+        // (Dec 14 2026) his hex-box / hex-frame drawn at their own size, centred where value-x / -y / -w / -h put the box
+        const float cx = x + w / 2, cy = by + h / 2;
+        auto own = [&](const char* box, float& bx, float& bby, float& bw, float& bh) {
+            PictureShape s;
+            bx = x, bby = by, bw = w, bh = h;
+            if (picture(box) && picture_shape && picture_shape(box, s) && s.w > 0 && s.h > 0) bw = s.w, bh = s.h, bx = cx - bw / 2, bby = cy - bh / 2;
+        };
         if (picture("nb:hex-box")) {
+            own("nb:hex-box", x, by, w, h);
             Command c = P::box("nb:hex-box", x, by, w, h);
             c.rgba = (fill << 8) | 0xFF;
             out.push_back(c);
@@ -799,10 +885,14 @@ private:
             out.push_back(P::rect(x, by, w, h, (edge << 8) | 0xFF));
             out.push_back(P::rect(x + 3, by + 3, w - 6, h - 6, (fill << 8) | 0xFF));
         }
-        if (picture("nb:hex-frame")) out.push_back(P::box("nb:hex-frame", x, by, w, h));
+        if (picture("nb:hex-frame")) {
+            float fx, fy, fw, fh;
+            own("nb:hex-frame", fx, fy, fw, fh);
+            out.push_back(P::box("nb:hex-frame", fx, fy, fw, fh));
+        }
         const std::string text = face(edged(gsp::bold(known ? hex_code(rgb) : texts.original), colors.label_outline), L.value_font);
         const float size = fit(text, L.value_text_size, w - 12);
-        out.push_back(P::text(x + (w - width(text, size)) / 2, y + L.value_text_y + (L.value_text_size - size) / 2, size,
+        out.push_back(P::text(cx - width(text, size) / 2, y + L.value_text_y + (L.value_text_size - size) / 2, size,
                               colors.label, text));
     }
     // one outfit's row at y: its name and its colours as circles on a plate (lit when it is worn). (Dec 9 2026, the
@@ -923,148 +1013,150 @@ private:
         if (next != mix_colour()) look_.put(mix_slot(), next), act.changed = true;
     }
     Action& mix_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire, bool again) {
-        if (pressed & gsp::kPadB) return end_mix(act, false);
-        if (pressed & gsp::kPadPlus) return end_mix(act, true);
-        if (pressed & gsp::kPadA) return end_mix(act, mix_bar_ != kMixButtons || mix_button_ == kOkButton);
+        // (Dec 14 2026) Alec: B closes the popup and keeps the colour, as A and + do
+        if (pressed & (gsp::kPadB | gsp::kPadA | gsp::kPadPlus)) return end_mix(act, true);
         if (fire & (gsp::kPadUp | gsp::kPadDown)) {
-            // (Dec 6 2026) red, green, blue, the buttons, wrapping around
-            const int next = (mix_bar_ + ((fire & gsp::kPadUp) ? 3 : 1)) % 4;
+            // the three bars, wrapping around
+            const int next = (mix_bar_ + ((fire & gsp::kPadUp) ? 2 : 1)) % 3;
             if (next != mix_bar_) mix_bar_ = next, act.sound = Sound::Cursor;
-            if (mix_bar_ == kMixButtons) mix_button_ = kOkButton;
             accel_ = 0;
         } else if (pressed & (gsp::kPadL | gsp::kPadR)) {
             // (Dec 6 2026) L / R: the bar by 10
-            if (mix_bar_ == kMixButtons) act.sound = Sound::Blocked;
-            else set_bar(act, mix_bar_, hsb_[mix_bar_] + ((pressed & gsp::kPadL) ? -10 : 10), true);
+            set_bar(act, mix_bar_, hsb_[mix_bar_] + ((pressed & gsp::kPadL) ? -10 : 10), true);
             accel_ = 0;
         } else if (fire & (gsp::kPadLeft | gsp::kPadRight)) {
-            if (mix_bar_ == kMixButtons) {
-                const int next = (fire & gsp::kPadLeft) ? kPutBackButton : kOkButton;
-                if (next != mix_button_) mix_button_ = next, act.sound = Sound::Cursor;
-            } else {
-                accel_ = again ? accel_ + 1 : 0;
-                // held: faster the longer (hue 1, 5, 17 a step; saturation and brightness 1, 2, 5)
-                const bool hue = mix_bar_ == 0;
-                const int by = accel_ < 8 ? 1 : accel_ < 20 ? (hue ? 5 : 2) : (hue ? 17 : 5);
-                set_bar(act, mix_bar_, hsb_[mix_bar_] + ((fire & gsp::kPadLeft) ? -by : by), !again);
-            }
+            accel_ = again ? accel_ + 1 : 0;
+            // held: faster the longer (hue 1, 5, 17 a step; saturation and brightness 1, 2, 5)
+            const bool hue = mix_bar_ == 0;
+            const int by = accel_ < 8 ? 1 : accel_ < 20 ? (hue ? 5 : 2) : (hue ? 17 : 5);
+            set_bar(act, mix_bar_, hsb_[mix_bar_] + ((fire & gsp::kPadLeft) ? -by : by), !again);
         }
-        // touch: a tap on a bar sets it there; the buttons and the prompts
+        // touch: a tap on a bar sets it there; a tap off the popup closes it (keeping the colour)
         if (in.touch && !touch_) down_x_ = in.x, down_y_ = in.y;
         if (in.touch) at_x_ = in.x, at_y_ = in.y;
         const bool tap = !in.touch && touch_ && gsp::near(at_x_, at_y_, down_x_, down_y_, gsp::kTapSlop);
         touch_ = in.touch;
         if (tap) {
-            if (gsp::inside(at_x_, at_y_, button_x(0), kButtonY, kButtonW, kButtonH)) return end_mix(act, false);
-            if (gsp::inside(at_x_, at_y_, button_x(1), kButtonY, kButtonW, kButtonH)) return end_mix(act, true);
-            if (on_back(at_x_, at_y_)) return end_mix(act, false);
+            const Popup pop = popup();
+            if (!gsp::inside(at_x_, at_y_, pop.x, pop.y, pop.w, pop.h)) return end_mix(act, true);
+            const float tx = track_x(), tw = track_w();
             for (int b = 0; b < 3; b++) {
-                if (!gsp::inside(at_x_, at_y_, kRowX, bar_y(b), kRowW, kBarH)) continue;
+                const float top = bar_top(b) + layout().popup_label_y;
+                if (!gsp::inside(at_x_, at_y_, pop.pill_l, top, pop.pill_r - pop.pill_l, bar_top(b) + bar_h() - top)) continue;
                 if (b != mix_bar_) mix_bar_ = b, act.sound = Sound::Cursor;
                 float from = 0, to = 1;
                 span(b, from, to);
-                const float x0 = kTrackX + kTrackW * from, w = kTrackW * (to - from);
-                if (at_x_ >= kTrackX - 10 && at_x_ <= kTrackX + kTrackW + 10 && w > 0)
+                const float x0 = tx + tw * from, w = tw * (to - from);
+                if (at_x_ >= tx - 10 && at_x_ <= tx + tw + 10 && w > 0)
                     set_bar(act, b, int(std::lround(std::clamp((at_x_ - x0) / w, 0.0f, 1.0f) * float(kHsbMax[b]))), false);
             }
         }
         return act;
     }
-    void draw_mix(std::vector<Command>& out) const {
+    // (Dec 14 2026) the colour popup: the window darkened, then his panel picture on the chosen row with the row's colour
+    // circle and name on its pill, the hex badge at the pill's right end, and the three bars on the panel
+    void draw_popup(std::vector<Command>& out) const {
         using P = gsp::Page;
+        const Layout& L = layout();
         const Slot s = mix_slot();
         const uint32_t rgb = mix_colour();
-        // the header: the mixer's own title, and in the tabs' place the area being mixed (Dec 9 2026: on the Colors
-        // tab's banner, across both tabs' places)
-        const Layout& L = layout();
-        title(out, texts.mix);
-        const std::string name = area_name(s);
-        const float hx = std::min(tab_x(0), tab_x(1)), hw = std::max(tab_x(0), tab_x(1)) + L.tab_w - hx;
-        out.push_back(P::box(picture("nb:tab-colors-on") ? "nb:tab-colors-on" : "nb:tab-on", hx, L.tab_y, hw, L.tab_h));
-        {
-            const std::string text = face(edged(gsp::bold(name), colors.tab_colors_outline), L.tab_font);
-            const uint32_t ink = colors.tab_colors ? colors.tab_colors : colors.tab;
-            const float size = fit(text, L.tab_text_size, hw - 2 * (L.chip_r * 2 + 30));
-            const float tw = width(text, size), cx = hx + hw / 2;
-            chip(out, cx - tw / 2 - L.chip_r - 14, L.tab_y + L.tab_text_y + L.tab_text_size * 0.55f, L.chip_r, s, rgb);
-            out.push_back(P::text(cx - tw / 2, L.tab_y + L.tab_text_y + (L.tab_text_size - size) / 2, size, ink, text));
-        }
-        const float cx = kRowX + kRowW / 2;
-        if (picture("nb:swatch-shape")) {
-            // (Dec 6 2026) the player's shape, tinted with the colour
-            Command shape = P::box("nb:swatch-shape", cx - kSwatchBox / 2, kSwatchY - kSwatchBox / 2, kSwatchBox, kSwatchBox);
-            shape.rgba = (rgb << 8) | 0xFF;
-            out.push_back(shape);
+        if (picture(kPopupDim)) {
+            // his darkness at its own size from the window's corner (the window's size without the shape hook)
+            PictureShape dim;
+            dim.w = L.window_w, dim.h = L.window_h;
+            if (picture_shape) {
+                PictureShape got;
+                if (picture_shape(kPopupDim, got) && got.w > 0 && got.h > 0) dim = got;
+            }
+            out.push_back(P::box(kPopupDim, L.window_x, L.window_y, dim.w, dim.h));
+        } else
+            out.push_back(P::rect(L.window_x, L.window_y, L.window_w, L.window_h, 0x00000080));
+        const Popup pop = popup();
+        if (pop.art) {
+            out.push_back(P::box(pop.box, pop.x, pop.y, pop.w, pop.h));
         } else {
-            out.push_back(P::circle(cx, kSwatchY, kSwatchR + 3, 0x00000060, true));
-            out.push_back(P::circle(cx, kSwatchY, kSwatchR, (rgb << 8) | 0xFF, true));
+            // without his picture: plain paper in the pill's and the panel's places
+            out.push_back(P::rect(pop.pill_l, pop.pill_t, pop.pill_r - pop.pill_l, pop.pill_b - pop.pill_t, 0xF7F7F7FF));
+            out.push_back(P::rect(pop.x, pop.panel_t, pop.w, pop.panel_b - pop.panel_t, 0xF7F7F7FF));
         }
-        if (picture("nb:swatch-frame"))
-            out.push_back(P::box("nb:swatch-frame", cx - kSwatchBox / 2, kSwatchY - kSwatchBox / 2, kSwatchBox, kSwatchBox));
-        char hex[8];
-        static const char* digits = "0123456789ABCDEF";
-        hex[0] = '#';
-        for (int i = 0; i < 6; i++) hex[1 + i] = digits[rgb >> (20 - 4 * i) & 0xF];
-        hex[7] = 0;
-        out.push_back(P::text(cx - width(face(hex, L.mix_font), L.mix_hex_size) / 2, kSwatchY + kSwatchR + 10, L.mix_hex_size, colors.hex, face(hex, L.mix_font)));
+        // the row on the pill: its colour circle and its name, at the row's own places, centred on the pill
+        const float pill_cy = (pop.pill_t + pop.pill_b) / 2;
+        chip(out, kRowX + L.chip_x, pill_cy, L.chip_r, s, rgb);
+        label(out, kRowX + L.label_x, pill_cy - kRowH / 2, area_name(s), true);
+        // the hex badge: hex-box-popup tinted with the colour, hex-frame-popup over it (their own sizes), the hex code
+        {
+            float bw = 174, bh = 48;  // his 261 x 72 at 1.5
+            PictureShape got;
+            const char* size_from = picture(kPopupHexBox) ? kPopupHexBox : kPopupHexFrame;
+            if (picture(size_from) && picture_shape && picture_shape(size_from, got) && got.w > 0 && got.h > 0) bw = got.w, bh = got.h;
+            const float bx = pop.pill_r - bw + L.popup_hex_x, by = pop.pill_t + L.popup_hex_y;
+            if (picture(kPopupHexBox)) {
+                Command c = P::box(kPopupHexBox, bx, by, bw, bh);
+                c.rgba = (rgb << 8) | 0xFF;
+                out.push_back(c);
+            } else {
+                out.push_back(P::rect(bx, by, bw, bh, (rgb << 8) | 0xFF));
+            }
+            if (picture(kPopupHexFrame)) {
+                float fw = bw, fh = bh;
+                if (picture_shape && picture_shape(kPopupHexFrame, got) && got.w > 0 && got.h > 0) fw = got.w, fh = got.h;
+                out.push_back(P::box(kPopupHexFrame, bx + bw - fw, by, fw, fh));
+            }
+            // the hex code where the row's own is drawn (Alec's mockups: the same place), the row being under the pill
+            const std::string text = face(edged(gsp::bold(hex_code(rgb)), colors.label_outline), L.value_font);
+            const float want = L.popup_hex_text_size > 0 ? L.popup_hex_text_size : L.value_text_size;
+            const float size = fit(text, want, bw - 16);
+            const float row_y = pill_cy - kRowH / 2, tcx = kValueX + L.value_w / 2 + L.popup_hex_text_x;
+            out.push_back(P::text(tcx - width(text, size) / 2, row_y + L.value_text_y + (want - size) / 2 + L.popup_hex_text_y, size,
+                                  colors.label, text));
+        }
+        // the bars: each one's name above it, the bar (his pictures whole, else drawn), the knob, the number at its right
+        const float tx = track_x(), tw = track_w(), bh = bar_h();
         for (int b = 0; b < 3; b++) {
-            const float y = bar_y(b), ty = y + (kBarH - kTrackH) / 2;
-            const bool sel = b == mix_bar_;
-            {  // the bar's name, made smaller if it would run into the track
-                const std::string name = face(sel ? gsp::bold(texts.channels[b]) : texts.channels[b], L.mix_font);
-                const float size = fit(name, L.mix_text_size, std::max(10.0f, kTrackX - kRowX - 20));
-                out.push_back(P::text(kRowX + 12, y + (kBarH - size) / 2, size, colors.text, name));
+            const float y = bar_top(b);
+            {
+                const std::string name = face(texts.channels[b], L.mix_font);  // (his mockups: the chosen one not bold)
+                out.push_back(P::text(pop.pill_l + L.popup_label_x, y + L.popup_label_y, L.popup_label_size, colors.text, name));
             }
             const int v = hsb_[b];
             float from = 0, to = 1;
             span(b, from, to);
             const float frac = float(v) / float(kHsbMax[b]);
-            const bool art = picture(kBarBoxes[b]);
-            const float bh = art ? kArtTrackH : kTrackH, by = y + (kBarH - bh) / 2;
-            if (art) {
+            if (picture(kBarBoxes[b])) {
                 // (Dec 10 2026) his bar: hue and brightness as they are, saturation tinted with the colour being mixed
-                Command bar = P::box(kBarBoxes[b], kTrackX, by, kTrackW, bh);
+                Command bar = P::box(kBarBoxes[b], tx, y, tw, bh);
                 if (b == 1) bar.rgba = (rgb << 8) | 0xFF;
                 out.push_back(bar);
             } else {
                 // drawn: hue round the rainbow; saturation grey to full at this hue and brightness; brightness black
                 // to this hue and saturation at full
                 constexpr int kSteps = 36;
-                out.push_back(P::rect(kTrackX - 2, ty - 2, kTrackW + 4, kTrackH + 4, 0x000000A0));
+                out.push_back(P::rect(tx - 2, y - 2, tw + 4, bh + 4, 0x000000A0));
                 for (int i = 0; i < kSteps; i++) {
                     const float t = (float(i) + 0.5f) / float(kSteps);
                     const uint32_t c = b == 0 ? hsb_rgb(int(std::lround(t * 359)), 100, 100)
                                        : b == 1 ? hsb_rgb(hsb_[0], int(std::lround(t * 100)), hsb_[2])
                                                 : hsb_rgb(hsb_[0], hsb_[1], int(std::lround(t * 100)));
-                    out.push_back(P::rect(kTrackX + kTrackW * float(i) / kSteps, ty, kTrackW / kSteps + 0.5f, kTrackH, (c << 8) | 0xFF));
+                    out.push_back(P::rect(tx + tw * float(i) / kSteps, y, tw / kSteps + 0.5f, bh, (c << 8) | 0xFF));
                 }
             }
             // the knob at the value: his bar-knob, else the black and white one
-            const float kx = kTrackX + kTrackW * (from + (to - from) * frac);
+            const float kx = tx + tw * (from + (to - from) * frac);
             if (picture(kKnobBox)) {
-                out.push_back(P::box(kKnobBox, kx - L.mix_knob_w / 2, y + (kBarH - L.mix_knob_h) / 2, L.mix_knob_w, L.mix_knob_h));
+                out.push_back(P::box(kKnobBox, kx - L.mix_knob_w / 2, y + (bh - L.mix_knob_h) / 2, L.mix_knob_w, L.mix_knob_h));
             } else {
-                out.push_back(P::rect(kx - 4, by - 7, 8, bh + 14, 0x000000FF));
-                out.push_back(P::rect(kx - 2, by - 5, 4, bh + 10, 0xFFFFFFFF));
+                out.push_back(P::rect(kx - 4, y - 7, 8, bh + 14, 0x000000FF));
+                out.push_back(P::rect(kx - 2, y - 5, 4, bh + 10, 0xFFFFFFFF));
             }
-            const std::string value = std::to_string(v);
-            out.push_back(P::text(kRowX + kRowW - 12 - width(face(gsp::bold(value), L.mix_font), L.mix_text_size), y + (kBarH - L.mix_text_size) / 2, L.mix_text_size, colors.text, face(gsp::bold(value), L.mix_font)));
+            const std::string value = face(gsp::bold(std::to_string(v)), L.mix_font);
+            out.push_back(P::text(pop.pill_l + L.popup_value_right - width(value, L.popup_value_size), y + (bh - L.popup_value_size) / 2,
+                                  L.popup_value_size, colors.text, value));
         }
-        {  // the cursor: the game's brackets around the bar or button chosen
+        {  // the cursor: the game's brackets around the chosen bar and its name, as wide as the rows' cursor
             const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
-            if (mix_bar_ == kMixButtons)
-                cursor(out, button_x(mix_button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k);
-            else
-                cursor(out, kRowX - k, bar_y(mix_bar_) - k, kRowW + 2 * k, kBarH + 2 * k);
+            const float top = bar_top(mix_bar_) + L.popup_cursor_top, bottom = bar_top(mix_bar_) + bh + L.popup_cursor_bottom;
+            cursor(out, kRowX - k, top - k, kRowW + 2 * k, bottom - top + 2 * k);
         }
-        {
-            const std::string text = face(edged(gsp::bold(texts.mix_hint), colors.hint_outline), L.mix_font);
-            const float size = fit(text, L.hint_size, L.window_w - 40);
-            out.push_back(P::text(L.window_x + (L.window_w - width(text, size)) / 2 + L.hint_x, kHintY, size, colors.hint, text));
-        }
-        // the bottom buttons: put the area's colour back, or keep it (the one A presses lit: OK on a bar)
-        const int lit = mix_bar_ == kMixButtons ? mix_button_ : kOkButton;
-        for (int b = 0; b < 2; b++) bottom_button(out, b, b == lit, b == kPutBackButton ? texts.put_back : texts.ok);
     }
 
     Action& close(Action& act, bool keep) {
@@ -1095,7 +1187,7 @@ private:
     }
     // (Dec 5 2026) the prompts at the top right, as the game's menus show them: B Back, A and what it does
     const std::string& action_text() const {
-        if (mixing_) return mix_bar_ == kMixButtons && mix_button_ == kPutBackButton ? texts.put_back : texts.ok;
+        if (mixing_) return texts.ok;
         if (quitting_) return texts.select;
         if (row_ == kButtonsRow) return button_ == kResetButton ? texts.reset : texts.done;
         if (tab_ == kColorsTab) return texts.mix;

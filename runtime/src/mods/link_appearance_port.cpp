@@ -736,7 +736,7 @@ void texts() {
     auto& t = g_page.texts;
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
     t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left/Right: change   L/R: 10 at a time");
-    t.channels[0] = tr("Hue"), t.channels[1] = tr("Saturation"), t.channels[2] = tr("Brightness");
+    t.channels[0] = tr("Color Hue"), t.channels[1] = tr("Saturation"), t.channels[2] = tr("Brightness");
     t.new_outfit = tr("Add new outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();
@@ -925,6 +925,70 @@ bool fill_span(const std::string& box, float& from, float& to) {
     from = it->second.first, to = it->second.second;
     return true;
 }
+// (Dec 14 2026) a picture of the player's: its size on the page, and for the colour popup's panel its pill and panel
+// (rows of its drawn pixels: the narrow stem splits it in two; the pill is the smaller band). Worked out once a picture
+std::shared_ptr<guestmods::hud::Pixels> any_skin(const std::string& name) {
+    if (auto p = skin_file(name + ".png")) return p;
+    if (!g_sized_listed) list_sized_files();
+    auto it = g_sized_files.find(name);
+    if (it != g_sized_files.end())
+        for (const auto& [w, h] : it->second)
+            if (auto p = skin_file(ui_skin::file_name(name, w, h))) return p;
+    return nullptr;
+}
+bool picture_shape(const std::string& box, page::Page::PictureShape& out) {
+    const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
+    static std::map<const guestmods::hud::Pixels*, page::Page::PictureShape> known;
+    const auto p = any_skin(name);
+    if (!p || !p->width || !p->height) return false;
+    auto it = known.find(p.get());
+    if (it != known.end()) {
+        out = it->second;
+        return true;
+    }
+    page::Page::PictureShape s;
+    const int w = int(p->width), h = int(p->height);
+    s.w = float(w) / kSkinScale, s.h = float(h) / kSkinScale;
+    if (name == "hex-panel-popup" || name == "hex-panel-above-popup") {
+        // each row's drawn width (alpha over half)
+        std::vector<int> across(size_t(h), 0);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) across[size_t(y)] += p->rgba[(size_t(y) * w + x) * 4 + 3] > 128;
+        const int narrow = std::max(2, w / 10);
+        // the bands of wide rows, in order
+        std::vector<std::pair<int, int>> bands;
+        for (int y = 0; y < h; y++) {
+            if (across[size_t(y)] < narrow) continue;
+            if (!bands.empty() && bands.back().second == y - 1) bands.back().second = y;
+            else bands.push_back({y, y});
+        }
+        if (bands.size() == 2) {
+            const auto tall = [](const std::pair<int, int>& b) { return b.second - b.first; };
+            const bool top_pill = tall(bands[0]) < tall(bands[1]);
+            const auto pill = top_pill ? bands[0] : bands[1], panel = top_pill ? bands[1] : bands[0];
+            int x0 = w, x1 = -1;
+            for (int y = pill.first; y <= pill.second; y++)
+                for (int x = 0; x < w; x++)
+                    if (p->rgba[(size_t(y) * w + x) * 4 + 3] > 128) x0 = std::min(x0, x), x1 = std::max(x1, x);
+            if (x1 >= x0) {
+                s.bands = true;
+                s.pill_x0 = float(x0) / kSkinScale, s.pill_x1 = float(x1 + 1) / kSkinScale;
+                s.pill_y0 = float(pill.first) / kSkinScale, s.pill_y1 = float(pill.second + 1) / kSkinScale;
+                s.panel_y0 = float(panel.first) / kSkinScale, s.panel_y1 = float(panel.second + 1) / kSkinScale;
+            }
+        }
+        if (s.bands)
+            LOG("[appearance] %s (%dx%d): pill x %.0f-%.0f y %.0f-%.0f, panel y %.0f-%.0f (picture pixels)", name.c_str(), w, h,
+                s.pill_x0 * kSkinScale, s.pill_x1 * kSkinScale, s.pill_y0 * kSkinScale, s.pill_y1 * kSkinScale, s.panel_y0 * kSkinScale,
+                s.panel_y1 * kSkinScale);
+        else
+            LOG("[appearance] %s (%dx%d): no pill and panel found (wanted two wide bands joined by a narrow stem): the built-in "
+                "places are used", name.c_str(), w, h);
+    }
+    known[p.get()] = s;
+    out = s;
+    return true;
+}
 // (Dec 9 2026) the cursor's picture: cursor.png, else the player's first size-named cursor picture
 std::shared_ptr<guestmods::hud::Pixels> cursor_picture() {
     if (auto p = skin_file("cursor.png")) return p;
@@ -989,6 +1053,7 @@ void hook_skins() {
     page::Page::has_picture = has_skin;  // (Dec 6 2026) the mixer's bars
     page::Page::fill_span = fill_span;
     page::Page::cursor_corner = cursor_corner;  // (Dec 9 2026) the cursor's brackets
+    page::Page::picture_shape = picture_shape;  // (Dec 14 2026) the colour popup's pictures at their own size
     g_look.box_resolution = [](const std::string& box) { return has_skin(box) ? kSkinScale : 0.75f; };
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;

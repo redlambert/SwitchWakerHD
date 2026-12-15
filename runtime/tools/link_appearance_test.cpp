@@ -679,8 +679,8 @@ static void mixer() {
     CHECK(p.mix_bar() == 1);
     press(gsp::kPadLeft), press(gsp::kPadLeft), press(gsp::kPadLeft);
     CHECK(p.mix_value(1) == h0[1] - 3 && p.look().colour(Slot::kTunic) == shown());
-    // Up from saturation wraps: hue, the buttons (Dec 6 2026), then brightness
-    press(gsp::kPadUp), press(gsp::kPadUp), press(gsp::kPadUp);
+    // Up from saturation wraps: hue, then brightness (Dec 14 2026: no buttons in the popup)
+    press(gsp::kPadUp), press(gsp::kPadUp);
     CHECK(p.mix_bar() == 2);
     // L / R move the bar by 10, the tab stays
     a = press(gsp::kPadR);
@@ -699,7 +699,7 @@ static void mixer() {
             for (int k = 0; k < 3; k++)
                 if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kBarBoxes[k]) + "@", 0) == 0) bars++, tint[k] = c.rgba;
             if (c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-knob@", 0) == 0) {
-                const float want = PP::kTrackX + PP::kTrackW * (0.1f + 0.8f * float(p.mix_value(knobs)) / float(PP::kHsbMax[knobs]));
+                const float want = p.track_x() + p.track_w() * (0.1f + 0.8f * float(p.mix_value(knobs)) / float(PP::kHsbMax[knobs]));
                 places &= std::fabs(c.x + c.w / 2 - want) < 0.01f;
                 knobs++;
             }
@@ -713,7 +713,7 @@ static void mixer() {
         for (const auto& c : p.draw()) rect_knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
         CHECK(rect_knobs == 3);
         // a tap at the hue bar's picture's 90% mark: the last hue
-        in.touch = true, in.x = PP::kTrackX + PP::kTrackW * 0.9f, in.y = PP::bar_y(0) + PP::kBarH / 2;
+        in.touch = true, in.x = p.track_x() + p.track_w() * 0.9f, in.y = p.bar_top(0) + p.bar_h() / 2;
         p.input(in);
         in.touch = false;
         p.input(in);
@@ -740,34 +740,17 @@ static void mixer() {
         qpress(gsp::kPadL);
         CHECK(q.mix_value(2) == 0 && q.look().colour(Slot::kHair) == 0x000000);
         CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);
-        // the buttons: Down past brightness reaches them with OK chosen; Left chooses Put back, A presses it
+        // (Dec 14 2026) Down past brightness wraps to hue; B closes the popup and keeps the colour (Alec)
         qpress(gsp::kPadDown);
-        CHECK(q.mix_bar() == pg::Page::kMixButtons && q.mix_button() == pg::Page::kOkButton);
-        bool cursor_on_ok = false, prompt_ok = false;
-        for (const auto& c : q.draw()) {
-            cursor_on_ok |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor", 0) == 0 && c.y < pg::kButtonY && c.y > pg::kButtonY - 12 &&
-                            c.x < pg::button_x(1) && c.x > pg::button_x(1) - 12;
-            prompt_ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos && c.y >= pg::kButtonY;
-        }
-        CHECK(cursor_on_ok && prompt_ok);
-        CHECK(qpress(gsp::kPadL).sound == Sound::Blocked);
-        qpress(gsp::kPadLeft);
-        CHECK(q.mix_button() == pg::Page::kPutBackButton);
-        bool prompt_put_back = false;
-        for (const auto& c : q.draw()) prompt_put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos && c.y >= pg::kButtonY;
-        CHECK(prompt_put_back);
-        pg::Action r = qpress(gsp::kPadA);
-        CHECK(!q.mixing() && q.is_open() && r.changed && q.look() == l);
-        // again: Up from hue wraps to the buttons, Right then A on OK keeps the colour
+        CHECK(q.mix_bar() == 0);
+        pg::Action r = qpress(gsp::kPadB);
+        CHECK(!q.mixing() && q.is_open() && !r.closed && r.sound == Sound::Decide && q.look().colour(Slot::kHair) == 0x000000);
+        // A closes it keeping the colour too; Up from hue wraps to brightness
         qpress(gsp::kPadA);
         qpress(gsp::kPadUp);
-        CHECK(q.mix_bar() == pg::Page::kMixButtons);
-        qpress(gsp::kPadLeft), qpress(gsp::kPadRight);
+        CHECK(q.mix_bar() == 2);
         r = qpress(gsp::kPadA);
-        CHECK(!q.mixing() && q.is_open() && !r.closed && q.look().colour(Slot::kHair) == 0x050505);
-        qpress(gsp::kPadA);
-        qpress(gsp::kPadUp), qpress(gsp::kPadDown);
-        CHECK(q.mix_bar() == 0);
+        CHECK(!q.mixing() && q.is_open() && !r.closed && q.look().colour(Slot::kHair) == 0x000000);
     }
     // hue held Right: the step grows to 17 and goes round past 359
     while (p.mix_bar() != 0) press(gsp::kPadUp);
@@ -795,28 +778,39 @@ static void mixer() {
     CHECK(biggest == 5 && p.mix_value(2) == 100);
     a = press(gsp::kPadRight);
     CHECK(!a.changed && a.sound == Sound::Blocked);
-    // drawing: the mixer's title, the area in the tabs' place, three bars with their names and numbers, the hex code,
-    // OK and Put back, no tabs
-    unsigned rects = 0, tabs = 0;
-    bool hex = false, ok = false, names = false, put_back = false, title = false, area = false;
+    // drawing (Dec 14 2026, the popup): the page under it (the title, both tabs, every row), the window darkened, the
+    // area's name and hex code on the pill, the three bars with their names and numbers; no Mix color, OK or Put back
+    unsigned rects = 0, hexes = 0;
+    bool names = false, title = false, mix_title = false, ok = false, put_back = false, dim = false, area_after_dim = false;
     char want_hex[8];
     snprintf(want_hex, sizeof want_hex, "#%06X", p.look().colour(Slot::kTunic));
     bool hue = false, sat = false, bri = false;
-    for (const auto& c : p.draw()) {
-        rects += c.kind == gsp::Command::Rect;
-        tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab@", 0) == 0;
-        hex |= c.kind == gsp::Command::Text && c.text.find(want_hex) != std::string::npos;
-        ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
-        hue |= c.kind == gsp::Command::Text && c.text.find("Hue") != std::string::npos;
-        sat |= c.kind == gsp::Command::Text && c.text.find("Saturation") != std::string::npos;
-        bri |= c.kind == gsp::Command::Text && c.text.find("Brightness") != std::string::npos;
-        put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
-        title |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos && c.y < pg::kTabY;
-        area |= c.kind == gsp::Command::Text && c.text.find(la::slot_label(Slot::kTunic)) != std::string::npos && c.y >= pg::kTabY && c.y < pg::kListY;
-        CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
+    {
+        const auto d = p.draw();
+        for (const auto& c : d) {
+            rects += c.kind == gsp::Command::Rect;
+            hexes += c.kind == gsp::Command::Text && c.text.find(want_hex) != std::string::npos;
+            hue |= c.kind == gsp::Command::Text && c.text.find("Hue") != std::string::npos;
+            sat |= c.kind == gsp::Command::Text && c.text.find("Saturation") != std::string::npos;
+            bri |= c.kind == gsp::Command::Text && c.text.find("Brightness") != std::string::npos;
+            ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
+            put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
+            title |= c.kind == gsp::Command::Text && c.text.find("Custom Looks") != std::string::npos;
+            mix_title |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos;
+            if (c.kind == gsp::Command::Rect && c.rgba == 0x00000080 && c.x == pg::kWinX) dim = true;
+            else if (dim && c.kind == gsp::Command::Text && c.text.find(la::slot_label(Slot::kTunic)) != std::string::npos) area_after_dim = true;
+            CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);
+        }
     }
     names = hue && sat && bri;
-    CHECK(rects >= 3 * 36 && hex && ok && names && put_back && title && area && tabs == 0);
+    CHECK(rects >= 3 * 36 && hexes == 2 && names && title && !mix_title && !ok && !put_back && dim && area_after_dim);
+    // the popup on the Tunic row (row 3) opens below it, its pill centred on the row; Undershirt's (row 4) above it
+    {
+        const auto pop = p.popup();
+        const float row_cy = pg::list_y(int(Slot::kTunic)) + pg::kRowH / 2;
+        CHECK(!pop.above && std::fabs((pop.pill_t + pop.pill_b) / 2 - row_cy) < 0.01f && pop.panel_t > pop.pill_b);
+        CHECK(std::string(pop.box) == PP::kPopupBelow && p.bar_top(0) > pop.panel_t && p.bar_top(2) + p.bar_h() < pop.panel_b);
+    }
     // drawn bars: the hue bar round the rainbow (its first step a red), saturation from grey, brightness from black
     {
         const uint32_t hue_first = (PP::hsb_rgb(int(std::lround(0.5f / 36 * 359)), 100, 100) << 8) | 0xFF;
@@ -829,31 +823,48 @@ static void mixer() {
         }
         CHECK(a1 && a2 && a3);
     }
-    // B: the tunic's colour from before the mixer, the page still open on the rows
-    a = press(gsp::kPadB);
-    CHECK(!p.mixing() && p.is_open() && !a.closed && a.changed && p.look() == start);
-    // again, a tap on the hue bar at its middle, then the OK button keeps it
+    // B (Dec 14 2026): the popup closes, the mixed tunic kept, the page still open on the rows
+    {
+        const uint32_t kept = p.look().colour(Slot::kTunic);
+        a = press(gsp::kPadB);
+        CHECK(!p.mixing() && p.is_open() && !a.closed && !a.changed && p.look().colour(Slot::kTunic) == kept && p.row() == int(Slot::kTunic));
+    }
+    // again, a tap on the hue bar at its middle, then a tap off the popup keeps it
     press(gsp::kPadA);
-    in.touch = true, in.x = PP::kTrackX + PP::kTrackW / 2, in.y = PP::bar_y(0) + PP::kBarH / 2;
+    while (p.mix_bar() != 0) press(gsp::kPadUp);
+    in.touch = true, in.x = p.track_x() + p.track_w() / 2, in.y = p.bar_top(0) + p.bar_h() / 2;
     p.input(in);
     in.touch = false;
     a = p.input(in);
     CHECK(a.changed && p.mix_value(0) == 180 && p.look().colour(Slot::kTunic) == shown());
     const uint32_t mixed = p.look().colour(Slot::kTunic);
-    in.touch = true, in.x = pg::button_x(1) + 20, in.y = pg::kButtonY + 20;
+    in.touch = true, in.x = 100, in.y = 100;
     p.input(in);
     in.touch = false;
     a = p.input(in);
     CHECK(!p.mixing() && p.is_open() && p.look().colour(Slot::kTunic) == mixed);
-    // an area with no colour starts from its first preset; B takes it off again
+    // an area with no colour starts from its first preset; B keeps it (Dec 14 2026), Reset takes it off again
     press(gsp::kPadUp);
     CHECK(p.row() == int(Slot::kEyes));
     press(gsp::kPadA);
     CHECK(p.mixing() && p.look().colour(Slot::kEyes) == la::presets(Slot::kEyes)[1].rgb);
     press(gsp::kPadB);
-    CHECK(!p.look().has(Slot::kEyes));
+    CHECK(!p.mixing() && p.look().colour(Slot::kEyes) == la::presets(Slot::kEyes)[1].rgb);
+    // the Undershirt row's popup opens above it, its pill on the row
+    while (p.row() != int(Slot::kUndershirt)) press(gsp::kPadDown);
+    press(gsp::kPadA);
+    {
+        const auto pop = p.popup();
+        const float row_cy = pg::list_y(int(Slot::kUndershirt)) + pg::kRowH / 2;
+        CHECK(p.mixing() && pop.above && std::string(pop.box) == PP::kPopupAbove && pop.panel_b < pop.pill_t &&
+              std::fabs((pop.pill_t + pop.pill_b) / 2 - row_cy) < 0.01f);
+    }
+    press(gsp::kPadB);
+    p.open(p.look());
+    in.buttons = 0, p.input(in);
     // Done keeps the mixed tunic
     while (p.row() != pg::kButtonsRow) press(gsp::kPadDown);
+    CHECK(p.look().colour(Slot::kTunic) == mixed);
     press(gsp::kPadRight);
     a = press(gsp::kPadA);
     CHECK(a.closed && a.keep && p.look().colour(Slot::kTunic) == mixed);
@@ -942,18 +953,51 @@ static void own_pictures() {
     d = p.draw();
     CHECK(p.tab() == pg::kOutfitsTab && boxes(d, "nb:outfit-colors-on") == 1 && boxes(d, "nb:outfit-colors") == 1 &&
           boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-colors-on") == 0);
-    // the mixer: the shape tinted with the colour, the frame over it, no circles for the swatch
+    // (Dec 14 2026) the colour popup: his darkness over the window, then his panel, the badge tinted with the colour and
+    // the frame over it, each at its own size (the shape hook's); no swatch
+    pg::Page::has_picture = [](const std::string& box) {
+        return box == "nb:tab-colors-on" || box == "nb:hex-box" || box == "nb:hex-frame" || box == "nb:darkness-overlay" ||
+               box == "nb:hex-panel-popup" || box == "nb:hex-panel-above-popup" || box == "nb:hex-box-popup" || box == "nb:hex-frame-popup" ||
+               box == "nb:swatch-shape" || box == "nb:swatch-frame";
+    };
+    pg::Page::picture_shape = [](const std::string& box, pg::Page::PictureShape& s) {
+        s = {};
+        if (box == "nb:darkness-overlay") s.w = 520, s.h = 720;
+        else if (box == "nb:hex-box-popup" || box == "nb:hex-frame-popup") s.w = 174, s.h = 48;
+        else if (box == "nb:hex-box" || box == "nb:hex-frame") s.w = 215 / 1.5f, s.h = 59 / 1.5f;
+        else if (box == "nb:hex-panel-popup") s.w = 400, s.h = 300, s.bands = true, s.pill_x0 = 20, s.pill_x1 = 390, s.pill_y0 = 10, s.pill_y1 = 56, s.panel_y0 = 78, s.panel_y1 = 292;
+        else return false;
+        return true;
+    };
     in_page(p, gsp::kPadL);
+    d = p.draw();
+    {
+        // the rows' hex boxes at their own size, centred where the layout's box is
+        bool sized = false;
+        const float want_cx = pg::kValueX + pg::layout().value_w / 2;
+        for (const auto& c : d)
+            if (c.kind == Command::Picture && c.text.rfind("nb:hex-box@", 0) == 0)
+                sized = std::fabs(c.w - 215 / 1.5f) < 0.01f && std::fabs(c.x + c.w / 2 - want_cx) < 0.01f;
+        CHECK(sized && boxes(d, "nb:darkness-overlay") == 0 && boxes(d, "nb:hex-panel-popup") == 0);
+    }
     in_page(p, gsp::kPadA);
     CHECK(p.mixing());
     d = p.draw();
     uint32_t tint = 0;
-    size_t shape_at = 0, frame_at = 0;
+    size_t dim_at = 0, panel_at = 0, badge_at = 0, frame_at = 0;
+    float panel_x = 0, panel_w = 0, badge_r = 0, frame_r = 0;
     for (size_t i = 0; i < d.size(); i++) {
-        if (d[i].kind == Command::Picture && d[i].text.rfind("nb:swatch-shape@", 0) == 0) tint = d[i].rgba, shape_at = i;
-        if (d[i].kind == Command::Picture && d[i].text.rfind("nb:swatch-frame@", 0) == 0) frame_at = i;
+        if (d[i].kind != Command::Picture) continue;
+        if (d[i].text.rfind("nb:darkness-overlay@", 0) == 0) dim_at = i, CHECK(d[i].w == 520 && d[i].x == pg::kWinX);
+        if (d[i].text.rfind("nb:hex-panel-popup@", 0) == 0) panel_at = i, panel_x = d[i].x, panel_w = d[i].w;
+        if (d[i].text.rfind("nb:hex-box-popup@", 0) == 0) badge_at = i, tint = d[i].rgba, badge_r = d[i].x + d[i].w;
+        if (d[i].text.rfind("nb:hex-frame-popup@", 0) == 0) frame_at = i, frame_r = d[i].x + d[i].w;
     }
-    CHECK(tint == 0x112233FF && frame_at > shape_at && shape_at > 0);
+    const auto pop = p.popup();
+    CHECK(dim_at > 0 && panel_at > dim_at && badge_at > panel_at && frame_at > badge_at && tint == 0x112233FF);
+    CHECK(panel_w == 400 && std::fabs(panel_x + 20 - (pg::kRowX + pg::layout().popup_x)) < 0.01f && std::fabs(badge_r - pop.pill_r - pg::layout().popup_hex_x) < 0.01f &&
+          std::fabs(frame_r - badge_r) < 0.01f && boxes(d, "nb:swatch-shape") == 0 && boxes(d, "nb:swatch-frame") == 0);
+    pg::Page::picture_shape = nullptr;
     // colors.json's colours: the title, the text, the cursor drawn as brackets in its colours
     p.colors.title = 0x123456FF, p.colors.text = 0x654321FF, p.colors.cursor = 0xFF0000FF;
     d = p.draw();
@@ -1135,8 +1179,12 @@ static void look_images() {
     namespace hud = guestmods::hud;
     static const std::set<std::string> his = {"window", "panel", "tab-on", "tab", "plate-on", "plate", "cursor", "button",
                                               "shoulder", "chip", "color-label-on", "color-label", "arrow", "row-line",
-                                              "outfit-colors", "outfit-colors-on", "plus", "swatch-shape", "swatch-frame",
-                                              "bar-hue", "bar-saturation", "bar-brightness", "bar-knob"};
+                                              "outfit-colors", "outfit-colors-on", "plus", "hex-box", "hex-frame",
+                                              "tab-colors-on", "tab-outfits-on", "stick",
+                                              "bar-hue", "bar-saturation", "bar-brightness", "bar-knob",
+                                              // (Dec 14 2026) the colour popup
+                                              "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup", "hex-box-popup",
+                                              "hex-frame-popup"};
     static auto has = [](const std::string& box) {
         const std::string n = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
         return his.count(n) != 0;
@@ -1184,13 +1232,17 @@ static void look_images() {
     in_page(p, gsp::kPadDown);
     in_page(p, gsp::kPadA);
     CHECK(p.mixing());
-    CHECK(run(10) == 0);  // Mix color: the bars and the swatch too
+    CHECK(run(10) == 0);  // (Dec 14 2026) the popup over the Colors list: the list's pictures and the popup's
     size_t bars = 0;
     for (const auto& [key, box] : look.boxes) bars += key.rfind("nb:bar-", 0) == 0 && box.handle;
     CHECK(bars == 4);  // (Dec 10 2026) hue, saturation, brightness and the knob (one size)
-    size_t swatch = 0;
-    for (const auto& [key, box] : look.boxes) swatch += key.rfind("nb:swatch-", 0) == 0 && box.handle;
-    CHECK(swatch == 2);  // the shape and the frame
+    size_t popup = 0, held = 0;
+    for (const auto& [key, box] : look.boxes) {
+        popup += (key.rfind("nb:hex-panel-", 0) == 0 || key.rfind("nb:darkness-", 0) == 0 || key.find("-popup:") != std::string::npos) && box.handle;
+        held += box.handle != 0;
+    }
+    CHECK(popup == 4);  // the darkness, the panel, the badge and its frame
+    CHECK(held + 12 <= hud::kMaxPortImages);  // with the 12 text pages: within the port's images
     // long in one view: the others' images let go (the cursor's sizes aside, at most this view's boxes kept)
     CHECK(run(int(game_look::Look::kBoxIdle) + 5) == 0);
     size_t kept = 0;
