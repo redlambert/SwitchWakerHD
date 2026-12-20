@@ -72,16 +72,30 @@ namespace gsp = game_settings_page;
 // each row's colour circle, name and a box in its colour with its hex code, Reset and Save, "< R > Rotate" below.
 // No B / A prompts. Page units (1280 x 720)
 struct Layout {
-    float window_x = 795, window_y = 15, window_w = 471, window_h = 687;
-    float panel_x = 824, panel_y = 155, panel_w = 413, panel_h = 410;
-    float title_size = 26, title_y = 37, title_x = 0;  // title_x: from the window's centre
-    float tab_x = 807, tab2_x = 1057, tab_y = 86, tab_w = 195, tab_h = 86;
-    float tab_text_size = 42, tab_text_y = 24.5f, tab_text_x = 0;  // tab_text_x: from the tab's centre
-    float shoulder_w = 43, shoulder_h = 23, shoulder_y = -4, shoulder_letter_size = 16;  // shoulder_y: from the tab's top
-    float list_x = 840, list_w = 378, list_y = 173.4f, row_h = 46.6f, list_rows = 8;
-    float chip_x = 20, chip_r = 12;  // from the row's left
-    float label_x = 45, label_y = 16, label_size = 21, label_bold_selected = 0;
-    float value_x = 208, value_w = 165, value_y = 8, value_h = 35, value_text_size = 22, value_text_y = 15;
+    // (Dec 20 2026) the overhaul, measured from Alec's Links_Look_UI.png (1920 x 1080 / 1.5): window.png at 1109,0,
+    // panel.png at 1276,132, now-editing.png at 1258,141, the shown tab at 1229,-34, the other one 88% at 1588,-37.
+    // Text sizes and text tops are estimates (the fonts' letter heights read from the mockup)
+    // layout-version: a layout.json without it (or older) is from before the overhaul and is not used
+    float layout_version = 2;
+    float window_x = 739.33f, window_y = 0, window_w = 540.67f, window_h = 720;
+    float panel_x = 850.67f, panel_y = 88, panel_w = 398, panel_h = 512.67f;
+    float title_size = 26, title_y = 37, title_x = 0;  // (Dec 20 2026: no title drawn)
+    // the tabs: the shown one full size at tab-y and in front, the other one tab-off-scale of it at tab-off-y, behind.
+    // tab-x: the left tab's left edge, tab2-right: the right tab's right edge (each keeps its edge at either size)
+    float tab_x = 819.33f, tab2_x = 1029.33f, tab2_right = 1275.33f, tab_y = -22.67f, tab_off_y = -24.67f, tab_w = 246, tab_h = 126.67f;
+    float tab_off_scale = 0.88f;
+    float tab_text_size = 37, tab_text_y = 49, tab_text_x = -1.67f;  // tab_text_x: from the tab's centre (all scaled with the tab)
+    float shoulder_w = 43, shoulder_h = 23, shoulder_y = -4, shoulder_letter_size = 16;  // (Dec 20 2026: no L / R drawn)
+    // (Dec 20 2026) the Now Editing banner: now-editing.png, "NOW EDITING" (the tab font) and the outfit's name (the
+    // message font), each from the banner's top left; the name smaller when wider than editing-name-w
+    float editing_x = 838.67f, editing_y = 94, editing_w = 344.67f, editing_h = 95.33f;
+    float editing_label_x = 26.67f, editing_label_y = 23.4f, editing_label_size = 16, editing_label_font = 0;
+    float editing_name_x = 26.67f, editing_name_y = 45, editing_name_size = 25, editing_name_w = 290, editing_name_font = 1;
+    float list_x = 862, list_w = 372, list_y = 195.24f, row_h = 47.52f, list_rows = 8;
+    float cursor_inset_y = 2.76f;  // (Dec 20 2026) the rows' cursor this much shorter at the top and bottom
+    float chip_x = 29, chip_r = 12;  // from the row's left
+    float label_x = 50.5f, label_y = 15.57f, label_size = 21, label_bold_selected = 0;
+    float value_x = 194.17f, value_w = 165, value_y = 7.76f, value_h = 35, value_text_size = 22, value_text_y = 14.76f;
     float row_lines = 0;  // 1: a line between rows
     // (Dec 9 2026, the Outfits mockup) an outfit's name, and its colours as circles on a dark plate (from the row's left)
     float outfit_name_x = 12, outfit_plate_x = 170, outfit_plate_y = 8.3f, outfit_plate_w = 200, outfit_plate_h = 30;
@@ -91,9 +105,19 @@ struct Layout {
     // everything except the two tab headers (COLORS, OUTFITS)
     float title_font = 1, tab_font = 0, label_font = 1, value_font = 1, button_font = 1, hint_font = 1, mix_font = 1;
     float hint_x = 0;  // (Dec 13 2026) the hints' (Rotate, the mixer's) shift from the window's centre, like title_x
-    float hint_y = 659.5f, hint_size = 20, stick_w = 32, stick_h = 27, stick_y = 653, hint_arrow = 8, hint_gap = 8, hint_text_gap = 14;
-    float button_x = 824, button2_x = 1043, button_y = 587, button_w = 194, button_h = 45;
-    float button_text_size = 25, button_text_y = 12.5f, button_text_bold = 0;
+    float hint_y = 659.5f, hint_size = 15, stick_w = 38, stick_h = 26, stick_y = 653, hint_arrow = 8, hint_gap = 8, hint_text_gap = 14;
+    // (Dec 20 2026) the button hints at the bottom, as the game shows them: each glyph's centre, its word centred
+    // under it (hint-*-text-y: the word's top from the glyph's centre; hint-text-x: all words moved right). R: the
+    // stick (stick.png at its own size, else stick-w x stick-h); B and A: the game's round button (button.png at its
+    // own size, else hint-button-size) with the letter
+    float hint_r_x = 1048.33f, hint_r_y = 662.33f, hint_r_text_y = 21.87f;
+    float hint_b_x = 1203.67f, hint_b_y = 657.33f, hint_b_text_y = 7.53f;
+    float hint_a_x = 1235, hint_a_y = 629.33f, hint_a_text_y = 6.87f;
+    float hint_text_x = 0, hint_button_size = 40.67f, hint_letter_size = 18, hint_letter_y = -2;  // hint-letter-y: the letter from the glyph's centre
+    // (Dec 20 2026) Save above Reset, beside the Now Editing banner: button-x / -y Reset's, button2-x / -y Save's, the
+    // size of his plate pictures (152 x 56); button-text-x: the word moved from the plate's centre (its shadow is right)
+    float button_x = 1163.33f, button2_x = 1164.67f, button_y = 140, button2_y = 104, button_w = 101.33f, button_h = 37.33f;
+    float button_text_size = 16, button_text_y = 9.41f, button_text_bold = 0, button_text_x = -2.67f;
     float mix_swatch_y = 58, mix_swatch_r = 40, mix_bars_y = 150, mix_bar_h = 60;  // from list_y
     float mix_track_x = 92, mix_track_right = 70, mix_track_h = 20, mix_art_track_h = 28, mix_text_size = 22, mix_hex_size = 21;
     float mix_knob_w = 12, mix_knob_h = 36;  // (Dec 10 2026) bar-knob.png's size on the page, centred on the bar's value
@@ -139,15 +163,19 @@ struct LayoutKey {
 };
 inline const std::vector<LayoutKey>& layout_keys() {
     static const std::vector<LayoutKey> k = {
+        {"layout-version", &Layout::layout_version},
         {"window-x", &Layout::window_x}, {"window-y", &Layout::window_y}, {"window-w", &Layout::window_w}, {"window-h", &Layout::window_h},
         {"panel-x", &Layout::panel_x}, {"panel-y", &Layout::panel_y}, {"panel-w", &Layout::panel_w}, {"panel-h", &Layout::panel_h},
-        {"title-size", &Layout::title_size}, {"title-y", &Layout::title_y}, {"title-x", &Layout::title_x},
-        {"tab-x", &Layout::tab_x}, {"tab2-x", &Layout::tab2_x}, {"tab-y", &Layout::tab_y}, {"tab-w", &Layout::tab_w}, {"tab-h", &Layout::tab_h},
+        {"tab-x", &Layout::tab_x}, {"tab2-right", &Layout::tab2_right}, {"tab-y", &Layout::tab_y}, {"tab-off-y", &Layout::tab_off_y},
+        {"tab-w", &Layout::tab_w}, {"tab-h", &Layout::tab_h}, {"tab-off-scale", &Layout::tab_off_scale},
         {"tab-text-size", &Layout::tab_text_size}, {"tab-text-y", &Layout::tab_text_y}, {"tab-text-x", &Layout::tab_text_x},
-        {"shoulder-w", &Layout::shoulder_w}, {"shoulder-h", &Layout::shoulder_h}, {"shoulder-y", &Layout::shoulder_y},
-        {"shoulder-letter-size", &Layout::shoulder_letter_size},
+        {"editing-x", &Layout::editing_x}, {"editing-y", &Layout::editing_y}, {"editing-w", &Layout::editing_w}, {"editing-h", &Layout::editing_h},
+        {"editing-label-x", &Layout::editing_label_x}, {"editing-label-y", &Layout::editing_label_y},
+        {"editing-label-size", &Layout::editing_label_size}, {"editing-label-font", &Layout::editing_label_font},
+        {"editing-name-x", &Layout::editing_name_x}, {"editing-name-y", &Layout::editing_name_y}, {"editing-name-size", &Layout::editing_name_size},
+        {"editing-name-w", &Layout::editing_name_w}, {"editing-name-font", &Layout::editing_name_font},
         {"list-x", &Layout::list_x}, {"list-w", &Layout::list_w}, {"list-y", &Layout::list_y}, {"row-h", &Layout::row_h},
-        {"list-rows", &Layout::list_rows},
+        {"list-rows", &Layout::list_rows}, {"cursor-inset-y", &Layout::cursor_inset_y},
         {"chip-x", &Layout::chip_x}, {"chip-r", &Layout::chip_r},
         {"label-x", &Layout::label_x}, {"label-y", &Layout::label_y}, {"label-size", &Layout::label_size},
         {"label-bold-selected", &Layout::label_bold_selected},
@@ -157,13 +185,16 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"outfit-name-x", &Layout::outfit_name_x}, {"outfit-plate-x", &Layout::outfit_plate_x}, {"outfit-plate-y", &Layout::outfit_plate_y},
         {"outfit-plate-w", &Layout::outfit_plate_w}, {"outfit-plate-h", &Layout::outfit_plate_h}, {"outfit-chip-r", &Layout::outfit_chip_r},
         {"outfit-chip-inset", &Layout::outfit_chip_inset},
-        {"title-font", &Layout::title_font}, {"tab-font", &Layout::tab_font}, {"label-font", &Layout::label_font},
+        {"tab-font", &Layout::tab_font}, {"label-font", &Layout::label_font},
         {"value-font", &Layout::value_font}, {"button-font", &Layout::button_font}, {"hint-font", &Layout::hint_font},
         {"mix-font", &Layout::mix_font},
-        {"hint-x", &Layout::hint_x}, {"hint-y", &Layout::hint_y}, {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
-        {"stick-y", &Layout::stick_y}, {"hint-arrow", &Layout::hint_arrow}, {"hint-gap", &Layout::hint_gap},
-        {"hint-text-gap", &Layout::hint_text_gap},
-        {"button-x", &Layout::button_x}, {"button2-x", &Layout::button2_x}, {"button-y", &Layout::button_y},
+        {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
+        {"hint-r-x", &Layout::hint_r_x}, {"hint-r-y", &Layout::hint_r_y}, {"hint-r-text-y", &Layout::hint_r_text_y},
+        {"hint-b-x", &Layout::hint_b_x}, {"hint-b-y", &Layout::hint_b_y}, {"hint-b-text-y", &Layout::hint_b_text_y},
+        {"hint-a-x", &Layout::hint_a_x}, {"hint-a-y", &Layout::hint_a_y}, {"hint-a-text-y", &Layout::hint_a_text_y},
+        {"hint-text-x", &Layout::hint_text_x}, {"hint-button-size", &Layout::hint_button_size}, {"hint-letter-size", &Layout::hint_letter_size},
+        {"hint-letter-y", &Layout::hint_letter_y}, {"button-text-x", &Layout::button_text_x},
+        {"button-x", &Layout::button_x}, {"button2-x", &Layout::button2_x}, {"button-y", &Layout::button_y}, {"button2-y", &Layout::button2_y},
         {"button-w", &Layout::button_w}, {"button-h", &Layout::button_h}, {"button-text-size", &Layout::button_text_size},
         {"button-text-y", &Layout::button_text_y}, {"button-text-bold", &Layout::button_text_bold},
         {"mix-swatch-y", &Layout::mix_swatch_y}, {"mix-swatch-r", &Layout::mix_swatch_r}, {"mix-bars-y", &Layout::mix_bars_y},
@@ -202,8 +233,17 @@ inline float& kHintY = layout().hint_ref_y;
 inline float& kButtonY = layout().button_y;
 inline float& kButtonH = layout().button_h;
 inline float& kButtonW = layout().button_w_ref;
-inline float tab_x(int t) { return t ? layout().tab2_x : layout().tab_x; }
+// (Dec 20 2026) a tab's banner: full size when shown, tab-off-scale of it when not; the left tab keeps its left
+// edge, the right one its right edge
+struct TabBox { float x, y, w, h, scale; };
+inline TabBox tab_box(int t, bool shown) {
+    const Layout& L = layout();
+    const float sc = shown ? 1.0f : L.tab_off_scale, w = L.tab_w * sc, h = L.tab_h * sc;
+    return {t ? L.tab2_right - w : L.tab_x, shown ? L.tab_y : L.tab_off_y, w, h, sc};
+}
+inline float tab_x(int t) { return tab_box(t, true).x; }
 inline float button_x(int b) { return b ? layout().button2_x : layout().button_x; }
+inline float button_y(int b) { return b ? layout().button2_y : layout().button_y; }
 inline float list_y(int shown) { return kListY + kRowH * float(shown); }
 // the tabs, and where the cursor is: a list row, or the bottom buttons (Original look, Done)
 inline constexpr int kColorsTab = 0, kOutfitsTab = 1, kButtonsRow = -1, kResetButton = 0, kDoneButton = 1;
@@ -260,11 +300,13 @@ public:
         std::string title = "Custom Looks", original = "Original", custom = "Custom", reset = "Reset", done = "Save",
                     back = "Back", choose = "Change", turn = "Rotate", no_outfit = "No outfits",
                     mix = "Mix color", ok = "OK", mix_hint = "Left/Right: change   L/R: 10 at a time",
-                    colors = "COLORS", outfits = "OUTFITS", wear = "Wear", worn = "Wearing", put_back = "Put back",
+                    colors = "CURRENT", outfits = "OUTFITS", wear = "Wear", worn = "Wearing", put_back = "Put back",
                     new_outfit = "Add new outfit", save_look = "Save current look", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
         // (Dec 13 2026) the question B asks on the Colors / Outfits list, and its three answers
         std::string heros_clothes = "Hero's Clothes";  // (Dec 13 2026) the fixed first outfit's name
+        // (Dec 20 2026) the Now Editing banner (its name when the look is no outfit) and the button hints' words
+        std::string now_editing = "NOW EDITING", new_look = "New Outfit", pick = "Pick", exit = "Exit";
         std::string exit_ask = "Exit the custom looks menu?", exit_save = "Yes, save colors",
                     exit_no_save = "Yes, don't save colors", exit_stay = "No, keep customizing";
         std::string channels[3] = {"Color Hue", "Saturation", "Brightness"};  // (Dec 14 2026) "Color Hue": his mockup
@@ -277,15 +319,19 @@ public:
     // outline-dark-text); the tab_colors* / tab_outfits* ones 0: tab / tab_off
     struct Colors {
         uint32_t title = 0xD9D9D9FF, text = 0x262626FF, text_soft = 0x8A8A8AFF, tab = 0xFFFFFFFF, tab_off = 0x1E5A5CFF,
-                 label = 0xFFFFFFFF, label_off = 0xFFFFFFFF, button = 0x24331AFF, prompt = gsp::kInk, hint = 0xD9D9D9FF,
+                 label = 0xFFFFFFFF, label_off = 0xFFFFFFFF, button = 0x152904FF, prompt = gsp::kInk, hint = 0xDEDEE2FF,
                  hex = gsp::kInkSoft, arrows = 0xD9D9D9FF, line = gsp::kRule, cursor = 0, cursor_outline = 0,
                  button_letter = 0x3C3C3CFF;  // (Dec 6 2026) the letter on the game's button pictures
-        uint32_t tab_colors = 0, tab_colors_off = 0x1E2C6EFF, tab_outfits = 0, tab_outfits_off = 0;
-        uint32_t title_outline = 0x333333FF, tab_colors_outline = 0x1A2A6CFF, tab_colors_off_outline = 0xEEF2FFFF,
-                 tab_outfits_outline = 0x0E3B3EFF, tab_outfits_off_outline = 0xE8F4F2FF, label_outline = 0x2A2A2AFF,
-                 hint_outline = 0x333333FF, button_outline = 0;
+        // (Dec 20 2026) the mockup's: CURRENT blue, OUTFITS green, both with a cream border, shown or not
+        uint32_t tab_colors = 0x2143B8FF, tab_colors_off = 0x2143B8FF, tab_outfits = 0x386E09FF, tab_outfits_off = 0x386E09FF;
+        uint32_t title_outline = 0x333333FF, tab_colors_outline = 0xF6F3E1FF, tab_colors_off_outline = 0xF6F3E1FF,
+                 tab_outfits_outline = 0xF6F3E1FF, tab_outfits_off_outline = 0xF6F3E1FF, label_outline = 0x2A2A2AFF,
+                 hint_outline = 0x1F378CFF, button_outline = 0;
         uint32_t stick = 0xCFCFCFFF, stick_letter = 0x3C3C3CFF;  // the right stick when there is no stick.png
         uint32_t outfit_plate = 0x161616FF;  // (Dec 9 2026) an outfit's plate when there is no outfit-colors.png
+        // (Dec 20 2026) the Now Editing banner's words, and a button's word when it has nothing to do (Reset with no
+        // change); the mockup's colours
+        uint32_t editing_label = 0xFFFFFFFF, editing_label_outline = 0x468E3AFF, editing_name = 0x4B612BFF, button_off = 0x676B63FF;
     } colors;
     std::vector<Outfit> outfits;  // (this fork) the Outfits tab's rows, in order
     // (Dec 6 2026) each area's own colour in the game (0xRRGGBB; kUnknown: not known yet), from Link's textures
@@ -306,7 +352,7 @@ public:
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
         mixing_ = false, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
         menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
-        quitting_ = false, quit_option_ = kQuitStay;
+        quitting_ = false, quit_option_ = kQuitStay, save_ask_ = false;
     }
     // (Dec 13 2026) the exit question (B on the list): shown, and which answer the cursor is on
     static constexpr int kQuitSave = 0, kQuitNoSave = 1, kQuitStay = 2, kQuitOptions = 3;
@@ -351,6 +397,7 @@ public:
         Action act;
         const int asked = asking_, index = ask_index_;
         asking_ = kAskNone, ask_index_ = -1;
+        struct Clear { bool& b; ~Clear() { b = false; } } clear{save_ask_};
         const size_t a = text.find_first_not_of(' '), b = text.find_last_not_of(' ');
         const std::string name = a == std::string::npos ? std::string() : utf8_prefix(text.substr(a, b - a + 1), kNameMax);
         if (!open_ || !ok || name.empty() || asked == kAskNone) {
@@ -360,7 +407,9 @@ public:
         if (asked == kAskNew) {
             if (!can_add() || look_.empty()) { act.sound = Sound::Blocked; return act; }
             outfits.push_back({name, look_});
-            tab_ = kOutfitsTab, row_ = int(outfits.size()) - 1, menu_ = -1;
+            // (Dec 20 2026) from Save: the page stays as it is (the banner now shows the name); from the Outfits
+            // tab's "Add new outfit": the cursor on the new outfit
+            if (!save_ask_) tab_ = kOutfitsTab, row_ = int(outfits.size()) - 1, menu_ = -1;
             scroll();
         } else {
             if (index < 0 || size_t(index) >= outfits.size()) { act.sound = Sound::Blocked; return act; }
@@ -410,15 +459,13 @@ public:
             move(act, +1);
         } else if (fire & (gsp::kPadLeft | gsp::kPadRight)) {
             const int d = (fire & gsp::kPadLeft) ? -1 : +1;
-            if (row_ == kButtonsRow) {
-                const int next = std::clamp(button_ + d, 0, 1);
-                if (next != button_) button_ = next, act.sound = Sound::Cursor;
-            }
-            // (Dec 9 2026, Custom Looks) Left / Right do nothing on the rows (the colour is chosen in the mixer, A)
+            (void)d;
+            // (Dec 9 2026, Custom Looks) Left / Right do nothing on the rows (the colour is chosen in the mixer, A);
+            // (Dec 20 2026) nor on Save / Reset (one above the other: Up / Down)
         } else if (pressed & gsp::kPadA) {
             if (row_ == kButtonsRow) {
                 if (button_ == kResetButton) reset(act);
-                else return close(act, true);
+                else save_look(act);
             } else if (tab_ == kColorsTab) {
                 start_mix(act);
             } else {
@@ -450,6 +497,18 @@ public:
             if (outfits[i].look == look_) return int(i);
         return -1;
     }
+    // (Dec 20 2026) the Now Editing banner's name: the outfit the look is (Hero's Clothes when it is the game's own
+    // colours), else "New Outfit": any change from an outfit makes it a new one until it is saved
+    std::string editing_name() const {
+        const int i = outfit_index();
+        if (i < 0) return texts.new_look;
+        return outfits[size_t(i)].fixed ? texts.heros_clothes : outfits[size_t(i)].name;
+    }
+    // (Dec 20 2026) whether Reset and Save have anything to do (else drawn disabled): Reset when the look changed
+    // since the page opened; Save when the look is no outfit yet (never over Hero's Clothes or an outfit as it is)
+    // and there is room for one more
+    bool can_reset() const { return look_ != before_; }
+    bool can_save() const { return outfit_index() < 0 && can_add() && !look_.empty(); }
 
     std::vector<Command> draw() const {
         using P = gsp::Page;
@@ -458,33 +517,34 @@ public:
         if (!open_) return out;
         out.push_back(P::box("nb:window", L.window_x, L.window_y, L.window_w, L.window_h));
         out.push_back(P::box("nb:panel", L.panel_x, L.panel_y, L.panel_w, L.panel_h));
-        title(out, texts.title);
-        // (Dec 9 2026) the tabs: the shown one's banner (its own picture: tab-colors-on, tab-outfits-on), the other
-        // one its name only (or its own picture, tab-colors / tab-outfits, when there is one); L / R above them
-        for (int t = 0; t < 2; t++) {
+        // (Dec 20 2026) the tabs: both banners drawn (tab-colors-on / tab-outfits-on; tab-colors / tab-outfits for the
+        // one not shown when there are such pictures), the other one first (behind), smaller and higher; each with its
+        // name in the tab font, scaled with it. No title, no L / R
+        for (int pass = 0; pass < 2; pass++) {
+            const int t = pass == 0 ? 1 - tab_ : tab_;
             const bool on = t == tab_;
-            const std::string name = t == kColorsTab ? (on ? "nb:tab-colors-on" : "nb:tab-colors") : (on ? "nb:tab-outfits-on" : "nb:tab-outfits");
-            if (picture(name.c_str())) out.push_back(P::box(name.c_str(), tab_x(t), L.tab_y, L.tab_w, L.tab_h));
-            else if (on) out.push_back(P::box("nb:tab-on", tab_x(t), L.tab_y, L.tab_w, L.tab_h));
-        }
-        for (int t = 0; t < 2; t++) {
-            const bool on = t == tab_;
+            const TabBox b = tab_box(t, on);
+            std::string name = t == kColorsTab ? "nb:tab-colors-on" : "nb:tab-outfits-on";
+            const std::string off = t == kColorsTab ? "nb:tab-colors" : "nb:tab-outfits";
+            if (!on && picture(off.c_str())) name = off;
+            if (picture(name.c_str())) out.push_back(P::box(name.c_str(), b.x, b.y, b.w, b.h));
+            else out.push_back(P::box(on ? "nb:tab-on" : "nb:tab", b.x, b.y, b.w, b.h));
             const std::string& label = t == kColorsTab ? texts.colors : texts.outfits;
             uint32_t ink = t == kColorsTab ? (on ? colors.tab_colors : colors.tab_colors_off) : (on ? colors.tab_outfits : colors.tab_outfits_off);
             if (!ink) ink = on ? colors.tab : colors.tab_off;
             const uint32_t edge = t == kColorsTab ? (on ? colors.tab_colors_outline : colors.tab_colors_off_outline)
                                                   : (on ? colors.tab_outfits_outline : colors.tab_outfits_off_outline);
             const std::string text = face(edged(gsp::bold(label), edge), L.tab_font);
-            const float size = fit(text, L.tab_text_size, L.tab_w - 12);
-            const float cx = tab_x(t) + L.tab_w / 2 + L.tab_text_x;
-            out.push_back(P::text(cx - width(text, size) / 2, L.tab_y + L.tab_text_y + (L.tab_text_size - size) / 2, size, ink, text));
-            shoulder(out, t, tab_x(t) + L.tab_w / 2, L.tab_y + L.shoulder_y);
+            const float want = L.tab_text_size * b.scale, size = fit(text, want, b.w - 12 * b.scale);
+            const float cx = b.x + b.w / 2 + L.tab_text_x * b.scale;
+            out.push_back(P::text(cx - width(text, size) / 2, b.y + L.tab_text_y * b.scale + (want - size) / 2, size, ink, text));
         }
+        editing_banner(out);
         if (quitting_) draw_quit(out);
         else if (tab_ == kColorsTab) draw_colors(out, mixing_);
         else draw_outfits(out);
-        rotate_hint(out, texts.turn);
-        // the bottom buttons
+        button_hints(out);
+        // Save and Reset (Dec 20 2026: beside the Now Editing banner, Save above)
         for (int b = 0; b < 2; b++) {
             const bool on = !quitting_ && !mixing_ && row_ == kButtonsRow && button_ == b;
             bottom_button(out, b, on, b == kResetButton ? texts.reset : texts.done);
@@ -501,9 +561,9 @@ public:
         else if (tab_ == kOutfitsTab && menu_ >= 0)
             cursor(out, kRowX + 40 - k, option_y(option_ + (confirm_ ? 1 : 0)) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k);
         else if (row_ == kButtonsRow)
-            cursor(out, button_x(button_) - k, kButtonY - k, kButtonW + 2 * k, kButtonH + 2 * k);
+            cursor(out, button_x(button_) - k, button_y(button_) - k, kButtonW + 2 * k, kButtonH + 2 * k);
         else
-            cursor(out, kRowX - k, list_y(row_ - top_) - k, kRowW + 2 * k, kRowH + 2 * k);
+            cursor(out, kRowX - k, list_y(row_ - top_) + L.cursor_inset_y - k, kRowW + 2 * k, kRowH - 2 * L.cursor_inset_y + 2 * k);
         return out;
     }
     // (Dec 9 2026) the hex code of a colour, "#RRGGBB"
@@ -643,6 +703,7 @@ private:
     bool confirm_ = false;
     bool quitting_ = false;
     int quit_option_ = kQuitStay;
+    bool save_ask_ = false;  // (Dec 20 2026) the name asked for came from Save
 
     // (Dec 13 2026) B on the list: the exit question, the cursor on "No, keep customizing"
     Action& ask_quit(Action& act) {
@@ -794,14 +855,23 @@ private:
         if (row_ != kButtonsRow) row_ = t == kOutfitsTab ? std::max(0, outfit_index()) : 0;
         scroll();
     }
-    // Up / Down through the list and the buttons, wrapping around: the last row goes to the buttons, the buttons
-    // to the first row
+    // Up / Down through the buttons and the list, wrapping around. (Dec 20 2026) Save above Reset above the list: Up
+    // from the first row is Reset, then Save; Down from the last row is Save
     void move(Action& act, int d) {
-        const int n = rows();
-        if (row_ == kButtonsRow) row_ = d > 0 ? 0 : n - 1;
-        else if (row_ + d < 0 || row_ + d >= n) row_ = kButtonsRow;
-        else row_ += d;
+        const int n = rows(), total = n + 2;
+        int at = row_ == kButtonsRow ? (button_ == kDoneButton ? 0 : 1) : 2 + row_;
+        at = ((at + d) % total + total) % total;
+        if (at < 2) row_ = kButtonsRow, button_ = at == 0 ? kDoneButton : kResetButton;
+        else row_ = at - 2;
         scroll(), act.sound = Sound::Cursor;
+    }
+    // (Dec 20 2026) Save: the look on Link kept as a new outfit under a name the player gives (the keyboard), the page
+    // staying as it is. Nothing to save when the look already is one of the outfits (Hero's Clothes included), or
+    // the outfits are full
+    void save_look(Action& act) {
+        if (!can_save()) { act.sound = Sound::Blocked; return; }
+        asking_ = kAskNew, ask_index_ = -1, save_ask_ = true;
+        act.ask_name = true, act.name_initial = free_name(), act.sound = Sound::Decide;
     }
     void scroll() {
         if (row_ == kButtonsRow) return;
@@ -816,16 +886,18 @@ private:
     Action& tap_rows(Action& act) {
         // the prompts (top right): Back (the exit question), then the action
         if (on_back(at_x_, at_y_)) return ask_quit(act);
-        for (int t = 0; t < 2; t++)
-            if (gsp::inside(at_x_, at_y_, tab_x(t), kTabY, kTabW, kTabH)) {
+        for (int t = 0; t < 2; t++) {
+            const TabBox b = tab_box(t, t == tab_);
+            if (gsp::inside(at_x_, at_y_, b.x, std::max(0.0f, b.y), b.w, b.h + std::min(0.0f, b.y))) {
                 switch_tab(act, t);
                 return act;
             }
+        }
         for (int b = 0; b < 2; b++)
-            if (gsp::inside(at_x_, at_y_, button_x(b), kButtonY, kButtonW, kButtonH)) {
+            if (gsp::inside(at_x_, at_y_, button_x(b), button_y(b), kButtonW, kButtonH)) {
                 row_ = kButtonsRow, button_ = b;
                 if (b == kResetButton) reset(act);
-                else return close(act, true);
+                else save_look(act);
                 return act;
             }
         for (int i = 0; i < kListRows && top_ + i < rows(); i++) {
@@ -1246,40 +1318,82 @@ private:
             out.push_back(gsp::Page::text(cx - width(key, sz) / 2, y + (L.shoulder_h - sz) / 2, sz, colors.button_letter, key));
         }
     }
-    // a bottom button (b 0: left, 1: right), lit or not, with its label
+    // (Dec 20 2026) Save (b 1) or Reset (b 0) on his plates: plate, plate-on with the cursor on it, plate-disabled
+    // (its word in button-off) when it has nothing to do, as with Hero's Clothes as the page opens (no
+    // plate-disabled: plate tinted grey)
     void bottom_button(std::vector<Command>& out, int b, bool on, const std::string& label) const {
         const Layout& L = layout();
-        out.push_back(gsp::Page::box(on ? "nb:plate-on" : "nb:plate", button_x(b), kButtonY, kButtonW, kButtonH));
+        const bool idle = b == kResetButton ? !can_reset() : !can_save();
+        const char* pic = on ? "nb:plate-on" : "nb:plate";
+        bool tint = false;
+        if (idle && !on) {
+            if (picture("nb:plate-disabled")) pic = "nb:plate-disabled";
+            else tint = true;
+        }
+        Command c = gsp::Page::box(pic, button_x(b), button_y(b), kButtonW, kButtonH);
+        if (tint) c.rgba = 0xB4B4B4FF;
+        out.push_back(c);
         std::string text = face(L.button_text_bold > 0.5f ? edged(gsp::bold(label), colors.button_outline) : label, L.button_font);
-        const float size = fit(text, L.button_text_size, kButtonW - 16);
-        out.push_back(gsp::Page::text(button_x(b) + (kButtonW - width(text, size)) / 2, kButtonY + L.button_text_y + (L.button_text_size - size) / 2,
-                                      size, colors.button, text));
+        const float size = fit(text, L.button_text_size, kButtonW - 12);
+        out.push_back(gsp::Page::text(button_x(b) + (kButtonW - width(text, size)) / 2 + L.button_text_x,
+                                      button_y(b) + L.button_text_y + (L.button_text_size - size) / 2, size, idle ? colors.button_off : colors.button, text));
     }
-    // (Dec 9 2026) "< R > Rotate" centred under the list: the arrows, the right stick (stick.png, else a grey knob with
-    // R on it), the word
-    void rotate_hint(std::vector<Command>& out, const std::string& what) const {
+    // (Dec 20 2026) the Now Editing banner: now-editing.png (else a plain green plate), "NOW EDITING", the name
+    void editing_banner(std::vector<Command>& out) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        const std::string text = face(edged(gsp::bold(what), colors.hint_outline), L.hint_font);
-        const float a = L.hint_arrow, tw = width(text, L.hint_size);
-        const float total = a + L.hint_gap + L.stick_w + L.hint_gap + a + L.hint_text_gap + tw;
-        float x = L.window_x + (L.window_w - total) / 2 + L.hint_x;
-        const float cy = L.stick_y + L.stick_h / 2;
-        chevron(out, x + a / 2, cy, a, false, colors.arrows);
-        x += a + L.hint_gap;
-        if (picture("nb:stick")) {
-            out.push_back(P::box("nb:stick", x, L.stick_y, L.stick_w, L.stick_h));
-        } else {
-            const float r = std::min(L.stick_w, L.stick_h) / 2;
-            out.push_back(P::circle(x + L.stick_w / 2, cy, r, 0x3C3C3CFF, true));
-            out.push_back(P::circle(x + L.stick_w / 2, cy, r - 2, colors.stick, true));
-            const float sz = r * 1.1f;
-            out.push_back(P::text(x + L.stick_w / 2 - width(gsp::bold("R"), sz) / 2, cy - sz / 2, sz, colors.stick_letter, gsp::bold("R")));
+        if (picture("nb:now-editing")) out.push_back(P::box("nb:now-editing", L.editing_x, L.editing_y, L.editing_w, L.editing_h));
+        else out.push_back(P::rect(L.editing_x, L.editing_y, L.editing_w, L.editing_h, 0x8CC152FF));
+        const std::string head = face(edged(gsp::bold(texts.now_editing), colors.editing_label_outline), L.editing_label_font);
+        const float hs = fit(head, L.editing_label_size, L.editing_w - L.editing_label_x - 8);
+        out.push_back(P::text(L.editing_x + L.editing_label_x, L.editing_y + L.editing_label_y, hs, colors.editing_label, head));
+        const std::string name = face(editing_name(), L.editing_name_font);
+        const float ns = fit(name, L.editing_name_size, L.editing_name_w);
+        out.push_back(P::text(L.editing_x + L.editing_name_x, L.editing_y + L.editing_name_y + (L.editing_name_size - ns) / 2, ns, colors.editing_name, name));
+    }
+    // (Dec 20 2026) the button hints at the bottom, as the game's: the R stick over "Rotate", B over "Exit", A over
+    // "Pick", each word centred under its glyph and drawn over its bottom
+    void button_hints(std::vector<Command>& out) const {
+        using P = gsp::Page;
+        const Layout& L = layout();
+        auto word = [&](float cx, float cy, float dy, const std::string& what) {
+            const std::string text = face(edged(gsp::bold(what), colors.hint_outline), L.hint_font);
+            out.push_back(P::text(cx + L.hint_text_x - width(text, L.hint_size) / 2, cy + dy, L.hint_size, colors.hint, text));
+        };
+        // the R stick: stick.png at its own size when there is one
+        {
+            const float cx = L.hint_r_x, cy = L.hint_r_y;
+            PictureShape sh;
+            if (picture("nb:stick")) {
+                float w = L.stick_w, h = L.stick_h;
+                if (picture_shape && picture_shape("nb:stick", sh) && sh.w > 0 && sh.h > 0) w = sh.w, h = sh.h;
+                out.push_back(P::box("nb:stick", cx - w / 2, cy - h / 2, w, h));
+            } else {
+                const float r = std::min(L.stick_w, L.stick_h) / 2;
+                out.push_back(P::circle(cx, cy, r, 0x3C3C3CFF, true));
+                out.push_back(P::circle(cx, cy, r - 2, colors.stick, true));
+                const float sz = r * 1.1f;
+                out.push_back(P::text(cx - width(gsp::bold("R"), sz) / 2, cy - sz / 2, sz, colors.stick_letter, gsp::bold("R")));
+            }
+            word(cx, cy, L.hint_r_text_y, texts.turn);
         }
-        x += L.stick_w + L.hint_gap;
-        chevron(out, x + a / 2, cy, a, true, colors.arrows);
-        x += a + L.hint_text_gap;
-        out.push_back(P::text(x, L.hint_y, L.hint_size, colors.hint, text));
+        // B, then A (A is drawn last: its word over B's glyph where they meet)
+        for (int a = 0; a < 2; a++) {
+            const float cx = a ? L.hint_a_x : L.hint_b_x, cy = a ? L.hint_a_y : L.hint_b_y;
+            const std::string letter = a ? "A" : "B";
+            if (picture("nb:button")) {
+                float w = L.hint_button_size, h = L.hint_button_size;
+                PictureShape sh;
+                if (picture_shape && picture_shape("nb:button", sh) && sh.w > 0 && sh.h > 0) w = sh.w, h = sh.h;
+                out.push_back(P::box("nb:button", cx - w / 2, cy - h / 2, w, h));
+                const float ls = L.hint_letter_size;
+                out.push_back(P::text(cx - width(gsp::bold(letter), ls) / 2, cy - ls / 2 + L.hint_letter_y, ls, colors.button_letter, gsp::bold(letter)));
+            } else {
+                const float g = L.hint_button_size;
+                out.push_back(P::text(cx - g / 2, cy - g / 2, g, gsp::kWhite, a ? story_notebook::font::kGlyphA : story_notebook::font::kGlyphB));
+            }
+            word(cx, cy, a ? L.hint_a_text_y : L.hint_b_text_y, a ? texts.pick : texts.exit);
+        }
     }
     // (Dec 6 2026) the arrows: the player's arrow picture (it points right; the left one is it mirrored), else lines
     void chevron(std::vector<Command>& out, float cx, float cy, float s, bool right, uint32_t ink = 0) const {

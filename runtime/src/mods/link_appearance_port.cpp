@@ -569,6 +569,9 @@ const ColorKey kColorKeys[] = {
     {"button-outline", &page::Page::Colors::button_outline},
     {"stick", &page::Page::Colors::stick},                     {"stick-letter", &page::Page::Colors::stick_letter},
     {"outfit-plate", &page::Page::Colors::outfit_plate},
+    // (Dec 20 2026) the Now Editing banner's words, and Reset's word when there is nothing to reset
+    {"editing-label", &page::Page::Colors::editing_label}, {"editing-label-outline", &page::Page::Colors::editing_label_outline},
+    {"editing-name", &page::Page::Colors::editing_name},   {"button-off", &page::Page::Colors::button_off},
 };
 void list_sized_files();
 void read_colors() {
@@ -599,6 +602,7 @@ void read_colors() {
             set++;
             continue;
         }
+        if (key == "colors-version") continue;  // (Dec 20 2026) build.py's mark: the overhaul's colours are in
         if (!k || !ok) {
             LOG("[appearance] colors.json: \"%s\": \"%s\" is not used (a known name and RRGGBB or RRGGBBAA)", key.c_str(), value.string().c_str());
             continue;
@@ -660,6 +664,9 @@ const TextKey kTextKeys[] = {
     {"text-heros-clothes", &page::Page::Texts::heros_clothes},
     {"text-exit-ask", &page::Page::Texts::exit_ask},   {"text-exit-save", &page::Page::Texts::exit_save},
     {"text-exit-no-save", &page::Page::Texts::exit_no_save}, {"text-exit-stay", &page::Page::Texts::exit_stay},
+    // (Dec 20 2026) the Now Editing banner and the button hints
+    {"text-now-editing", &page::Page::Texts::now_editing}, {"text-new-look", &page::Page::Texts::new_look},
+    {"text-pick", &page::Page::Texts::pick},               {"text-exit", &page::Page::Texts::exit},
 };
 std::string json_quote(const std::string& v) {
     std::string o = "\"";
@@ -705,6 +712,19 @@ void read_layout() {
             LOG("[appearance] assets/ui/layout.json is not read: %s (the build's own layout is used)", e.what());
             ok = false;
         }
+        // (Dec 20 2026) a layout.json from before the overhaul (no layout-version, or an older one): not used, so
+        // the new layout shows (build.py keeps it as layout-before-overhaul.json and makes a new one)
+        if (ok) {
+            double version = 0;
+            for (const auto& [key, value] : v.object)
+                if (key == "layout-version" && value.type == mods::json::Value::Number) version = value.number;
+            if (version + 0.001 < double(page::Layout{}.layout_version)) {
+                static bool told_old = false;
+                if (!told_old) LOG("[appearance] layout.json is from an older layout (layout-version %g): not used, the build's own layout is", version);
+                told_old = true, ok = false;
+                bytes = {};
+            }
+        }
         if (ok) {
             for (const auto& [key, value] : v.object) {
                 bool used = false;
@@ -744,7 +764,9 @@ void texts() {
     t.heros_clothes = tr("Hero's Clothes");
     // (Dec 9 2026, Custom Looks) the mockup's words
     t.title = tr("Custom Looks"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Reset"), t.done = tr("Save");
-    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("COLORS"), t.outfits = tr("OUTFITS");
+    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("CURRENT"), t.outfits = tr("OUTFITS");
+    // (Dec 20 2026) the overhaul's words
+    t.now_editing = tr("NOW EDITING"), t.new_look = tr("New Outfit"), t.pick = tr("Pick"), t.exit = tr("Exit");
     g_page.area_names.clear(), g_page.colour_names.clear();
     for (int i = 0; i < kSlots; i++) {
         g_page.area_names.push_back(tr(slot_label(Slot(i))));

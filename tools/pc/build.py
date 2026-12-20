@@ -48,6 +48,17 @@ SD_OUT = os.path.join(g.ROOT, "build", "sd", "switch", "wwhd")
 KIT_OUT = os.path.join(g.ROOT, "build", "sd-edit", "switch", "wwhd", "mods", g.MOD_ID, ".kit-models")
 LAST = os.path.join(g.ROOT, "build", "pc-last-build.json")
 STAMP = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+# (Dec 20 2026) the colour page's overhaul (Links_Look_UI.png): the layout's version (link_appearance_page.h
+# Layout::layout_version) and the mockup's colours set once in your colors.json
+LAYOUT_VERSION = 2
+COLORS_VERSION = 2
+OVERHAUL_COLORS = {
+    "tab-colors": "2143B8", "tab-colors-off": "2143B8", "tab-colors-outline": "F6F3E1", "tab-colors-off-outline": "F6F3E1",
+    "tab-outfits": "386E09", "tab-outfits-off": "386E09", "tab-outfits-outline": "F6F3E1", "tab-outfits-off-outline": "F6F3E1",
+    "button": "152904", "button-off": "676B63", "hint": "DEDEE2", "hint-outline": "1F378C",
+    "editing-label": "FFFFFF", "editing-label-outline": "468E3A", "editing-name": "4B612B",
+    "button-letter": "0C0E16",
+}
 
 
 class Tee:
@@ -110,10 +121,45 @@ def save_ui_export(wwhd):
     # your pictures (step 6); the game reads it each time the page opens
     layout = os.path.join(g.EDIT, "assets", "ui", "layout.json")
     defaults = os.path.join(g.ROOT, "ui-export", "link-appearance", "layout-defaults.json")
-    if not os.path.isfile(layout) and os.path.isfile(defaults):
+    # (Dec 20 2026) the overhaul (Links_Look_UI.png): a layout.json from before it (no "layout-version", or an older
+    # one) is kept as layout-before-overhaul.json and no longer used, so the new layout shows; a new layout.json is
+    # made from the new game's layout-defaults.json once the game has written one (after the page's first opening)
+    def layout_version(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return float(json.load(f).get("layout-version", 0))
+        except Exception:
+            return 0.0
+    if os.path.isfile(layout) and layout_version(layout) < LAYOUT_VERSION:
+        old = os.path.join(os.path.dirname(layout), "layout-before-overhaul.json")
+        if os.path.isfile(old):
+            os.remove(old)
+        os.rename(layout, old)
+        print("Your layout.json is from before the menu overhaul: kept as %s and no longer used" % old)
+    if not os.path.isfile(layout) and os.path.isfile(defaults) and layout_version(defaults) >= LAYOUT_VERSION:
         os.makedirs(os.path.dirname(layout), exist_ok=True)
         shutil.copy2(defaults, layout)
         print("The colour page's layout file made for you to edit: %s" % layout)
+    # (Dec 20 2026) the overhaul's colours set in your colors.json (only the keys the new mockup sets; the rest of
+    # yours stay), once: the file before is kept as colors-before-overhaul.json
+    colors = os.path.join(g.EDIT, "assets", "ui", "colors.json")
+    try:
+        with open(colors, encoding="utf-8") as f:
+            have = json.load(f)
+    except FileNotFoundError:
+        have = None
+    except Exception as e:
+        have = None
+        print("Your colors.json can't be read (%s): the overhaul's colours were not added to it" % e)
+    if have is not None and str(have.get("colors-version", "")) < str(COLORS_VERSION):
+        old = os.path.join(os.path.dirname(colors), "colors-before-overhaul.json")
+        shutil.copy2(colors, old)
+        have.update(OVERHAUL_COLORS)
+        have["colors-version"] = str(COLORS_VERSION)
+        with open(colors, "w", encoding="utf-8") as f:
+            json.dump(have, f, indent=2)
+            f.write("\n")
+        print("The menu overhaul's colours set in %s (%d keys; the file before: %s)" % (colors, len(OVERHAUL_COLORS), old))
 
 
 def wait_for_check(sha, no_wait):

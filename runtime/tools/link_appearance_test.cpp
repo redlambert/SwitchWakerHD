@@ -254,25 +254,25 @@ static void heros_clothes() {
     CHECK(int(p.outfits.size()) == la::page::kMaxOutfits + 1 && !p.can_add());
 }
 
-// (Dec 13 2026) hint-x moves the Rotate hint from the window's centre, as title-x does the title
+// (Dec 20 2026) the button hints: each word centred under its glyph (hint-text-x moves them all); hint-r-x moves Rotate
 static void hint_shift() {
     namespace pg = la::page;
     pg::Page p;
     p.open(Look{});
-    auto rotate_x = [&]() {
+    auto word_x = [&](const std::string& w) {
         for (const auto& c : p.draw())
-            if (c.text.find(p.texts.turn) != std::string::npos) return c.x;
+            if (c.kind == game_settings_page::Command::Text && c.text.find(w) != std::string::npos) return c.x;
         return -1.0f;
     };
-    const float before = rotate_x();
-    CHECK(before > 0);
+    const float before = word_x(p.texts.turn);
+    CHECK(before > 0 && word_x(p.texts.pick) > 0 && word_x(p.texts.exit) > 0);
     auto& L = pg::layout();
     bool found = false;
-    for (const auto& k : pg::layout_keys()) found |= std::string(k.key) == "hint-x";
-    CHECK(found && L.hint_x == 0);
-    L.hint_x = 12;
-    CHECK(std::fabs(rotate_x() - (before + 12)) < 0.01f);
-    L.hint_x = 0;
+    for (const auto& k : pg::layout_keys()) found |= std::string(k.key) == "hint-r-x";
+    CHECK(found);
+    L.hint_r_x += 12;
+    CHECK(std::fabs(word_x(p.texts.turn) - (before + 12)) < 0.01f);
+    L.hint_r_x -= 12;
 }
 
 static void page() {
@@ -353,35 +353,66 @@ static void page() {
     // the question is gone when the page opens again
     p.open(start);
     CHECK(!p.quitting());
-    // wrapping: Up from the first row goes to the buttons (Done chosen), Down from there to the first row; the last
-    // area's Down goes to the buttons
+    // (Dec 20 2026) wrapping: Save above Reset above the list. Up from the first row: Reset, then Save; Down from
+    // Save: Reset, then the first row; the last area's Down: Save
     p.open(start);
     in.buttons = 0, p.input(in);
     press(gsp::kPadUp);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kResetButton);
+    press(gsp::kPadUp);
     CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kDoneButton);
+    press(gsp::kPadDown);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kResetButton);
     press(gsp::kPadDown);
     CHECK(p.row() == 0);
     for (int i = 0; i < la::kSlots; i++) press(gsp::kPadDown);
-    CHECK(p.row() == pg::kButtonsRow);
-    // Left: Reset; (Dec 13 2026) nothing changed since the page opened: refused
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kDoneButton);
+    // Left / Right do nothing on the buttons now
     press(gsp::kPadLeft);
-    CHECK(p.button() == pg::kResetButton);
+    CHECK(p.button() == pg::kDoneButton);
+    press(gsp::kPadDown);
+    CHECK(p.button() == pg::kResetButton && !p.can_reset());
+    // (Dec 13 2026) Reset with nothing changed since the page opened: refused
     a = press(gsp::kPadA);
     CHECK(a.sound == Sound::Blocked && !a.changed && p.look() == start);
     // after a change, Reset puts back the colours the page opened with (not the game's own); again: refused
     press(gsp::kPadDown);
     CHECK(p.row() == 0);
     press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
-    CHECK(p.look() != start && p.look().has(Slot::kHair));
+    CHECK(p.look() != start && p.look().has(Slot::kHair) && p.can_reset());
     press(gsp::kPadUp);
     CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kResetButton);
     a = press(gsp::kPadA);
     CHECK(a.changed && a.sound == Sound::Change && p.look() == start && !p.look().empty());
     a = press(gsp::kPadA);
     CHECK(a.sound == Sound::Blocked);
-    press(gsp::kPadRight);
-    a = press(gsp::kPadA);
-    CHECK(a.closed && a.keep && p.look() == start);
+    // (Dec 20 2026) Save no longer closes the page: it keeps the look as a new outfit (the keyboard asks its name),
+    // the page staying on its tab; the Now Editing banner then shows the name
+    {
+        const size_t had = p.outfits.size();
+        CHECK(p.editing_name() == p.texts.new_look);  // `start` is no outfit
+        press(gsp::kPadUp);
+        CHECK(p.button() == pg::kDoneButton);
+        a = press(gsp::kPadA);
+        CHECK(!a.closed && a.ask_name && p.asking());
+        a = p.named(true, "Mine");
+        CHECK(a.outfits_changed && p.outfits.size() == had + 1 && p.tab() == pg::kColorsTab && p.row() == pg::kButtonsRow);
+        CHECK(p.editing_name() == "Mine");
+        a = press(gsp::kPadA);  // already an outfit: nothing to save
+        CHECK(a.sound == Sound::Blocked && !a.ask_name);
+        p.outfits.resize(had);
+    }
+    // the Now Editing name: Hero's Clothes for the game's own colours, "New Outfit" after any change
+    {
+        const auto keep = p.outfits;
+        p.outfits = {pg::Page::heros_clothes()};
+        p.open(Look{});
+        CHECK(p.editing_name() == p.texts.heros_clothes && !p.can_save() && !p.can_reset());  // both disabled at the start
+        in.buttons = 0, p.input(in);
+        press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
+        CHECK(p.editing_name() == p.texts.new_look && p.can_save() && p.can_reset());
+        p.outfits = keep;
+    }
     // turning: the right stick only (L / R are the tabs)
     p.open(Look{});
     in.buttons = 0, p.input(in);
@@ -413,15 +444,16 @@ static void page() {
             window |= c.kind == gsp::Command::Picture && c.text.rfind("nb:window@", 0) == 0;
             cursor |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor@", 0) == 0;
             tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab", 0) == 0 && c.y < pg::kListY;
-            plates += c.kind == gsp::Command::Picture && c.text.rfind("nb:plate", 0) == 0 && c.y >= pg::kButtonY;
-            colors |= c.kind == gsp::Command::Text && c.text.find("COLORS") != std::string::npos;
+            plates += c.kind == gsp::Command::Picture && c.text.rfind("nb:plate", 0) == 0 && c.y < pg::kListY;
+            colors |= c.kind == gsp::Command::Text && c.text.find("CURRENT") != std::string::npos;
             outfits_tab |= c.kind == gsp::Command::Text && c.text.find("OUTFITS") != std::string::npos;
-            done |= c.kind == gsp::Command::Text && c.text.find("Save") != std::string::npos && c.y >= pg::kButtonY;
+            done |= c.kind == gsp::Command::Text && c.text.find("Save") != std::string::npos && c.y < pg::kListY;
             back_right |= c.kind == gsp::Command::Text && c.text.find("Back") != std::string::npos;  // (Dec 9 2026: no prompts)
             CHECK(c.x >= pg::kWinX - 10 && c.x <= 1280);  // all on the right side
-            CHECK(c.y >= pg::kWinY - 10 && c.y <= pg::kWinY + pg::kWinH + 10);
+            CHECK(c.y >= pg::kWinY - 30 && c.y <= pg::kWinY + pg::kWinH + 10);  // (Dec 20 2026) the tabs reach above the top
         }
-        CHECK(window && cursor && tabs == 1 && plates == 2 && colors && outfits_tab && done && !back_right);
+        // (Dec 20 2026) both tabs' banners; Save and Reset beside the Now Editing banner (above the list)
+        CHECK(window && cursor && tabs == 2 && plates == 2 && colors && outfits_tab && done && !back_right);
         CHECK(texts >= unsigned(la::kSlots) * 2 + 6);
     }
     // (Dec 9 2026, Custom Looks) no Back prompt to tap: B asks (Dec 13 2026), "Yes, don't save colors" puts back
@@ -454,8 +486,8 @@ static void page() {
     press(gsp::kPadDown);
     CHECK(p.row() == p.new_row());
     press(gsp::kPadDown);
-    CHECK(p.row() == pg::kButtonsRow);
-    press(gsp::kPadDown);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kDoneButton);
+    press(gsp::kPadDown), press(gsp::kPadDown);  // (Dec 20 2026) Save, Reset, then the first row
     CHECK(p.row() == 0);
     // Left / Right do nothing on an outfit row
     a = press(gsp::kPadRight);
@@ -478,7 +510,7 @@ static void page() {
     CHECK(p.row() == 0);  // (no outfit worn: the first)
     // a tap on the Outfits tab's first row wears it
     press(gsp::kPadL);
-    in.touch = true, in.x = pg::tab_x(1) + 20, in.y = pg::kTabY + 20;
+    in.touch = true, in.x = pg::tab_box(1, false).x + 20, in.y = 20;  // (Dec 20 2026) the not-shown tab, its top above the screen
     p.input(in);
     in.touch = false, p.input(in);
     CHECK(p.tab() == pg::kOutfitsTab);
@@ -803,7 +835,8 @@ static void mixer() {
         }
     }
     names = hue && sat && bri;
-    CHECK(rects >= 3 * 36 && hexes == 2 && names && title && !mix_title && !ok && !put_back && dim && area_after_dim);
+    // (Dec 20 2026) no "Custom Looks" title any more
+    CHECK(rects >= 3 * 36 && hexes == 2 && names && !title && !mix_title && !ok && !put_back && dim && area_after_dim);
     // the popup on the Tunic row (row 3) opens below it, its pill centred on the row; Undershirt's (row 4) above it
     {
         const auto pop = p.popup();
@@ -862,11 +895,9 @@ static void mixer() {
     press(gsp::kPadB);
     p.open(p.look());
     in.buttons = 0, p.input(in);
-    // Done keeps the mixed tunic
-    while (p.row() != pg::kButtonsRow) press(gsp::kPadDown);
+    // + (and "Yes, save colors") keeps the mixed tunic; (Dec 20 2026) Save no longer closes
     CHECK(p.look().colour(Slot::kTunic) == mixed);
-    press(gsp::kPadRight);
-    a = press(gsp::kPadA);
+    a = press(gsp::kPadPlus);
     CHECK(a.closed && a.keep && p.look().colour(Slot::kTunic) == mixed);
 }
 
@@ -933,7 +964,8 @@ static void own_pictures() {
     auto d = p.draw();
     int fills = 0;
     for (const auto& c : d) fills += c.kind == Command::Rect && c.rgba == 0x112233FF;
-    CHECK(boxes(d, "nb:tab-on") == 1 && boxes(d, "nb:hex-box") == 0 && fills == 1 && boxes(d, "nb:cursor") == 1);
+    // (Dec 20 2026) both tabs drawn: the shown one tab-on, the other tab
+    CHECK(boxes(d, "nb:tab-on") == 1 && boxes(d, "nb:tab") == 1 && boxes(d, "nb:hex-box") == 0 && fills == 1 && boxes(d, "nb:cursor") == 1);
     int lines = 0;
     for (const auto& c : d) lines += c.kind == Command::Line && c.rgba == gsp::kRule;
     CHECK(lines == 0);
@@ -946,13 +978,22 @@ static void own_pictures() {
     uint32_t hair_tint = 0;
     for (const auto& c : d)
         if (c.kind == Command::Picture && c.text.rfind("nb:hex-box@", 0) == 0 && !hair_tint) hair_tint = c.rgba;
-    CHECK(boxes(d, "nb:tab-colors-on") == 1 && boxes(d, "nb:tab-outfits-on") == 0 && boxes(d, "nb:tab-on") == 0 &&
+    // (Dec 20 2026) both banners: the other one its -on picture too (smaller, behind: drawn first)
+    CHECK(boxes(d, "nb:tab-colors-on") == 1 && boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-on") == 0 &&
           boxes(d, "nb:hex-box") == la::kSlots && boxes(d, "nb:hex-frame") == la::kSlots && hair_tint == 0x112233FF);
     // the outfits: the worn one's plate lit
     in_page(p, gsp::kPadR);
     d = p.draw();
     CHECK(p.tab() == pg::kOutfitsTab && boxes(d, "nb:outfit-colors-on") == 1 && boxes(d, "nb:outfit-colors") == 1 &&
-          boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-colors-on") == 0);
+          boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-colors-on") == 1);
+    {
+        // (Dec 20 2026) they trade places: Outfits full size in front (drawn second), Current smaller behind
+        float first_w = 0, second_w = 0;
+        int seen = 0;
+        for (const auto& c : d)
+            if (c.kind == Command::Picture && c.text.rfind("nb:tab-", 0) == 0) (seen++ ? second_w : first_w) = c.w;
+        CHECK(seen == 2 && first_w < second_w && std::fabs(second_w - pg::layout().tab_w) < 0.01f);
+    }
     // (Dec 14 2026) the colour popup: his darkness over the window, then his panel, the badge tinted with the colour and
     // the frame over it, each at its own size (the shape hook's); no swatch
     pg::Page::has_picture = [](const std::string& box) {
@@ -1009,7 +1050,7 @@ static void own_pictures() {
         red += c.kind == Command::Rect && c.rgba == 0xFF0000FF;
         outline += c.kind == Command::Rect && c.rgba == 0x5A3A1CFF;
     }
-    CHECK(title && text && red == 8 && outline == 8 && boxes(d, "nb:cursor") == 0);
+    CHECK(!title && text && red == 8 && outline == 8 && boxes(d, "nb:cursor") == 0);  // (Dec 20 2026: no title)
     // a cursor picture of the player's wins over the colours
     pg::Page::has_picture = [](const std::string& box) { return box == "nb:cursor"; };
     CHECK(boxes(p.draw(), "nb:cursor") == 1);
@@ -1050,8 +1091,11 @@ static void own_pictures() {
         tinted += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x112233FF;
         plain += c.kind == Command::Picture && c.text.rfind("nb:chip@", 0) == 0 && c.rgba == 0x445566FF;
     }
-    // (Dec 9 2026, Custom Looks) the only arrows are the Rotate line's; its right stick two circles (no stick.png)
-    CHECK(left == 1 && right == 1 && circles == 2 && tinted == 1 && plain == 7);
+    // (Dec 20 2026) no arrows any more (the hints are the game's glyphs); the R stick two circles (no stick.png)
+    CHECK(left == 0 && right == 0 && circles == 2 && tinted == 1 && plain == 7);
+    for (const char* n : {"now-editing", "plate-disabled"})
+        CHECK(ui_skin::skinnable(n) && ui_skin::player_only(n));
+    CHECK(ui_skin::whole("tab-colors-on") && ui_skin::whole("tab-outfits-on"));
     in_page(q, gsp::kPadR);
     while (q.row() != q.new_row()) in_page(q, gsp::kPadDown);
     d = q.draw();
@@ -1087,7 +1131,8 @@ static void own_pictures() {
             glyphs += c.kind == Command::Text && (c.text == story_notebook::font::kGlyphA || c.text == story_notebook::font::kGlyphB);
             letters += c.kind == Command::Text && c.rgba == 0x3C3C3CFF;
         }
-        CHECK(discs == 0 && mirrored == 1 && plain == 1 && glyphs == 0 && letters == 3);  // (Dec 9 2026: no prompts; L, R and the stick's R)
+        // (Dec 20 2026) no L / R; the hints' B and A on the round picture with their letters, the stick's R
+        CHECK(discs == 2 && mirrored == 0 && plain == 0 && glyphs == 0 && letters == 3);
         pg::Page::has_picture = nullptr;
     }
     // (Dec 7 2026) every command of every view, with every picture of the player's, is one the HUD store takes (a

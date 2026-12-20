@@ -53,7 +53,10 @@ inline const std::vector<std::string>& names() {
                                                // (Dec 14 2026) the colour popup: the window darkened under it, its
                                                // panel opening below or above the row, its hex badge and frame
                                                "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup",
-                                               "hex-box-popup", "hex-frame-popup"};
+                                               "hex-box-popup", "hex-frame-popup",
+                                               // (Dec 20 2026) the overhaul: the Now Editing banner, and the plate of a
+                                               // button with nothing to do (Reset with no change)
+                                               "now-editing", "plate-disabled"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -80,7 +83,8 @@ inline bool popup(const std::string& n) {
 inline bool whole(const std::string& name) {
     const std::string n = flip_source(name);
     return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" || n == "stick" || n.rfind("cursor-", 0) == 0 ||
-           n.rfind("swatch-", 0) == 0 || n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob" ||
+           n.rfind("swatch-", 0) == 0 || n.rfind("tab-colors", 0) == 0 || n.rfind("tab-outfits", 0) == 0 || n == "now-editing" ||
+           n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob" ||
            popup(n);
 }
 // a picture (straight RGBA) turned round: mirrored left-right, or upside down
@@ -98,7 +102,8 @@ inline bool player_only(const std::string& name) {
     return name.rfind("bar-", 0) == 0 || name.rfind("color-label", 0) == 0 || name.rfind("outfit-colors", 0) == 0 ||
            name.rfind("tab-colors", 0) == 0 || name.rfind("tab-outfits", 0) == 0 || name.rfind("hex-", 0) == 0 ||
            name.rfind("cursor-", 0) == 0 ||
-           name == "row-line" || name.rfind("swatch-", 0) == 0 || whole(name);
+           name == "row-line" || name.rfind("swatch-", 0) == 0 || whole(name) ||
+           name == "now-editing" || name == "plate-disabled";
 }
 // the file name of a box's picture at one size
 inline std::string file_name(const std::string& name, int w, int h) {

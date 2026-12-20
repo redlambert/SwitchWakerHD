@@ -1,4 +1,4 @@
-# Handoff: SwitchWakerHD, Link's look colour page ("Custom Looks"), Dec 10 2026
+# Handoff: SwitchWakerHD, Link's look colour page ("Custom Looks"), Dec 20 2026 (build 47: the menu overhaul)
 
 Repo: redlambert/SwitchWakerHD (public; read it from GitHub, no need to ask for a zip). State: main at 5094a7b
 (Dec 9 21:48) holds everything up to build 39d; builds 40 to 41 are on main (23dca76, Dec 10); build 42 (Dec 12) is in this zip, to upload. Full history of every build: docs/link-look-build35-handoff.md.
@@ -213,7 +213,45 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   popup-cursor-top -22, popup-cursor-bottom 18. The old mix-swatch-* / mix-track-* keys are still read, unused
 - link_appearance_test: 1236 checks. Not yet seen in game
 
+## Build 47 (Dec 20 2026): the menu overhaul (his mockup Links_Look_UI.png, updated at 15:40)
+- His pictures (assets/ui, at 1.5 picture pixels a page unit): window 811x1080, panel 597x769, now-editing 517x143,
+  tab-colors-on / tab-outfits-on 369x190, plate / plate-on / plate-disabled 152x56, button 61x62, darkness-overlay
+  811x1080 (drawn at window-x / -y at its own size: no code change). Everything else
+  unchanged. Found in the mockup by matching each picture's pixels (exact for panel, banner, window, plates): window
+  1109,0; panel 1276,132; now-editing 1258,141; shown tab 1229,-34; the other tab 88% at 1588,-37; Save's plate
+  1747,156; Reset's plate-disabled 1745,210; B 1775,955; A 1822,913
+- His decisions: the COLORS tab is now CURRENT; no "Custom Looks" title, no L / R; both tab banners drawn, the shown
+  one full size in front and lower, the other 88% behind and higher; R / L makes them trade places (the left tab
+  keeps its left edge, the right one its right edge). Outfits tab rows unchanged: his Outfits mockup is coming
+- Now Editing banner: "NOW EDITING" (tab font, white, outline 468E3A) and the name (message font, 4B612B): the outfit
+  the look is (Hero's Clothes for the game's own colours), else "New Outfit": any change makes it a new outfit until
+  it is saved (his choice). The mockup's 16 W's are the width the name fits in (editing-name-w 290; longer: smaller)
+- Save and Reset beside the banner, Save above. Save no longer closes the page: it keeps the look as a new outfit
+  (the keyboard asks the name), the page staying where it is (Page::save_look, save_ask_). Reset puts back the
+  opening colours. Disabled (plate-disabled, word in button-off 676B63) when there is nothing to do: his rule (15:56)
+  "Disabled is for things like Hero's Clothes, where at the get go neither should be enabled". Save: can_save() (the
+  look is no outfit yet, room for one, not the game's own); Reset: can_reset(). Cursor: Up from Hair is Reset, then
+  Save; Down from the last row is Save; Left / Right do nothing on them. B (exit question) and + still close
+- Button hints at the bottom like the game's: R stick over "Rotate", B over "Exit", A over "Pick" (words in DEDEE2
+  outlined 1F378C; letters 0C0E16). stick.png and button.png drawn at their own size, centred on hint-*-x / -y
+- layout.json: layout-version 2. A layout.json without it (all of his before) is not used by the game (logged once)
+  and build.py keeps it as layout-before-overhaul.json, then makes a new one from the new layout-defaults.json once
+  the game has written it (after the page's first opening). New keys: tab2-right, tab-off-y, tab-off-scale,
+  editing-*, cursor-inset-y, hint-r / -b / -a -x / -y / -text-y, hint-text-x, hint-button-size, hint-letter-size,
+  hint-letter-y, button2-y, button-text-x; text-now-editing, text-new-look, text-pick, text-exit. Gone: title-*,
+  shoulder-*, tab2-x, hint-x / -y, stick-y, hint-arrow / -gap / -text-gap, title-font
+- colors.json: build.py sets the mockup's colours in his file once (colors-version 2; the file before kept as
+  colors-before-overhaul.json): tab-colors(-off) 2143B8, tab-outfits(-off) 386E09, all four tab outlines F6F3E1,
+  button 152904, button-off 676B63, hint DEDEE2, hint-outline 1F378C, editing-label FFFFFF, editing-label-outline
+  468E3A, editing-name 4B612B, button-letter 0C0E16. His other keys stay
+- Estimates (fonts not available here): every text size and text top was read from letter heights in the mockup
+  (cap height about 0.67 of the size in the message font, 0.72 in the tab font, the top about 0.12 of the size
+  above the capitals). Expect him to tune them in layout.json (no game build)
+- link_appearance_test: 1247 checks. Rendered the page's commands over his pictures beside the mockup (substitute
+  font): pictures, rows, boxes and buttons sit on the mockup's places
+
 ## Open / next
+- He tests build 47: the overhaul (places and text sizes against Links_Look_UI.png); his Outfits mockup next
 - He tests build 46: the colour popup (placement against his mockups, the bar pictures' size, the row hex boxes)
 - He tests build 42: the windfall group placed (game log: ignore_doors line, dyer-shop-windfall in the actors list)
 - Custom Looks: he wants placement of text over the button pictures and sizes refined; he'll send specifics. He
