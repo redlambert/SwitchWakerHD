@@ -62,6 +62,11 @@ void note_import();  // a module imports a mail service: hooks are needed
 bool imported();
 // After all guest modules are loaded. replaced_by(addr) names a mod that replaces that game function
 // (empty: none); replace(addr, fn) installs a host replacement. Nothing is installed on a conflict.
+// (this fork) a mod that replaces the postbox's nextMsg itself (QoL extras, its pictos for Carlov) used to switch every
+// mod text off (letters, and what mod characters such as the dyer say): its function is kept and runs for all but mod
+// letters. Set before install()
+uint32_t next_msg_address();
+void chain_next_msg(void (*mod)(Cpu*));
 void install(const std::function<std::string(uint32_t)>& replaced_by, const std::function<void(uint32_t, void (*)(Cpu*))>& replace);
 bool installed();
 void state_loaded();  // a full state was loaded: forget the letter being shown

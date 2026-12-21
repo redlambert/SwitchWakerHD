@@ -165,6 +165,9 @@ void test_services() {
     assert(!notebook_owned() && notebook_page() == u"Story notebook\n\nNo letters yet.\n");
 }
 
+bool g_chained = false;  // run as "story_mail_test chained"
+int chained_calls = 0;
+
 void test_hooks() {
     // install: all or nothing
     set_text_buffers(kArena + 0x18000, 8192);
@@ -175,7 +178,10 @@ void test_hooks() {
     install([](uint32_t a) { return a == 0x0273A2E8 ? std::string("other") : std::string(); },
             [](uint32_t, void (*)(Cpu*)) { assert(!"installed despite a conflict"); });
     assert(!installed());
-    install([](uint32_t) { return std::string(); }, [](uint32_t a, void (*fn)(Cpu*)) { hooked[a] = fn; });
+    if (g_chained)  // (this fork) a mod's own nextMsg (QoL extras) is kept under the letters' one
+        chain_next_msg([](Cpu* c) { calls.push_back("next"); chained_calls++; c->r[3] = 16; });
+    install([](uint32_t a) { return g_chained && a == next_msg_address() ? std::string("qol") : std::string(); },
+            [](uint32_t a, void (*fn)(Cpu*)) { hooked[a] = fn; });
     assert(installed() && hooked.size() == 10);
 
     st32(0x10031504 + 12 + 4, kCarrier);
@@ -199,6 +205,7 @@ void test_hooks() {
         h(&c);
     }
     assert((calls == std::vector<std::string>{"disp", "present", "demo", "next"}));
+    assert(chained_calls == (g_chained ? 1 : 0));  // a game letter's goes to the mod, never to the game's directly
 
     // the mod letter (index 13)
     st32(kActor + 0xA04, 13);
@@ -419,7 +426,8 @@ void test_owned_restore_text(){
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    g_chained = argc > 1 && std::string(argv[1]) == "chained";
     assert(map(kData, 0x10000) && map(kGlobals, 0x10000) && map(kArena, 0x20000));
     story_store::set_memory(kArena + 0x1C000);
     st16(kGameText, 0x0E), st16(kGameText + 2, 1), st16(kGameText + 8, 'H'), st16(kGameText + 10, 'i');

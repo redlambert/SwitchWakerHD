@@ -24,11 +24,14 @@ options: --card E:      the SD card (a drive letter or a folder): needed. The la
          --card-only    only copy what is already built onto the card
          --zip-only     only pack what is already built into a zip in Downloads (no card needed)
          --no-wait      (kept so older commands still work; it never waits now)
+         --mods-off     only switch off every mod on the card except the Story Notebook and Link's look (for a game that no
+                        longer starts); the game's Mods tab turns them on again
          --force        bring GitHub's files over newer, never-uploaded PC files (they still go to backups first)
 """
 import argparse
 import datetime
 import glob
+import hashlib
 import json
 import os
 import re
@@ -36,14 +39,17 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import github_copy as g  # noqa: E402
 
 LOGS = os.path.join(g.ROOT, "logs")
-GUEST_MOD = os.path.join(g.MODS, "link-appearance-wall-spot.zip")
 PAINT = os.path.join(g.MODS, "dyer-paint")
+MOD_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mods.json")
+MOD_ZIPS = os.path.join(g.ROOT, "build", "mod-downloads")
+ALWAYS_ON = ("story-notebook", g.MOD_ID)  # --mods-off leaves these alone
 SD_OUT = os.path.join(g.ROOT, "build", "sd", "switch", "wwhd")
 KIT_OUT = os.path.join(g.ROOT, "build", "sd-edit", "switch", "wwhd", "mods", g.MOD_ID, ".kit-models")
 LAST = os.path.join(g.ROOT, "build", "pc-last-build.json")
@@ -281,6 +287,7 @@ def bring_from_github(sha, when, force):
             print("  ... and %d more" % (len(updates) - 30))
     else:
         print("The PC already has everything from GitHub.")
+    return updates
 
 
 def run(cmd, what):
@@ -325,13 +332,112 @@ def run(cmd, what):
         g.fail("%s failed (exit code %d). Send me %s" % (what, p.returncode, sys.stdout.f.name))
 
 
+def save_card_saves(wwhd):
+    """(Dec 21 2026) the Quest Logs on the card copied to backups\\<date>\\card-save before a new game goes on it"""
+    src = os.path.join(wwhd, "save")
+    if not os.path.isdir(src):
+        print("No save folder on the card yet, so there is nothing to back up.")
+        return
+    dst = os.path.join(g.ROOT, "backups", STAMP, "card-save")
+    shutil.copytree(src, dst)
+    print("Your saves backed up: %s" % dst)
+
+
+def mod_list():
+    with open(MOD_LIST, encoding="utf-8") as f:
+        return json.load(f)["mods"]
+
+
+def gamecube_game():
+    """your GameCube Wind Waker in rom\\ (.iso, .gcm or .rvz), or None"""
+    for ext in ("iso", "gcm", "rvz"):
+        found = sorted(glob.glob(os.path.join(g.ROOT, "rom", "*." + ext)))
+        if found:
+            return found[0]
+    return None
+
+
+def download_mod(mod):
+    """the mod's .zip in build\\mod-downloads, downloaded once and checked"""
+    path = os.path.join(MOD_ZIPS, "%s-%s.zip" % (mod["id"], mod["version"]))
+    if os.path.isfile(path) and hashlib.sha256(g.read(path)).hexdigest() == mod["sha256"]:
+        return path
+    print("  downloading %s %s" % (mod["name"], mod["version"]))
+    try:
+        req = urllib.request.Request(mod["url"], headers={"User-Agent": "SwitchWakerHD-pc-tools"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            data = r.read()
+    except OSError as e:
+        g.fail("%s could not be downloaded (%s). Check the internet connection and run this again" % (mod["name"], e))
+    if hashlib.sha256(data).hexdigest() != mod["sha256"]:
+        g.fail("the download of %s is not the file expected (%s)" % (mod["name"], mod["url"]))
+    os.makedirs(MOD_ZIPS, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def mods_to_build():
+    """(the packages in load order, make_sd.py's arguments for them)"""
+    print("\n=== Mods ===")
+    gamecube = gamecube_game()
+    packages, args = [], []
+    for mod in mod_list():
+        if mod.get("gamecube") and not gamecube:
+            print("  %s left out: it needs your GameCube Wind Waker (.iso, .gcm or .rvz) in %s"
+                  % (mod["name"], os.path.join(g.ROOT, "rom")))
+            continue
+        path = os.path.join(g.MODS, mod["local"]) if mod.get("local") else download_mod(mod)
+        if not os.path.isfile(path):
+            g.fail("the mod package %s is missing" % path)
+        packages.append(path)
+        args += ["--guest-mod", path]
+        if not mod["on"]:
+            args += ["--guest-mod-off", mod["id"]]
+        if mod.get("gamecube"):
+            args += ["--gc-game", gamecube]
+        print("  %s: starts %s" % (mod["name"], "on" if mod["on"] else "off"))
+    return packages, args
+
+
+def mods_off(wwhd):
+    """--mods-off: every mod but ALWAYS_ON switched off on the card (mods\\<id>-options.json); its options stay"""
+    for mod in mod_list():
+        if mod["id"] in ALWAYS_ON:
+            continue
+        path = os.path.join(wwhd, "mods", mod["id"] + "-options.json")
+        settings = {}
+        if os.path.isfile(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    settings = json.load(f)
+            except ValueError:
+                print("  %s can't be read: written new" % path)
+        if not isinstance(settings, dict):
+            settings = {}
+        settings["enabled"] = False
+        settings.setdefault("build_enabled", mod["on"])  # as the build has it, or the game takes the build's switch
+        settings.setdefault("options", {})
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(settings, f, indent=1)
+            f.write("\n")
+        print("  %s: off" % mod["name"])
+
+
+def mod_data():
+    """[(mod id, folder)]: the data make_sd.py prepared for the mods (the GameCube Minimap's maps)"""
+    ids = {m["id"] for m in mod_list()}
+    folders = sorted(glob.glob(os.path.join(SD_OUT, "mods", "*", "data")))
+    return [(i, p) for i, p in ((os.path.basename(os.path.dirname(p)), p) for p in folders) if i in ids and os.listdir(p)]
+
+
 def build(rebuild):
     wua = sorted(glob.glob(os.path.join(g.ROOT, "rom", "*.wua")))
     if not wua:
         g.fail("no .wua game file in %s" % os.path.join(g.ROOT, "rom"))
-    if not os.path.isfile(GUEST_MOD):
-        g.fail("the mod package %s is missing" % GUEST_MOD)
-    fingerprint = g.code_hash([GUEST_MOD])
+    packages, mod_args = mods_to_build()
+    fingerprint = g.code_hash([MOD_LIST] + packages)
     last = {}
     if os.path.isfile(LAST):
         with open(LAST) as f:
@@ -340,8 +446,7 @@ def build(rebuild):
     game_built = False
     if rebuild or last.get("code") != fingerprint or not os.path.isfile(nro):
         print("\n=== Game build (10 to 15 minutes) ===")
-        run([sys.executable, os.path.join("tools", "switch", "make_sd.py"), "--wua", wua[0],
-             "--guest-mod", "story-notebook", "--guest-mod", GUEST_MOD], "The game build")
+        run([sys.executable, os.path.join("tools", "switch", "make_sd.py"), "--wua", wua[0]] + mod_args, "The game build")
         with open(LAST, "w") as f:
             json.dump({"code": fingerprint, "when": STAMP}, f)
         game_built = True
@@ -402,6 +507,9 @@ def copy_to_card(wwhd):
     if os.path.isdir(PAINT) and os.path.isfile(look):
         shutil.copyfile(look, os.path.join(wwhd, "dyer_look.bin"))
         print("  dyer_look.bin")
+    for mod_id, src in mod_data():  # (Dec 21 2026) copied over what is there: a mod may keep files of its own beside it
+        shutil.copytree(src, os.path.join(wwhd, "mods", mod_id, "data"), dirs_exist_ok=True)
+        print("  mods\\%s\\data" % mod_id)
     edit = os.path.join(wwhd, "mods", g.MOD_ID, "edit")
     os.makedirs(edit, exist_ok=True)
     shutil.copyfile(os.path.join(g.EDIT, "manifest.json"), os.path.join(edit, "manifest.json"))
@@ -479,6 +587,8 @@ def make_zip():
     ui = folder(os.path.join(g.EDIT, "assets", "ui"), mod + "/edit/assets/ui")
     ui += folder(os.path.join(NOTEBOOK_EDIT, "assets"), "switch/wwhd/mods/story-notebook/edit/assets")
     kit = folder(KIT_OUT, mod + "/.kit-models")
+    for mod_id, src in mod_data():
+        folder(src, "switch/wwhd/mods/%s/data" % mod_id)
     path = zip_name()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for full, arc in entries:
@@ -499,6 +609,7 @@ def main():
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--card-only", action="store_true")
     ap.add_argument("--zip-only", action="store_true")
+    ap.add_argument("--mods-off", action="store_true")
     ap.add_argument("--no-wait", action="store_true")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
@@ -514,17 +625,27 @@ def main():
     if not a.card:
         g.fail("say where the SD card is: build.py --card E:")
     wwhd = card_root(a.card)
+    if a.mods_off:
+        print("Switching the mods off on the card:")
+        mods_off(wwhd)
+        print("\nDone. The Story Notebook and Link's look stay as they were.")
+        return
     if a.card_only:
         copy_to_card(wwhd)
         print("\nDone. Copied what was already built to the card.")
         return
     save_card_log(wwhd)
+    save_card_saves(wwhd)
     save_ui_export(wwhd)
 
     sha, msg, when = g.latest_commit()
     print("GitHub's latest commit: %s \"%s\"" % (sha[:7], msg))
     wait_for_check(sha, a.no_wait)
-    bring_from_github(sha, when, a.force)
+    updates = bring_from_github(sha, when, a.force)
+    if any(u in ("tools/pc/build.py", "tools/pc/github_copy.py") for u in updates):
+        # (Dec 21 2026) this script itself is new: the new one takes over, so one command is always enough
+        print("\nbuild.py itself was updated: carrying on with the new one.\n", flush=True)
+        sys.exit(subprocess.call([sys.executable, os.path.abspath(__file__)] + sys.argv[1:]))
     check_export()
     game_built = build(a.rebuild)
     copy_to_card(wwhd)

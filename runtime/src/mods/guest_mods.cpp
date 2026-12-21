@@ -1625,6 +1625,9 @@ void init() {
     // developer override of the notebook's model archive (the Story Notebook package's setup step builds it)
     if(const char* model=getenv("WWHD_NOTEBOOK_MODEL");model&&*model)story_mail::set_notebook_model(model);
     story_mail::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
+    // (this fork) a mod's own nextMsg (QoL extras) runs under the letters' one instead of switching them off
+    if(auto next=g_chains.find(story_mail::next_msg_address());next!=g_chains.end()&&next->second.replace)
+        story_mail::chain_next_msg(next->second.replace);
     story_mail::install([](uint32_t addr) {
         auto it=g_chains.find(addr);return it==g_chains.end()?std::string():it->second.replace_mod;
     },[](uint32_t addr,PpcFunc fn) {

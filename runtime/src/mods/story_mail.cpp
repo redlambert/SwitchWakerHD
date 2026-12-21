@@ -160,6 +160,7 @@ std::atomic<bool> g_notebook_pending{false};  // also read by the file system (m
 std::string g_notebook_model_file;            // the notebook's model archive (set_notebook_model)
 
 void (*g_original)(Cpu*, uint32_t) = nullptr;
+void (*g_next_msg_before)(Cpu*) = nullptr;  // (this fork) a mod's own nextMsg (chain_next_msg)
 uint32_t (*g_call)(Cpu*, uint32_t, std::initializer_list<uint32_t>) = nullptr;
 
 bool trace() {
@@ -385,6 +386,9 @@ void set_game_calls(void (*original)(Cpu*, uint32_t), uint32_t (*call)(Cpu*, uin
     g_call = call;
 }
 
+uint32_t next_msg_address() { return kNextMsg; }
+void chain_next_msg(void (*mod)(Cpu*)) { g_next_msg_before = mod; }
+
 void install(const std::function<std::string(uint32_t)>& replaced_by, const std::function<void(uint32_t, void (*)(Cpu*))>& replace) {
     if (!g_imported || g_installed || !g_original || !g_call) return;
     const std::pair<uint32_t, void (*)(Cpu*)> hooks[] = {
@@ -397,6 +401,10 @@ void install(const std::function<std::string(uint32_t)>& replaced_by, const std:
     // all or nothing: a postbox with only some of the hooks would read past the game's letter table
     for (const auto& [addr, fn] : hooks) {
         std::string other = replaced_by(addr);
+        if (!other.empty() && addr == kNextMsg && g_next_msg_before) {
+            LOG("[mail] %s's nextMsg runs for everything but mod letters", other.c_str());
+            continue;
+        }
         if (!other.empty()) {
             LOG("[mail] %s replaces %08X: letters from mods are not delivered this session", other.c_str(), addr);
             return;
@@ -546,7 +554,8 @@ void receive_demo(Cpu* c) {
 void next_msg(Cpu* c) {
     const uint32_t self = c->r[3], msg = c->r[4];
     if (!mod_letter(self)) {
-        g_original(c, kNextMsg);
+        if (g_next_msg_before) g_next_msg_before(c);
+        else g_original(c, kNextMsg);
         return;
     }
     if (ld32(msg) == kMsgLetterNumber) {

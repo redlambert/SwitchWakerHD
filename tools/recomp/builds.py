@@ -43,6 +43,8 @@ class Build:
                           for a, s1, b, s2 in d.get("differing_functions", [])]
         self._differ_starts = [a for a, _, _, _ in self.differing]
         self._differ_ends = [a + s for a, s, _, _ in self.differing]
+        # objects whose fields moved in this build (guestmod-0.4's play object offsets; none in USA and EU)
+        self.layouts = d.get("layouts", [])
 
     @property
     def canonical(self):

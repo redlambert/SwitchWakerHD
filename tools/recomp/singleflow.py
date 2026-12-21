@@ -11,6 +11,9 @@ Across functions, this module adds:
   caller keeps f14-f31 (the calling convention) and takes the volatile halves from the summary; after a
   register save/restore helper (which does not follow the convention) it keeps every half the helper
   never writes; after an indirect call or an import, f14-f31; after a hooked function, nothing.
+- (this fork) guest mods built into the Switch NRO (fork_passes.py MOD_CALLS): a function a mod calls or replaces
+  starts with nothing known, and after a call of a replaced one the caller keeps f14-f31 (the calling convention,
+  which the mod's compiled code follows) and nothing else.
 Both are solved together as a greatest fixpoint (must-analysis: start from "everything known" and
 remove until stable). WWHD_RECOMP_SINGLE_IP=0 keeps the per-function analysis alone.
 """
@@ -151,7 +154,9 @@ class Solver:
         self.helpers = set(rc.saved_clobbers)
         # halves a helper (and whatever it falls or jumps into) may write
         self.helper_writes = {}
-        open_ = set(rc.p.addr_taken) | {rc.p.entry} | set(rc.hooks) | {rc.build_code(a) for a in runtime_addresses()}
+        self.replaced = getattr(rc, "mod_replaced", frozenset())  # (this fork)
+        open_ = (set(rc.p.addr_taken) | {rc.p.entry} | set(rc.hooks) | {rc.build_code(a) for a in runtime_addresses()}
+                 | set(getattr(rc, "mod_called", ())))
         self.entry = {s: (0 if s in open_ or not f.callers else TOP) for s, f in self.funcs.items()}
         self.ret = {s: TOP for s in self.funcs}
 
@@ -179,6 +184,8 @@ class Solver:
         if kind == "direct":
             if t in self.helpers:
                 return state & ~self.helper_w(t)
+            if t in self.replaced:  # (this fork) a mod's code may run instead of the function analysed
+                return state & SAVED
             return (state & SAVED) | (self.ret.get(t, 0) & VOLATILE)
         if kind in ("import", "indirect"):
             return state & SAVED

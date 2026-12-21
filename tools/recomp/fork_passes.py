@@ -85,6 +85,11 @@ MOD_HOOKS_ONLY = os.environ.get("WWHD_RECOMP_MOD_HOOKS_ONLY", "")
 # function this build does not have as an entry: those are left out with a note. Calls into them keep the
 # return-address store (link()): some of the port's hooks read the caller from c->lr.
 MOD_HOOKS_PORT = os.environ.get("WWHD_RECOMP_MOD_HOOKS_PORT", "")
+# (this fork) WWHD_RECOMP_MOD_CALLS=FILE (as hooks.txt; tools/switch/guest_mods.py), with WWHD_RECOMP_MOD_HOOKS_ONLY
+# only: the game functions the built-in mods call or replace. The whole-program single-precision analysis
+# (singleflow.py) works from the game's own callers and code; a mod is neither, so nothing is assumed at these
+# functions' entries, and nothing beyond the calling convention after a call of a replaced one (mod_replaced).
+MOD_CALLS = os.environ.get("WWHD_RECOMP_MOD_CALLS", "")
 # call counters for the cost per call (#65): WWHD_RECOMP_COUNT_CALLS=FILE (canonical addresses, one per line, as
 # hooks.txt) makes a counting build: each listed function's code (and its inline copy) adds one to its counter at
 # its entry; table.c lists them for the runtime (the debug server's "profile" writes logs/prof_<n>.counts). Not set:
@@ -119,6 +124,8 @@ SWITCH_SKIP = os.environ.get("WWHD_RECOMP_SWITCH_SKIP", "")
 class ForkPasses:
     ijump_call = IJUMP_CALL  # what an indirect jump (bctr) tail-calls: the per-site cache or the dispatcher
     mod_checked = None  # WWHD_RECOMP_MOD_HOOKS_ONLY: this build's addresses of the functions with the check
+    mod_called = frozenset()  # WWHD_RECOMP_MOD_CALLS: the functions the built-in mods call or replace
+    mod_replaced = frozenset()  # of those, the ones a mod replaces ("ADDR replace" lines)
 
     def fork_mod_hooks_only(self, read_hooks):
         """__init__: WWHD_RECOMP_MOD_HOOKS_ONLY turns the mod hook tables on with checks in the listed functions."""
@@ -140,6 +147,31 @@ class ForkPasses:
             self.mod_checked |= self.mod_port
             entries = entries + [e for e in port if not e[0]]
         self.mod_checked_canon = sorted({canon for _, canon, _, _ in entries})
+        if MOD_CALLS:
+            self.fork_mod_calls(MOD_CALLS)
+
+    def fork_mod_calls(self, path):
+        """WWHD_RECOMP_MOD_CALLS: one canonical address per line, followed by "replace" where a mod replaces it"""
+        if not os.path.exists(path):
+            raise SystemExit("WWHD_RECOMP_MOD_CALLS: no file %s" % path)
+        called, replaced = set(), set()
+        with open(path) as f:
+            for line in f:
+                words = line.split("#")[0].split()
+                if not words:
+                    continue
+                addr = self.build_code(int(words[0], 16))
+                if addr is None:
+                    raise SystemExit("%s: %s is not in the %s build" % (path, words[0], self.build.name))
+                called.add(addr)
+                if words[1:] == ["replace"]:
+                    replaced.add(addr)
+                elif words[1:]:
+                    raise SystemExit("%s: bad line: %s" % (path, line.strip()))
+        unchecked = sorted(replaced - self.mod_checked)
+        if unchecked:  # the mod's code would never run: the two lists come from different runs of guest_mods.py
+            raise SystemExit("%s: replaced but not in %s: %s" % (path, MOD_HOOKS_ONLY, ", ".join("%08X" % a for a in unchecked)))
+        self.mod_called, self.mod_replaced = frozenset(called), frozenset(replaced)
 
     def fork_count_calls(self, read_hooks):
         """__init__: the functions WWHD_RECOMP_COUNT_CALLS lists, by this build's address -> (counter, canonical)"""

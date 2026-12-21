@@ -1988,6 +1988,7 @@ add_executable(story_mail_test runtime/tools/story_mail_test.cpp runtime/src/mod
 target_include_directories(story_mail_test PRIVATE runtime/include runtime/src)
 target_compile_options(story_mail_test PRIVATE -UNDEBUG)
 add_test(NAME story_mail COMMAND story_mail_test)
+add_test(NAME story_mail_chained COMMAND story_mail_test chained)
 # mod charts: shared save record, services and sea chart menu hooks on synthetic guest objects
 add_executable(story_chart_test runtime/tools/story_chart_test.cpp runtime/src/mods/story_chart.cpp runtime/src/mods/story_store.cpp runtime/src/mods/link_appearance.cpp runtime/src/mods/link_appearance_store.cpp runtime/src/guest_addr_identity.c)
 target_include_directories(story_chart_test PRIVATE runtime/include runtime/src)

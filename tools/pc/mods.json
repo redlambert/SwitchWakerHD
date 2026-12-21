@@ -1,0 +1,132 @@
+{
+  "about": "The mods tools/pc/build.py builds into wwhd.nro, in load order (Story Notebook first: the story mods need it). on: whether a new card starts with it on; after that the game's Mods tab decides. Each download is fixed to a version and checked.",
+  "mods": [
+    {
+      "id": "story-notebook",
+      "name": "The Story Notebook",
+      "on": true,
+      "version": "0.6.3",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/story-notebook.zip",
+      "sha256": "b05e3d9955cb574deeea886bbab63a7c00fe32a2b40390e96d24ed731e5cc7e5"
+    },
+    {
+      "id": "link-appearance",
+      "name": "Link's look",
+      "on": true,
+      "local": "link-appearance-wall-spot.zip"
+    },
+    {
+      "id": "rito-letter",
+      "name": "Letter from a storyteller",
+      "on": true,
+      "version": "0.1.2",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/rito-letter.zip",
+      "sha256": "a88fbaad2a7b67836175d5e690858469f6a96bf48da3e708d45561a54d2f0bec"
+    },
+    {
+      "id": "story-chart",
+      "name": "Old map",
+      "on": true,
+      "version": "0.3.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/story-chart.zip",
+      "sha256": "5fcf0e155d917c8dc8d53474d0cc3178060ad7ae7c6506a6075eb1042ac7c91a"
+    },
+    {
+      "id": "dragon",
+      "name": "Call of the Sky",
+      "on": true,
+      "version": "0.3.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/dragon.zip",
+      "sha256": "783122a25aa4a9af2f92ba627f6236a83da88dbaefa535d50b6495759202900a"
+    },
+    {
+      "id": "enemy-hp-bars",
+      "name": "Enemy HP Bars",
+      "on": true,
+      "version": "1.0.0",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/enemy-hp-bars.zip",
+      "sha256": "e11e6a8abbfee78aa6a5d4b5b881009a687f2158b71005ddd797e1cadb74c68c"
+    },
+    {
+      "id": "hd-minimap",
+      "name": "HD minimap",
+      "on": true,
+      "version": "0.2.7",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/hd-minimap.zip",
+      "sha256": "b1316e496dd63b393f996748b51f154bf58754bc853da081251e197f716520c8"
+    },
+    {
+      "id": "sword-wave",
+      "name": "Sword Wave",
+      "on": true,
+      "version": "1.0.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/sword-wave.zip",
+      "sha256": "80002fe5cd469131a6af4066390e4e111f417508118368f94f977c075259b258"
+    },
+    {
+      "id": "enhanced-controls",
+      "name": "Enhanced Controls",
+      "on": true,
+      "version": "1.0.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/enhanced-controls.zip",
+      "sha256": "a5eba1b72f3d44aad3a1e09c18b52c5b83664f51912c080bb33aab16896a6306"
+    },
+    {
+      "id": "qol",
+      "name": "QoL extras",
+      "on": true,
+      "version": "0.5.3",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/qol.zip",
+      "sha256": "68731d4b6039703e4dc2420eafce054bedc8302ee4fbcf8268fb29396a01741e"
+    },
+    {
+      "id": "dark-link",
+      "name": "Dark Link",
+      "on": false,
+      "version": "1.0.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/dark-link.zip",
+      "sha256": "6ce8da2872c044d3d6ad0cdaf9c83581585e1091f81f0fb17a2d50fd0fb2d27c"
+    },
+    {
+      "id": "haunted-sea",
+      "name": "Haunted sea",
+      "on": false,
+      "version": "0.1.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/haunted-sea.zip",
+      "sha256": "64b84b1b6749b5a605a1e60f12f7a5c5891e870f0a68d89ad3065c7f4230c3c3"
+    },
+    {
+      "id": "phantom-stalker",
+      "name": "Phantom stalker",
+      "on": false,
+      "version": "0.1.0",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/phantom-stalker.zip",
+      "sha256": "6a5b8910c296176269a8a0eb0273473f5df68f9c64de00b7579c7e3f8b96ce3b"
+    },
+    {
+      "id": "auto-tracker",
+      "name": "Auto Tracker",
+      "on": false,
+      "version": "0.2.0",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/auto-tracker.zip",
+      "sha256": "0f8069095ed3a00fb6100fda5e322a8fb0e0008c3315debd5d6255d44eebd136"
+    },
+    {
+      "id": "gc-minimap",
+      "name": "GameCube minimap",
+      "on": false,
+      "version": "0.3.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/gc-minimap.zip",
+      "sha256": "bb1471e60158b5a9e0975ccb245e110ee81d3278aa429e1eed12fee13e6e6612",
+      "gamecube": true
+    },
+    {
+      "id": "heart-ticker",
+      "name": "Heart ticker (guest mod example)",
+      "on": false,
+      "version": "0.1.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/heart-ticker.zip",
+      "sha256": "2f2bb393abae638ca1ac12707e314fd903e115397bd1174024504c594f347785"
+    }
+  ]
+}

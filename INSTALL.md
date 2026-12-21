@@ -305,7 +305,8 @@ The Switch cannot build code mods (Mod SDK v2, "guest" mods) itself, so they go 
 - A code mod's code, images and default settings are inside `wwhd.nro`; its settings on the console are
   `switch/wwhd/mods/<id>-options.json` (kept by new builds). To add or remove a mod, run `make_sd.py` again (without
   `--guest-mod`: no mods) and copy `wwhd.nro` again.
-- Mods that replace game functions are not supported on the Switch; `make_sd.py` says so.
+- Mods that replace game functions work too (this fork); two mods that replace the same one cannot be built in
+  together, and `make_sd.py` says which.
 
 ### Optional: Brazilian Portuguese (fan translation)
 
