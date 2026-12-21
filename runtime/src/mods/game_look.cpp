@@ -76,6 +76,7 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
     auto& store = guestmods::hud::store();
     const uint64_t generation = store.state_generation();
     renders++;
+    reads++;
     // (Dec 7 2026) the port's own pages: more images than a mod's 32 (guest_hud.h kMaxPortImages)
     store.raise_image_quota(owner, guestmods::hud::kMaxPortImages);
     const size_t max_images = store.image_limit(owner);
@@ -122,7 +123,10 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
             c.image.reset();
             continue;
         }
-        if (c.text.rfind("art:", 0) != 0) continue;
+        if (c.text.rfind("art:", 0) != 0) {
+            if (picture_handle && !c.text.empty()) images[i] = picture_handle(c.text), c.text.clear();
+            continue;
+        }
         int bw, bh;  // the size the box was laid out at (the animations scale only the picture)
         style::box_size(c.text, bw, bh);
         const std::string name = "nb:" + style::box_name(c.text).substr(4);
@@ -153,6 +157,7 @@ std::vector<Command> Look::render(std::vector<Command> cmds, std::vector<Handle>
         }
         box.drawn = renders;
         images[i] = box.handle;
+        box.last_read = reads;
         c.text.clear();
     }
     release_idle_boxes(refused);
@@ -186,6 +191,7 @@ void Look::sync_pages(uint64_t generation) {
     store_generation = generation;
     // room for the pages and as much again still on the screen (guest_hud.h caps it at kMaxPortPixels)
     store.raise_pixel_quota(owner, guestmods::hud::kMaxPixels + 2 * atlas.bytes());
+    store.raise_image_quota(owner, guestmods::hud::kMaxPortImages);
     page_images.resize(std::max(page_images.size(), atlas.pages()));
     for (size_t i = 0; i < page_images.size(); i++) {
         PageImage& p = page_images[i];

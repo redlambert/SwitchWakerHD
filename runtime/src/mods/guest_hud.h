@@ -20,18 +20,24 @@ inline constexpr size_t kMaxPortPixels=48*1024*1024;  // the port's own pages at
 // (Dec 7 2026) the port's own pages at most (Store::raise_image_quota): the colour page's pictures and text pages
 // passed 32 in the Mix color view. The renderers make a texture only for the images a frame draws (the Switch's
 // overlay has 63 slots), so this counts what a page keeps, not what it draws
-inline constexpr uint32_t kMaxPortImages=48;
+inline constexpr uint32_t kMaxPortImages=96;
+// Optional HUD features a mod finds with an unsigned setting (wwhd_setting_get, guest_mods.cpp); 0 / missing on
+// older hosts. "hud.mirrored-images.version" 1: an image's reversed UVs (u1 < u0, v1 < v0) sample it mirrored.
+inline constexpr uint32_t kMirroredImagesVersion=1;
 struct Image { uint32_t width,height; std::vector<uint8_t> rgba; };
 enum class Anchor : uint32_t { Center,TopLeft,Top,TopRight,Left,Right,BottomLeft,Bottom,BottomRight };
 enum class Blend : uint32_t { Alpha,Additive };
 struct Point {float x,y;};
 // Preserve height-based game coordinates, extending the horizontal virtual canvas.
-// Anchors shift the authored 16:9 edge to the corresponding displayed edge.
-inline Point anchored(float x,float y,Anchor anchor,float width,float height,float base_width,float base_height) {
+// Anchors shift the authored 16:9 edge to the corresponding displayed edge. anchor_extra overrides
+// the half extra width for the HUD aspect constraint (aspect.h); it centres the canvas unchanged.
+inline Point anchored(float x,float y,Anchor anchor,float width,float height,float base_width,float base_height,
+                      float anchor_extra=std::numeric_limits<float>::quiet_NaN()) {
     float scale=height/base_height,extra=(width/scale-base_width)*.5f;
+    if(!std::isfinite(anchor_extra))anchor_extra=extra;
     float shift=0;
-    if(anchor==Anchor::TopLeft||anchor==Anchor::Left||anchor==Anchor::BottomLeft)shift=-extra;
-    if(anchor==Anchor::TopRight||anchor==Anchor::Right||anchor==Anchor::BottomRight)shift=extra;
+    if(anchor==Anchor::TopLeft||anchor==Anchor::Left||anchor==Anchor::BottomLeft)shift=-anchor_extra;
+    if(anchor==Anchor::TopRight||anchor==Anchor::Right||anchor==Anchor::BottomRight)shift=anchor_extra;
     return {(extra+x+shift)*scale,y*scale};
 }
 struct Command {
@@ -43,6 +49,7 @@ struct Command {
     uint32_t rgba=0xFFFFFFFF;
     std::string text;
     std::shared_ptr<const Image> image;
+    uint32_t font=0;  // a mod's text that asks for one of the game's fonts (mod_hud_font.h), until its list is finished
 };
 struct List {
     std::string owner;
@@ -50,6 +57,7 @@ struct List {
     size_t text_bytes=0,vertices=0;
     uint32_t clip_depth=0;
     bool invalid=false;
+    bool fonts=false;  // it has a text that asks for one of the game's fonts
     uint64_t step=0;  // the logic step it was committed in (Store::set_step)
     std::vector<Command> commands;
 };
@@ -99,6 +107,7 @@ class Store {
     std::atomic<float> pixel_scale[2]{0.f,0.f};
     std::map<std::string,std::string> errors;
     Handle handle() {return next<=UINT32_MAX?uint32_t(next++):0;}
+    static bool uv(float v) {return v>=0&&v<=1;}
     static bool geometry(const Command& c) {
         return std::isfinite(c.x)&&std::isfinite(c.y)&&std::isfinite(c.w)&&std::isfinite(c.h)&&
                std::isfinite(c.size)&&std::abs(c.x)<=65536&&std::abs(c.y)<=65536&&
@@ -107,7 +116,9 @@ class Store {
                std::isfinite(c.thickness)&&c.thickness>0&&c.thickness<=1024&&
                std::isfinite(c.rotation)&&std::abs(c.rotation)<=65536&&
                std::isfinite(c.u0)&&std::isfinite(c.v0)&&std::isfinite(c.u1)&&std::isfinite(c.v1)&&
-               c.u0>=0&&c.v0>=0&&c.u1<=1&&c.v1<=1&&c.u1>=c.u0&&c.v1>=c.v0&&
+               uv(c.u0)&&uv(c.v0)&&uv(c.u1)&&uv(c.v1)&&
+               // an image with u1 < u0 (or v1 < v0) is drawn mirrored on that axis (HUD v3)
+               (c.kind==Command::Picture||(c.u1>=c.u0&&c.v1>=c.v0))&&
                uint32_t(c.anchor)<=uint32_t(Anchor::BottomRight)&&uint32_t(c.blend)<=uint32_t(Blend::Additive);
     }
     static bool utf8(const std::string& text) {
@@ -142,6 +153,7 @@ class Store {
         }
         if(command.kind==Command::ClipPush)++list.clip_depth;
         if(command.kind==Command::ClipPop)--list.clip_depth;
+        list.fonts|=command.font!=0;
         list.text_bytes+=command.text.size();list.vertices+=vertices;
         list.commands.push_back(std::move(command));return true;
     }
@@ -177,8 +189,8 @@ public:
         auto raised=raised_pixels.find(owner);
         const size_t limit=raised==raised_pixels.end()?kMaxPixels:raised->second;
         auto raised_count=raised_images.find(owner);
-        const size_t max_images=raised_count==raised_images.end()?kMaxImages:raised_count->second;
-        if(count>=max_images||used>limit-size)return 0;
+        const uint32_t most=raised_count==raised_images.end()?kMaxImages:raised_count->second;
+        if(count>=most||used>limit-size)return 0;
         Handle h=handle();if(!h)return 0;
         auto image=std::make_shared<Image>();image->width=width;image->height=height;image->rgba.resize(size);
         for(uint32_t y=0;y<height;++y)std::copy_n(source+size_t(y)*stride,size_t(width)*4,image->rgba.data()+size_t(y)*width*4);
@@ -218,6 +230,20 @@ public:
         std::lock_guard lock(mutex);auto it=images.find(h);
         if(it==images.end()||it->second.owner!=owner)return false;
         images.erase(it);return true;
+    }
+    // The commands of a list that is being recorded, taken out (false: no text in it asks for a game font, or the list is dropped
+    // anyway: nothing is touched) and put back changed
+    // by the port (a mod's texts in the game's font become pictures, mod_hud_font.h). Pictures count as any element's.
+    bool take(const std::string& owner,Handle h,std::vector<Command>& out) {
+        std::lock_guard lock(mutex);auto it=pending.find(h);
+        if(it==pending.end()||it->second.owner!=owner||it->second.invalid||!it->second.fonts)return false;
+        out=std::move(it->second.commands);it->second.commands.clear();return true;
+    }
+    void put(const std::string& owner,Handle h,std::vector<Command> commands) {
+        std::lock_guard lock(mutex);auto it=pending.find(h);
+        if(it==pending.end()||it->second.owner!=owner)return;
+        if(commands.size()>kMaxCommands+64){it->second.invalid=true;errors[owner]="HUD draw list dropped: too many elements";}
+        it->second.commands=std::move(commands);
     }
     bool commit(const std::string& owner,Handle h) {
         std::lock_guard lock(mutex);auto it=pending.find(h);

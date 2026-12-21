@@ -195,7 +195,22 @@ bool package_file(const std::string& package_path, const std::string& relative, 
             out = std::span<const uint8_t>(b->files[i].data, b->files[i].size);
             return true;
         }
-    return false;
+    // a package too large for the NRO (Sky Island) has only its manifest there; tools/pc/build.py puts the rest in
+    // mods/<id>/package on the SD card
+    std::filesystem::path p = std::filesystem::path(mod_dir(b->id)) / "package";
+    for (const auto& part : std::filesystem::path(relative)) {
+        if (part == ".." || part == "." || part.empty() || part.is_absolute()) return false;
+        p /= part;
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(p, ec) || std::filesystem::file_size(p, ec) > 32u * 1024 * 1024) return false;
+    std::ifstream in(p, std::ios::binary);
+    auto bytes = std::make_shared<const std::vector<uint8_t>>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    std::lock_guard guard(g_edit_mutex);
+    auto& kept = g_edit_files[std::string(b->id) + "/" + relative];
+    kept = bytes;
+    out = std::span<const uint8_t>(kept->data(), kept->size());
+    return true;
 }
 
 std::vector<std::string> package_names(const std::string& package_path, const std::string& dir) {

@@ -66,13 +66,21 @@ struct Look {
     };
     std::vector<PageImage> page_images;
     size_t atlas_budget = 14u << 20;
+    // The store also counts an owner's images (kMaxImages; kMaxPortImages for the port's pages, which
+    // sync_pages asks for): the text pages are kept to atlas_pages (a list scrolled line by line would
+    // otherwise add one each read), and a box not drawn for box_reads reads gives its image back. So the
+    // text pages, as many again released but still drawn for a few frames, the boxes of the pages that
+    // share this look and the sheets stay well under kMaxPortImages, and no line falls back to the overlay
+    // font for want of an image.
+    size_t atlas_pages = 12;
+    uint64_t box_reads = 600, reads = 0;
     bool told_too_tall = false, told_quota = false;
     uint64_t store_generation = 0, fonts_key = 0;
     style::Art art;
     bool art_tried = false, art_ok = false;
     struct Box {
         Handle handle = 0;
-        uint64_t store_generation = 0;
+        uint64_t store_generation = 0, last_read = 0;
         std::shared_ptr<guestmods::hud::Image> image;
         uint64_t drawn = 0;  // the render it was last drawn in (renders)
     };
@@ -93,6 +101,8 @@ struct Look {
     // ("nb:plate"), custom(name, w, h) is drawn instead of the game's piece (or the shapes of a box with no art)
     std::function<bool(const std::string& name)> has_custom;
     std::function<std::shared_ptr<guestmods::hud::Image>(const std::string& name, int w, int h)> custom;
+    // other pictures by name (a page's own images, e.g. "gs:sheet:..."): their handle in the store, 0 to leave them out
+    std::function<Handle(const std::string& name)> picture_handle;
 
     Look(std::string owner_, std::string tag_) : owner(std::move(owner_)), tag(std::move(tag_)) {}
     bool font_ready() const { return main.ready(); }
