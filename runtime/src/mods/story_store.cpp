@@ -113,6 +113,17 @@ bool ready() { return g_memory != 0; }
 uint8_t* memory_block() { return g_memory ? mem::ptr(g_memory) : nullptr; }
 uint8_t* area() { return g_memory ? mem::ptr(g_memory) : nullptr; }
 story_mail::Book book() { return story_mail::Book(area(), story_block::kAreaRecords); }
+const uint8_t* saved_area(unsigned log) { return g_memory && log < kQuestLogs ? saved_copy(log) : nullptr; }
+void load_area(const uint8_t* bytes) {
+    if (!g_memory || !bytes) return;
+    {
+        std::lock_guard lock(g_mu);
+        if (bytes != area()) memmove(area(), bytes, kAreaSize);
+        if (trace()) LOG("[story] the loaded Quest Log's story area was replaced (%u records)",
+                         book().records() - book().free_records());
+    }
+    if (g_progress_loaded) g_progress_loaded();
+}
 
 bool is_save_file(const std::string& guest_path) {
     if (guest_path.rfind("/vol/save/", 0) != 0) return false;
@@ -160,10 +171,14 @@ uint64_t game_size(const std::string& host_path, uint64_t file_size) {
 }
 
 void written(const std::string& guest_path, const std::string& host_path) {
+    std::vector<uint8_t> file;
+    if (!read_file(host_path, file)) return;
+    const story_block::Split s = story_block::split(file.data(), file.size());
     std::vector<uint8_t> block;
+    bool game_part_changed = false;
     {
         std::lock_guard lock(g_mu);
-        // the areas to save: the story memory, else the record read before it was placed, else empty areas
+        // the areas: the saved copies in memory, else the block read before them, else empty ones
         std::vector<uint8_t> areas(story_block::kPayloadSize, 0);
         if (g_memory) memcpy(areas.data(), saved_copy(0), story_block::kPayloadSize);
         else if (!g_unplaced.empty()) areas = g_unplaced;
@@ -172,10 +187,7 @@ void written(const std::string& guest_path, const std::string& host_path) {
         else if (!g_unplaced.empty() || !story_block::all_zero(areas.data(), areas.size())) g_unplaced = areas;
         if (!story_block::all_zero(areas.data(), areas.size())) block = story_block::build(areas.data());
     }
-    std::vector<uint8_t> file;
-    if (!read_file(host_path, file)) return;
-    const story_block::Split s = story_block::split(file.data(), file.size());
-    if (block.empty() && s.found == story_block::Found::None) {
+    if (block.empty() && s.found == story_block::Found::None && !game_part_changed) {
         if (trace()) LOG("[story] %s written by the game: no story block", guest_path.c_str());
         return;  // nothing of ours: the game's file as the game wrote it
     }

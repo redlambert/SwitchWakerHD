@@ -62,7 +62,7 @@ inline std::vector<uint32_t> codes(const std::string& s) {
 }
 
 // How the button pictures look (input_map::prompt_style, as the game's own prompts are restyled by
-// button_glyphs.cpp): the game's icon, the icon in the Xbox colours, or the PlayStation shapes.
+// button_glyphs.cpp): the game's icon, the icon in the Xbox (or GameCube) colours, or the PlayStation shapes.
 struct Prompts {
     enum Face : uint8_t { Original, Xbox, PlayStation, GameCube } face = Original;
     bool colours = false;
@@ -152,8 +152,11 @@ inline std::string outlined(const std::string& text, uint32_t rgb) {
     }
     return out;
 }
+// A line that starts with kLetters has the letters without a trace of the font's border: for text with an outline of its
+// own (mod_hud_font.h). (this fork) U+E0F4: upstream's U+E0F3 is kOutlineColour here
+inline const std::string kLetters = "\xEE\x83\xB4";
 inline std::string plain_text(std::string text) {
-    while (text.size() >= 3 && (text.rfind(kBold, 0) == 0 || text.rfind(kMessage, 0) == 0)) text = text.substr(3);
+    while (text.size() >= 3 && (text.rfind(kBold, 0) == 0 || text.rfind(kMessage, 0) == 0 || text.rfind(kLetters, 0) == 0)) text = text.substr(3);
     // (Dec 9 2026) the outline colour's codes too (they are not letters)
     std::string out;
     for (size_t i = 0; i < text.size();) {
@@ -181,7 +184,7 @@ inline int64_t outline_of(const std::vector<uint32_t>& cps) {
     return -1;
 }
 inline bool has_style(const std::string& text, const std::string& code) {
-    for (size_t i = 0; i + 3 <= text.size() && (text.compare(i, 3, kBold) == 0 || text.compare(i, 3, kMessage) == 0); i += 3)
+    for (size_t i = 0; i + 3 <= text.size() && (text.compare(i, 3, kBold) == 0 || text.compare(i, 3, kMessage) == 0 || text.compare(i, 3, kLetters) == 0); i += 3)
         if (text.compare(i, 3, code) == 0) return true;
     return false;
 }
@@ -448,7 +451,7 @@ private:
     // n x n samples spread over the texels it covers (one sample when the glyph isn't shrunk), so a
     // small line keeps every stroke.
     static void coverage(const game_glyph::Bitmap& b, float x, int w, int h, bool bold, std::vector<float>& fill, std::vector<float>& edge,
-                         int stride, int margin) {
+                         int stride, int margin, bool letters_only = false) {
         if (b.width <= 0 || b.height <= 0 || w <= 0 || h <= 0) return;
         const int x0 = int(std::floor(x));
         const int nx = std::clamp(int(std::ceil(float(b.width) / float(w) - 0.01f)), 1, 8);
@@ -466,7 +469,7 @@ private:
                         if (sx < -1 || sx > b.width) continue;
                         const float t = alpha_at(b, sx, sy);
                         if (bold) f += ramp(t, 0.62f, 0.9f), e += ramp(t, 0.05f, 0.4f);
-                        else f += ramp(t, 0.42f, 0.85f);
+                        else f += letters_only ? ramp(t, 0.62f, 0.9f) : ramp(t, 0.42f, 0.85f);
                     }
                 const size_t at = size_t(ty) * stride + col;
                 fill[at] = std::max(fill[at], f * inv), edge[at] = std::max(edge[at], e * inv);
@@ -475,7 +478,7 @@ private:
     // one line in its colour (0xRRGGBB), w x h pixels at (x, y), with `room` pixels on either side for its border
     static void compose(guestmods::hud::Image& img, std::string text, uint32_t rgb, const Face& main, const Face* fallback, const Face* icons,
                         const Prompts& look, int x, int y, int w, int h, int room = 0) {
-        const bool bold = has_style(text, kBold), message = has_style(text, kMessage) && fallback && fallback->ready();
+        const bool bold = has_style(text, kBold), message = has_style(text, kMessage) && fallback && fallback->ready(), letters_only = has_style(text, kLetters);
         const Face& first = message ? *fallback : main;
         const Face* second = message ? &main : fallback;
         const float fill[3] = {float(rgb >> 16 & 255), float(rgb >> 8 & 255), float(rgb & 255)};
@@ -506,7 +509,7 @@ private:
             const float k = float(h) / float(std::max(1, g->bitmap.height));  // its font's cell to the line
             if (g->bitmap.width > 0)
                 coverage(g->bitmap, pen - float(x) + std::max(0, g->left) * k, std::max(1, int(std::lround(g->bitmap.width * k))), h, bold, letters,
-                         edge, stride, margin);
+                         edge, stride, margin, letters_only);
             pen += std::max(g->advance, g->left + g->bitmap.width) * k;
         }
         // a bold line's border at least kMinBorder pixels wide: the letters grown by that much (a
