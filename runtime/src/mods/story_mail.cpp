@@ -92,7 +92,7 @@ constexpr uint32_t g_notebook_model = 0x9C;  // Cabana Deed: a sheet of parchmen
 constexpr uint32_t kMsgItemGet = 0x101;  // the get-item message the stand-in shows
 // what the get-item message says instead (the port's own text)
 constexpr char16_t kNotebookGetText[] =
-    u"You got the story notebook!\n"
+    u"You got the Story Notebook!\n"
     u"It keeps the letters you receive\n"
     u"and the stories they begin.";
 constexpr uint32_t kMsgLetterNumber = 0xCF7;  // "letter k" before a letter is handed out

@@ -1,0 +1,16 @@
+{
+ "manifest": [
+  {
+   "old": "A dyer in Windfall's town square changes the colours of Link's hair, skin, eyes, tunic and its details, shown on Link as you choose.",
+   "new": "A dyer in Windfall's town square changes the colors of Link's hair, skin, eyes, tunic and its details, shown on Link as you choose."
+  },
+  {
+   "old": "I dye clothes and hair for travellers.",
+   "new": "I dye clothes and hair for travelers."
+  },
+  {
+   "old": "Pick new colours and see them at once.",
+   "new": "Pick new colors and see them at once."
+  }
+ ]
+}

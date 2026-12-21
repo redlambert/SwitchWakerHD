@@ -1,4 +1,4 @@
-# Handoff: the catalogue mods on the Switch (Dec 21 2026, 16:15)
+# Handoff: the catalogue mods on the Switch (Dec 21 2026, 16:50)
 
 Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together in one session. All 17 build in; the
 game starts with them (after the crash fix). Next likely job: the spoiler-free dialogue pass (last section).
@@ -56,26 +56,31 @@ HUD test; test_persistence's stub needs `wwhd_quest_known`)
 - build.py copies shadercache_dksh.bin to the card (it never did), runs the step again when it did not finish, and warns
   when it fails. The console's own shadercache_dksh_local.bin is never touched
 
-## Next: the spoiler-free dialogue pass (Alec, 15:01)
-Alec wants every player-facing text of every mod in the fork (NPC lines, the notebook's quest texts, letters, captions,
-item names and descriptions, his own dyer lines) checked for spelling, grammar and fit with Wind Waker HD's own text,
-WITHOUT seeing any of it: he plays these mods and must not be spoiled. Agreed approach: plan the rules with him first,
-then Claude edits and verifies without showing the text.
+## The spoiler-free dialogue pass: done, sent 16:50, not confirmed in game
+Alec plays these mods and must not be spoiled, so he has seen only three texts: Medli's letter, the storyteller's letter and
+the sailor's letter (Old Map). All else was written, tested and checked by a separate agent without showing him. "Letter from
+a storyteller" was skipped: he turns that mod off himself.
+
+How it is kept: `tools/pc/mods/text/<mod>.json` (old and new texts, SPOILERS) named by `"text"` in `mods.json`;
+`tools/pc/mod_text.py` applies them to the checked download while build.py runs (a copy in `build/mod-downloads/text`). Only
+manifest texts change, and a text that is not there exactly as often as expected stops the build (Link's look, the PC's own,
+is only changed where it still has the old text). The Valoo mod's text is in its repo package. mod.elf texts are not changed:
+Sky Island's code repeats three quest step texts, so those three must stay as they are in its manifest.
+
+Voices, from his `permanent_2d_UsEnglish.pack` (speaker: ATR1 byte 0): Medli 4A, King of Red Lions 0E, Kreeb 78,
+Windfall sailors 7A to 7E and 1B. (Sky Island's base game character is not named here on purpose: Alec reads this file.)
 
 Never show him: any line of mod text, quoted or paraphrased; quest names, steps, characters' names he hasn't met; which
 mod a fix was in if that gives away content. In chat only counts and kinds ("41 fixes in 6 mods: 18 spelling, 12
 punctuation, 11 tone"). Delivery file names reveal nothing. A sealed changelog (`docs/dialogue-audit-sealed.md`, old and
 new text) goes in the zip for after he has played: say plainly not to open it.
 
-Rules proposed to him (he liked the letters; the full pass itself still waits for his go): all 17 mods and his dyer lines;
-fix every mistake and rewrite story lines that don't sound like Wind Waker, meaning, hints and button names kept; menu text
-only gets mistakes fixed; US spelling, "color"; names change only when misspelled or inconsistent, everywhere at once; IDs,
-keys, flags and file names never; no coloured words; a fresh agent checks every change.
+Rules used: fix every mistake and rewrite story lines that don't sound like Wind Waker, meaning, hints and button names kept;
+menu text only gets mistakes and unclear wording fixed; US spelling; IDs, keys, flags and file names never.
 
 Approved texts: the storyteller's letter ("Dear Link,\nA storm took my lantern and my mast,\nso I can't tell my tales on
 Windfall\nthis year. I've enclosed a notebook to\nkeep this story in, and a sealed letter\nfor my old friend who
-keeps\nWindfall's light.", signed "The Storyteller", capitalised wherever it is his name; NOT in a build yet: Story Notebook
-is a download, so it needs a repo package or text changes made by build.py) and Medli's letter (in the package).
+watches over\nWindfall's lighthouse.", signed "The Storyteller", capitalised wherever it is his name) and Medli's letter (in the package).
 
 Method for a base game character: his `permanent_2d_UsEnglish.pack` (content\Common\Pack, never in the repo) tags every
 message with its speaker (MSBT ATR1 byte 0; Medli 4A). Compare the character's lines with the other speakers', write from

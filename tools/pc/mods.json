@@ -7,13 +7,15 @@
       "on": true,
       "version": "0.6.3",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/story-notebook.zip",
-      "sha256": "b05e3d9955cb574deeea886bbab63a7c00fe32a2b40390e96d24ed731e5cc7e5"
+      "sha256": "b05e3d9955cb574deeea886bbab63a7c00fe32a2b40390e96d24ed731e5cc7e5",
+      "text": "tools/pc/mods/text/story-notebook.json"
     },
     {
       "id": "link-appearance",
       "name": "Link's look",
       "on": true,
-      "local": "link-appearance-wall-spot.zip"
+      "local": "link-appearance-wall-spot.zip",
+      "text": "tools/pc/mods/text/link-appearance.json"
     },
     {
       "id": "rito-letter",
@@ -25,11 +27,12 @@
     },
     {
       "id": "story-chart",
-      "name": "Old map",
+      "name": "Old Map",
       "on": true,
       "version": "0.3.1",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/story-chart.zip",
-      "sha256": "5fcf0e155d917c8dc8d53474d0cc3178060ad7ae7c6506a6075eb1042ac7c91a"
+      "sha256": "5fcf0e155d917c8dc8d53474d0cc3178060ad7ae7c6506a6075eb1042ac7c91a",
+      "text": "tools/pc/mods/text/story-chart.json"
     },
     {
       "id": "dragon",
@@ -44,7 +47,8 @@
       "on": true,
       "version": "0.6.1",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/sky-island.zip",
-      "sha256": "60479d57d291b1ad37a4cd88612eb8becde855b2e0c1f3f862f7b994a809e919"
+      "sha256": "60479d57d291b1ad37a4cd88612eb8becde855b2e0c1f3f862f7b994a809e919",
+      "text": "tools/pc/mods/text/sky-island.json"
     },
     {
       "id": "enemy-hp-bars",
@@ -52,7 +56,8 @@
       "on": true,
       "version": "1.0.0",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/enemy-hp-bars.zip",
-      "sha256": "e11e6a8abbfee78aa6a5d4b5b881009a687f2158b71005ddd797e1cadb74c68c"
+      "sha256": "e11e6a8abbfee78aa6a5d4b5b881009a687f2158b71005ddd797e1cadb74c68c",
+      "text": "tools/pc/mods/text/enemy-hp-bars.json"
     },
     {
       "id": "hd-minimap",
@@ -68,7 +73,8 @@
       "on": true,
       "version": "1.0.1",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/sword-wave.zip",
-      "sha256": "80002fe5cd469131a6af4066390e4e111f417508118368f94f977c075259b258"
+      "sha256": "80002fe5cd469131a6af4066390e4e111f417508118368f94f977c075259b258",
+      "text": "tools/pc/mods/text/sword-wave.json"
     },
     {
       "id": "enhanced-controls",
@@ -84,7 +90,8 @@
       "on": true,
       "version": "0.5.3",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/qol.zip",
-      "sha256": "68731d4b6039703e4dc2420eafce054bedc8302ee4fbcf8268fb29396a01741e"
+      "sha256": "68731d4b6039703e4dc2420eafce054bedc8302ee4fbcf8268fb29396a01741e",
+      "text": "tools/pc/mods/text/qol.json"
     },
     {
       "id": "dark-link",
@@ -92,7 +99,8 @@
       "on": false,
       "version": "1.0.1",
       "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/dark-link.zip",
-      "sha256": "6ce8da2872c044d3d6ad0cdaf9c83581585e1091f81f0fb17a2d50fd0fb2d27c"
+      "sha256": "6ce8da2872c044d3d6ad0cdaf9c83581585e1091f81f0fb17a2d50fd0fb2d27c",
+      "text": "tools/pc/mods/text/dark-link.json"
     },
     {
       "id": "haunted-sea",

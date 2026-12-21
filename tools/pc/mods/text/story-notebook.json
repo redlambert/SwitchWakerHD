@@ -1,0 +1,56 @@
+{
+ "manifest": [
+  {
+   "old": "The storyteller's lantern",
+   "new": "The Storyteller's Lantern"
+  },
+  {
+   "old": "The storyteller",
+   "new": "The Storyteller"
+  },
+  {
+   "old": "Dear Link,\na storm took my lantern and my mast,\nso I can't tell my tales on Windfall\nthis year. I enclose a notebook to keep\nthis tale in, and a sealed letter for my\nold friend who keeps Windfall's light.",
+   "new": "Dear Link,\nA storm took my lantern and my mast,\nso I can't tell my tales on Windfall\nthis year. I've enclosed a notebook to\nkeep this story in, and a sealed letter\nfor my old friend who watches over\nWindfall's lighthouse."
+  },
+  {
+   "old": "A sealed letter from the storyteller for his old friend who keeps Windfall's light.",
+   "new": "A sealed letter from The Storyteller to his old friend at Windfall's lighthouse."
+  },
+  {
+   "old": "100 rupees",
+   "new": "100 Rupees"
+  },
+  {
+   "old": "Bring the storyteller's letter to his old friend who keeps Windfall's light.",
+   "new": "Bring The Storyteller's sealed letter to his old friend at Windfall's lighthouse."
+  },
+  {
+   "old": "That sealed letter you carry is for the man",
+   "new": "Link, the letter you carry is meant for the"
+  },
+  {
+   "old": "who keeps the light up on Windfall's windmill.",
+   "new": "man who watches over Windfall's lighthouse."
+  },
+  {
+   "old": "Let us not keep an old friend waiting, Link!",
+   "new": "You must not keep an old friend waiting!"
+  },
+  {
+   "old": "A letter from my old friend? Thank you!",
+   "new": "Whoa! A letter from my old friend? It's"
+  },
+  {
+   "old": "I'll keep a light burning for his tales.",
+   "new": "not the same around here without his tales."
+  },
+  {
+   "old": "He paid in stories; let me pay you in rupees.",
+   "new": "I'm so happy, little man! This is for you!"
+  },
+  {
+   "old": "The story system's required package: the storyteller's letter brings the story notebook, with a first small quest.",
+   "new": "Needed by the story mods. The Storyteller's letter brings the Story Notebook, with a small first quest."
+  }
+ ]
+}

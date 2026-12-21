@@ -1,0 +1,8 @@
+{
+ "manifest": [
+  {
+   "old": "At full hearts, sword Spin Attacks launch a forward wave using native Spin Attack particles and sword collision. Inspired by Dawnlight's Great Spin projectile.",
+   "new": "At full hearts, Spin Attacks launch a wave forward that hits like the sword, using the game's own Spin Attack effects. Inspired by Dawnlight's Great Spin projectile."
+  }
+ ]
+}

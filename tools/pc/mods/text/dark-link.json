@@ -1,0 +1,16 @@
+{
+ "manifest": [
+  {
+   "old": "Dark Link with matte charcoal body/equipment, red eyes, a black native Magic Armor aura and a red MagicBar gauge below the normal magic gauge.",
+   "new": "Turns Link into Dark Link, with a matte charcoal body and equipment, red eyes, a black Magic Armor aura, and a red gauge below the magic meter."
+  },
+  {
+   "old": "100% is normal damage; 200% doubles native sword damage. Native signed damage is capped at 127.",
+   "new": "100% is normal damage, and 200% doubles it. Damage is capped at 127."
+  },
+  {
+   "old": "Show appearance and gauge diagnostics, including native pane names and reasons for missing frames/details. Default off; a screenshot is sufficient, no log file needed.",
+   "new": "Show appearance and gauge diagnostics, including native pane names and reasons for missing frames/details. Off by default. A screenshot is enough; no log file is needed."
+  }
+ ]
+}

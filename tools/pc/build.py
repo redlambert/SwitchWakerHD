@@ -44,11 +44,13 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import github_copy as g  # noqa: E402
+import mod_text  # noqa: E402
 
 LOGS = os.path.join(g.ROOT, "logs")
 PAINT = os.path.join(g.MODS, "dyer-paint")
 MOD_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mods.json")
 MOD_ZIPS = os.path.join(g.ROOT, "build", "mod-downloads")
+MOD_TEXT = os.path.join(MOD_ZIPS, "text")  # (Dec 21 2026) the packages with this fork's text (mod_text.py)
 ALWAYS_ON = ("story-notebook", g.MOD_ID)  # --mods-off leaves these alone
 SD_OUT = os.path.join(g.ROOT, "build", "sd", "switch", "wwhd")
 KIT_OUT = os.path.join(g.ROOT, "build", "sd-edit", "switch", "wwhd", "mods", g.MOD_ID, ".kit-models")
@@ -377,6 +379,39 @@ def download_mod(mod):
     return path
 
 
+def text_file(mod):
+    """(Dec 21 2026) the file with this fork's text for the mod, or None"""
+    return os.path.join(g.ROOT, *mod["text"].split("/")) if mod.get("text") else None
+
+
+def with_text(mod, path):
+    """the mod's package with this fork's text (mod_text.py), or the package itself. A mod of the PC's own (Link's look)
+    may have other text by now: only what is still the old text changes there"""
+    if not text_file(mod):
+        return path
+    try:
+        return mod_text.package(path, text_file(mod), os.path.join(MOD_TEXT, "%s.zip" % mod["id"]), not mod.get("local"))
+    except (mod_text.TextError, OSError, ValueError, KeyError) as e:
+        g.fail("the text of %s could not be changed: %s" % (mod["name"], e))
+
+
+def look_manifest():
+    """Link's look's manifest.json for the card: the PC's own, with this fork's text"""
+    path = os.path.join(g.EDIT, "manifest.json")
+    mod = next((m for m in mod_list() if m["id"] == g.MOD_ID), {})
+    if not text_file(mod):
+        return path
+    try:
+        data = mod_text.change_manifest(g.read(path), mod_text.load(text_file(mod)).get("manifest", []), False)
+    except (mod_text.TextError, OSError, ValueError, KeyError) as e:
+        g.fail("the text of %s could not be changed: %s" % (mod["name"], e))
+    out = os.path.join(MOD_TEXT, g.MOD_ID + "-manifest.json")
+    os.makedirs(MOD_TEXT, exist_ok=True)
+    with open(out, "wb") as f:
+        f.write(data)
+    return out
+
+
 def mods_to_build():
     """(the packages in load order, make_sd.py's arguments for them)"""
     print("\n=== Mods ===")
@@ -396,6 +431,7 @@ def mods_to_build():
             path = download_mod(mod)
         if not os.path.isfile(path):
             g.fail("the mod package %s is missing" % path)
+        path = with_text(mod, path)
         packages.append(path)
         args += ["--guest-mod", path]
         if not mod["on"]:
@@ -561,7 +597,7 @@ def copy_to_card(wwhd):
             print("  shadercache_dksh.bin (the prepared graphics, %.1f MB)" % (os.path.getsize(graphics) / 1e6))
     edit = os.path.join(wwhd, "mods", g.MOD_ID, "edit")
     os.makedirs(edit, exist_ok=True)
-    shutil.copyfile(os.path.join(g.EDIT, "manifest.json"), os.path.join(edit, "manifest.json"))
+    shutil.copyfile(look_manifest(), os.path.join(edit, "manifest.json"))
     print("  mods\\%s\\edit\\manifest.json" % g.MOD_ID)
     replace_folder(os.path.join(g.EDIT, "assets", "props"), os.path.join(edit, "assets", "props"),
                    "mods\\%s\\edit\\assets\\props" % g.MOD_ID)
@@ -619,7 +655,7 @@ def make_zip():
     look = os.path.join(SD_OUT, "dyer_look.bin")
     if os.path.isdir(PAINT) and os.path.isfile(look):
         entries.append((look, "switch/wwhd/dyer_look.bin"))
-    entries.append((os.path.join(g.EDIT, "manifest.json"), mod + "/edit/manifest.json"))
+    entries.append((look_manifest(), mod + "/edit/manifest.json"))
 
     def folder(src, arc):
         if not os.path.isdir(src):

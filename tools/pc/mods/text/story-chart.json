@@ -1,0 +1,29 @@
+{
+ "manifest": [
+  {
+   "old": "An old map. An X marks a spot in the open sea south-west of Windfall.",
+   "new": "A weathered old map. An X marks a spot in the open sea southwest of Windfall Island."
+  },
+  {
+   "old": "A sailor",
+   "new": "A Sailor from Windfall"
+  },
+  {
+   "old": "Dear Link,\nI found this old map in a bottle.\nMaybe you can find what it marks.",
+   "new": "Dear Link,\nEver pulled a bottle out of the sea and\nfound a map in it? Well, I have! It's a\nmighty strange one, too, and I'm tellin'\nyou, the wind changed the second I\nopened it! Not that I'm scared, mind\nyou. I'm just real busy! You've got a\nboat, so it's yours now, kid! Go see\nwhat that X is hidin'!"
+  },
+  {
+   "old": "Old map",
+   "new": "Old Map",
+   "count": 2
+  },
+  {
+   "old": "Example: a treasure chart sent in a letter, with no quest: salvage its treasure like the game's own.",
+   "new": "A treasure chart sent in a letter, with no quest. Salvage its treasure like the game's own."
+  },
+  {
+   "old": "Build the Old map example for this installation",
+   "new": "Build Old Map for this installation"
+  }
+ ]
+}

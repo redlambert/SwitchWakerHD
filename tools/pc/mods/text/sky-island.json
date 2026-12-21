@@ -1,0 +1,110 @@
+{
+ "manifest": [
+  {
+   "old": "Ho ho! Somebody new on my platform!",
+   "new": "Ho ho! A visitor! Here, on my platform!"
+  },
+  {
+   "old": "Do you like birds, lad? I count them.",
+   "new": "Do you like birds? I count them! Yes!"
+  },
+  {
+   "old": "Every one. Even the big ones!",
+   "new": "Every last one! Even the big ones!"
+  },
+  {
+   "old": "Grandpa counts birds. I count\nGrandpa's mistakes. It's a lot.",
+   "new": "Grandpa counts birds. I count\nGrandpa's mistakes. There are a lot."
+  },
+  {
+   "old": "Nine opens one eye. Then the other.",
+   "new": "Kwak? ...Kwaak!"
+  },
+  {
+   "old": "Nine is asleep. He snores like a\nfoghorn.",
+   "new": "Kwaaa... Zzzzz...\nKwaaa... Zzzzz..."
+  },
+  {
+   "old": "Today I counted eight seagulls. EIGHT!\nBut I always count one more...\nThe ninth is mine! Ho ho!",
+   "new": "Ho ho! Eight! Eight seagulls today! EIGHT!\nAnd yet I always count one more... Yes!\nThe ninth one is mine!"
+  },
+  {
+   "old": "That's my gull, Nine. Out there,\nover the sea. He can carry a grown man\nover the clouds!",
+   "new": "That is my seagull, Nine! There! Out over\nthe sea! He can carry a grown man above\nthe clouds! He can, indeed!"
+  },
+  {
+   "old": "Grandpa, Nine is a PELICAN.\nGulls don't have a pouch.\nI've been IN it.",
+   "new": "Grandpa, Nine is a PELICAN.\nSeagulls don't have a pouch.\nI've been IN it."
+  },
+  {
+   "old": "Ho ho... A very large gull. With a\npouch. Now hush, Wren, I'm counting.",
+   "new": "Ho ho... A very large seagull. Yes. With\na pouch. Now, hush, Wren! I am counting!"
+  },
+  {
+   "old": "Grandpa... what is that, out on\nthe horizon?",
+   "new": "Grandpa... What is that, out on\nthe horizon?"
+  },
+  {
+   "old": "Ho ho? A bird... a big one.\nWhat is this bird up to?",
+   "new": "Ho ho? A bird! A big one! A very big one!\nBut what is it up to?"
+  },
+  {
+   "old": "That bird... A Roc! It wore a mask,\nlike the one that took the girls of\nWindfall. But this one is OLD.",
+   "new": "A Roc! That was a Roc! And it wore a mask,\nlike the one that took Windfall's girls!\nBut this one was old. Very, very old..."
+  },
+  {
+   "old": "It flew up... up through the clouds.\nThey say an island lies up there.\nA frozen one. No boat can go there.",
+   "new": "It flew up... Up, through the clouds! They\nsay there is an island up there. A frozen\nisland! No boat can reach it. None!"
+  },
+  {
+   "old": "But a bird can. Nine can.\nLad... Will you fly up and bring\nmy Wren home?",
+   "new": "But a bird can! Yes! Nine can!\nPlease... Will you fly up there and\nbring my Wren home?"
+  },
+  {
+   "old": "Ho ho! Hold on tight, and don't look\ndown. Nine, you great gull... FLY!",
+   "new": "Ho ho! Hold on tight! And do not look\ndown! Now, Nine, you great gull... FLY!",
+   "count": 2
+  },
+  {
+   "old": "Hurry, lad. She hasn't even got\nher mittens. Nine will wait for you.",
+   "new": "Please, hurry! She does not even have her\nmittens! Nine will wait for you. He will!",
+   "count": 2
+  },
+  {
+   "old": "Nine looks at you and spreads his\nwings. He seems to know the way.",
+   "new": "Kwaak! Kwak!\n(Hop on! I know the way!)"
+  },
+  {
+   "old": "Ho ho... Ten. I'll never count you\nshort again, my girl.",
+   "new": "Ho ho... Ten. Yes. Ten. I will never\ncount you short again, my girl."
+  },
+  {
+   "old": "For you, lad. 100 Rupees... and Nine\nwill fly you up there whenever you like!",
+   "new": "This is for you! 100 Rupees! And Nine\nwill fly you up there whenever you like!"
+  },
+  {
+   "old": "The ninth bird",
+   "new": "The Ninth Bird"
+  },
+  {
+   "old": "100 Rupees, and Nine flies you up and down",
+   "new": "100 Rupees, and Nine will fly you up and down anytime"
+  },
+  {
+   "old": "A great bird took Wren above the clouds. Ask Nine to fly you up.",
+   "new": "A great bird carried Wren above the clouds. Ask Nine to fly you up there."
+  },
+  {
+   "old": "Wren was taken into the Rime Observatory. Find her.",
+   "new": "Wren was taken into the Rime Observatory. Go inside and find her."
+  },
+  {
+   "old": "The Boomerang's frost mode. While aiming the Boomerang, press ZR to switch it on or off. Its flight lays ice floes on water, holds crystal switches and freezes foes.",
+   "new": "The Boomerang's frost mode. While aiming the Boomerang, press ZR to switch it on or off. It leaves ice floes on water, holds crystal switches, and freezes foes."
+  },
+  {
+   "old": "Darknuts shed armour and helmet at once (for testing)",
+   "new": "Darknuts shed armor and helmet at once (for testing)"
+  }
+ ]
+}

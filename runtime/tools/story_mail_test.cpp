@@ -247,7 +247,7 @@ void test_hooks() {
     lookup_index = kIndex;
     c.r[3] = kMsbt, c.r[4] = kIndex + 5;
     hooks::get_text(&c);
-    assert(ld16(c.r[3]) == 0x0E && guest_u16(c.r[3] + 8).rfind(u"You got the story notebook!", 0) == 0);
+    assert(ld16(c.r[3]) == 0x0E && guest_u16(c.r[3] + 8).rfind(u"You got the Story Notebook!", 0) == 0);
     // its get function doesn't run (no Cabana Deed in the bag); the notebook is recorded instead
     calls.clear();
     c.r[3] = 0x9C;

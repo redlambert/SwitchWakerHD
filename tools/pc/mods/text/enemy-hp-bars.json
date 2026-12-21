@@ -1,0 +1,8 @@
+{
+ "manifest": [
+  {
+   "old": "Floating enemy health bars and fading damage numbers for supported native enemies. Live size, distance and visibility settings. Bosses and Stalfos split health are not supported in this version.",
+   "new": "Floating health bars and fading damage numbers for supported enemies. Size, distance and visibility can be changed while you play. Bosses and the Stalfos's split health are not supported in this version."
+  }
+ ]
+}

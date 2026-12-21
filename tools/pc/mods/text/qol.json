@@ -1,0 +1,12 @@
+{
+ "manifest": [
+  {
+   "old": "While Link holds up the Wind Waker, sing, hum or whistle a song's notes into the microphone and he plays it. Turning this on asks for the microphone; the sound is only analysed for its pitch, never stored or sent.",
+   "new": "While Link holds up the Wind Waker, sing, hum or whistle a song's notes into the microphone and he plays it. Turning this on asks for the microphone; the sound is only analyzed for its pitch, never stored or sent."
+  },
+  {
+   "old": "Enemy hit freeze changes the longer pause of a strong hit an enemy survives: knocked down, a Darknut's armour, a Stalfos' head.",
+   "new": "Enemy hit freeze changes the longer pause of a strong hit an enemy survives: knocked down, a Darknut's armor, a Stalfos's head."
+  }
+ ]
+}
