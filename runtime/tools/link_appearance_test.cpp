@@ -603,7 +603,7 @@ static void outfit_edits() {
     CHECK(!a.outfits_changed && p.outfits.size() == 2 && !p.asking());
     press(gsp::kPadA), a = p.named(true, "   ");
     CHECK(!a.outfits_changed && p.outfits.size() == 2);
-    // a long name is cut to 24 characters (UTF-8 counted as characters)
+    // a long name is cut to 14 characters (UTF-8 counted as characters)
     press(gsp::kPadA), a = p.named(true, "\xC3\xA9" + std::string(30, 'a'));
     CHECK(a.outfits_changed && p.outfits.size() == 3 && pg::utf8_length(p.outfits[2].name) == pg::kNameMax);
     // Save current look onto "Outfit 1": the look on Link becomes its colours

@@ -251,7 +251,7 @@ inline constexpr int kColorsTab = 0, kOutfitsTab = 1, kButtonsRow = -1, kResetBu
 inline constexpr int kFirstArea = 0;
 // (Dec 6 2026) the outfits a player may keep, and an outfit name's length (characters)
 inline constexpr int kMaxOutfits = 16;
-inline constexpr size_t kNameMax = 24;
+inline constexpr size_t kNameMax = 14;  // (Dec 20 2026) his limit: 14, the length of "Hero's Clothes"
 // an outfit's options (the order they are listed in), and the delete question's two answers
 inline constexpr int kWearOption = 0, kSaveOption = 1, kRenameOption = 2, kDeleteOption = 3, kOptions = 4;
 inline constexpr int kConfirmDelete = 0, kConfirmKeep = 1;

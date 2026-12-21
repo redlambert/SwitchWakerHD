@@ -263,3 +263,10 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
 - Possible follow-ups he may raise: positions / sizes that don't match the mockup in game (fix in layout.json
   first: no game build), font sizes in the message font (they were measured from the mockup in the menu font)
 - Longer term: custom Link models from old GameCube Wind Waker modding, to work with the dyer mod
+
+## Build 47b (Dec 20 2026): outfit names at most 14 characters
+- His limit: 14 (the length of "Hero's Clothes"). kNameMax 24 -> 14 (link_appearance_page.h); the Switch keyboard
+  takes at most 14 (input::prompt_text gets kNameMax)
+- A name in my-outfits.json longer than 14 (saved before) is cut to 14 when read, logged as "outfit name ... cut
+  to ...", instead of the outfit being left out (left out, the next save would have dropped it from the file)
+- Not compiled here (the host test needs headers not in this zip); the test's long-name check uses kNameMax

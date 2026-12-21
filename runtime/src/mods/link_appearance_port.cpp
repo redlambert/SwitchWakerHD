@@ -417,7 +417,15 @@ std::vector<page::Outfit> parse_outfits(const std::string& text, const char* sou
     for (const auto& o : v.get("outfits").array) {
         page::Outfit outfit;
         outfit.name = o.get("name").string();
-        bool ok = !outfit.name.empty() && page::utf8_length(outfit.name) <= page::kNameMax;
+        // (Dec 20 2026) a name saved before the 14-character limit is cut to 14, never left out (leaving it out would
+        // drop the outfit from my-outfits.json at the next save)
+        if (page::utf8_length(outfit.name) > page::kNameMax) {
+            const std::string cut = page::utf8_prefix(outfit.name, page::kNameMax);
+            LOG("[appearance] %s: outfit name \"%s\" cut to \"%s\" (at most %zu characters)", source,
+                outfit.name.c_str(), cut.c_str(), page::kNameMax);
+            outfit.name = cut;
+        }
+        bool ok = !outfit.name.empty();
         for (const auto& [id, colour] : o.get("colours").object) {
             Slot s;
             const std::string hex = colour.string();
@@ -428,7 +436,7 @@ std::vector<page::Outfit> parse_outfits(const std::string& text, const char* sou
             outfit.look.put(s, uint32_t(strtoul(hex.c_str(), nullptr, 16)));
         }
         if (!ok || outfit.look.empty()) {
-            LOG("[appearance] %s: outfit \"%s\" is left out (a name of 1 to 24 characters and RRGGBB colours of the areas)",
+            LOG("[appearance] %s: outfit \"%s\" is left out (a name and RRGGBB colours of the areas)",
                 source, outfit.name.c_str());
             continue;
         }
