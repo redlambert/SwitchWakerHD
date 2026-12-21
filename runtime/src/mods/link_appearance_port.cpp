@@ -580,6 +580,7 @@ const ColorKey kColorKeys[] = {
     // (Dec 20 2026) the Now Editing banner's words, and Reset's word when there is nothing to reset
     {"editing-label", &page::Page::Colors::editing_label}, {"editing-label-outline", &page::Page::Colors::editing_label_outline},
     {"editing-name", &page::Page::Colors::editing_name},   {"button-off", &page::Page::Colors::button_off},
+    {"worn-name", &page::Page::Colors::worn_name},         {"unsaved", &page::Page::Colors::unsaved},  // (Dec 20 2026)
 };
 void list_sized_files();
 void read_colors() {
@@ -675,6 +676,9 @@ const TextKey kTextKeys[] = {
     // (Dec 20 2026) the Now Editing banner and the button hints
     {"text-now-editing", &page::Page::Texts::now_editing}, {"text-new-look", &page::Page::Texts::new_look},
     {"text-pick", &page::Page::Texts::pick},               {"text-exit", &page::Page::Texts::exit},
+    // (Dec 20 2026) the Outfits tab: its banner, the unsaved count, Recolor
+    {"text-now-wearing", &page::Page::Texts::now_wearing}, {"text-unsaved-one", &page::Page::Texts::unsaved_one},
+    {"text-unsaved", &page::Page::Texts::unsaved},         {"text-recolor", &page::Page::Texts::save_look},
 };
 std::string json_quote(const std::string& v) {
     std::string o = "\"";
@@ -765,14 +769,14 @@ void texts() {
     t.no_outfit = tr("No outfits"), t.colors = tr("Colors"), t.outfits = tr("Outfits"), t.wear = tr("Wear"), t.worn = tr("Wearing");
     t.mix = tr("Mix color"), t.ok = tr("OK"), t.put_back = tr("Put back"), t.mix_hint = tr("Left/Right: change   L/R: 10 at a time");
     t.channels[0] = tr("Color Hue"), t.channels[1] = tr("Saturation"), t.channels[2] = tr("Brightness");
-    t.new_outfit = tr("Add new outfit"), t.save_look = tr("Save current look"), t.rename = tr("Rename"), t.remove = tr("Delete");
+    t.new_outfit = tr("Add new outfit"), t.save_look = tr("Recolor"), t.rename = tr("Rename"), t.remove = tr("Delete");
     t.keep = tr("Keep"), t.delete_ask = tr("Delete this outfit?"), t.select = tr("Choose"), t.outfit = tr("Outfit");
     g_page.outfits = read_outfits();
     g_page.outfits.insert(g_page.outfits.begin(), page::Page::heros_clothes());  // (Dec 13 2026) always first
     t.heros_clothes = tr("Hero's Clothes");
     // (Dec 9 2026, Custom Looks) the mockup's words
     t.title = tr("Custom Looks"), t.original = tr("Original"), t.custom = tr("Custom"), t.reset = tr("Reset"), t.done = tr("Save");
-    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("CURRENT"), t.outfits = tr("OUTFITS");
+    t.back = tr("Back"), t.choose = tr("Change"), t.turn = tr("Rotate"), t.colors = tr("COLORS"), t.outfits = tr("OUTFITS");  // (Dec 20 2026) COLORS: his Outfits mockups
     // (Dec 20 2026) the overhaul's words
     t.now_editing = tr("NOW EDITING"), t.new_look = tr("New Outfit"), t.pick = tr("Pick"), t.exit = tr("Exit");
     g_page.area_names.clear(), g_page.colour_names.clear();

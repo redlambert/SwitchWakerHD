@@ -291,3 +291,28 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
   refused); link_appearance_port.cpp syntax-checked
 - Also Dec 20: his layout.json and colors.json checked against build 47 and Links_Look_UI.png: all keys valid, values
   match. The mockup's hint words have a second outer edge 0C143E the game doesn't draw (offered, not chosen)
+
+## Build 49 (Dec 20 2026): the Outfits tab from his mockups (holds build 48 too; neither tested yet)
+His mockups: Links_Look_UI_OUTFITS.png (the list) and Links_Look_UI_OUTFITS_SELECTED.png (an outfit's options); his
+new pictures worn-row.png (604 x 92, the arrow baked in), options-panel.png (587 x 204), panel.png (601 x 772, now at
+1274,186), window.png (811 x 1080, unchanged place). Option buttons: his Save / Reset plates (plate / plate-on /
+plate-disabled). Measured places in Layout (outfit-*, worn-row-*, options-*, option-*, unsaved-*).
+His decisions (Dec 20):
+- The outfit worn (Page::worn_) stays worn when colours change; the banner keeps its name and shows "N color changes
+  are unsaved" (unsaved(): areas whose shown colour differs from the worn outfit's). Save writes over the worn outfit
+  (save_over); on Hero's Clothes or with none worn Save asks a name and keeps a new outfit (which becomes worn)
+- Wear: put it on. Recolor (in Save current look's place): put it on and flip to the Colors tab
+- "+ Add new outfit" stays at the bottom (his second mockup)
+- Hero's Clothes first; A opens its options too, only Wear enabled (Recolor / Rename / Delete disabled)
+- The cursor sits on the chosen option button; Left / Right move it (wrapping)
+My choices (told him): Delete asks on the same panel (the question in the name's place, Delete and Keep buttons, Keep
+first); the worn one deleted leaves none worn ("New Outfit"); Reset and "don't save colors" put back the outfit worn
+at opening too; the worn outfit carries to the next opening while the look left on Link is unchanged (worn_name_,
+left_look_), else it is the outfit the look exactly is; the banner says NOW WEARING on Outfits, NOW EDITING on Colors;
+circles (no plate) only on the chosen row and the worn row; outfit-colors(-on) pictures no longer drawn
+- Texts: text-now-wearing, text-unsaved-one ("1 color change|is unsaved"), text-unsaved ("%d color changes|are
+  unsaved"; "|" breaks the line), text-recolor; text-colors default COLORS. Colours: worn-name 3B4B22, unsaved 386E09
+- build.py, once (no "outfit-list-y" in his layout.json): panel-x/-y/-w/-h and text-colors still at the old values take
+  the new ones, the Outfits keys added after outfit-chip-inset; the file before kept as layout-before-outfits.json
+- link_appearance_test: 1188 checks (the options popup through the HUD's images too); port syntax-checked
+- Not seen in game yet: text sizes on the option buttons (button-text-size, fit to option-w) and the unsaved lines

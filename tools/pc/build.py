@@ -166,6 +166,41 @@ def save_ui_export(wwhd):
                 f.write("\n")
             print("Your layout.json: popup-bar-h %s, popup-fill-x / -y / -w / -h added for the bar tracks (the file before: "
                   "layout-before-bar-tracks.json)" % out.get("popup-bar-h"))
+    # (Dec 20 2026) his Outfits mockups and new panel.png (601 x 772): once (a layout.json without "outfit-list-y"),
+    # the keys still at the old build's values take the new ones (a value you changed stays yours); the new Outfits keys
+    # are added after the old ones. The file before is kept as layout-before-outfits.json
+    OUTFITS_UPDATE = [("panel-x", 850.67, 849.33), ("panel-y", 88, 124), ("panel-w", 398, 400.67), ("panel-h", 512.67, 514.67),
+                      ("text-colors", "CURRENT", "COLORS")]
+    OUTFITS_NEW = [("outfit-list-y", 221.87), ("outfit-row-h", 45.6), ("outfit-rows", 8), ("outfit-dot-x", 188.67),
+                   ("outfit-dot-step", 21.43), ("outfit-dot-y", 21.07), ("outfit-dot-r", 12.67), ("worn-row-x", 834.67),
+                   ("worn-row-y", -6.53), ("options-x", 854), ("options-y", -19.2), ("option-x", 20.67), ("option-y", 74.67),
+                   ("option-w", 77.33), ("option-h", 32), ("option-step", 89.56), ("unsaved-right", 1144.67),
+                   ("unsaved-y", 119.33), ("unsaved-size", 13.5), ("unsaved-line", 11.33)]
+    if os.path.isfile(layout):
+        try:
+            with open(layout, encoding="utf-8") as f:
+                have_layout = json.load(f)
+        except Exception:
+            have_layout = None
+        if isinstance(have_layout, dict) and "outfit-list-y" not in have_layout:
+            shutil.copy2(layout, os.path.join(os.path.dirname(layout), "layout-before-outfits.json"))
+            changed = []
+            for k, old, new in OUTFITS_UPDATE:
+                if k in have_layout and have_layout[k] == old:
+                    have_layout[k] = new
+                    changed.append(k)
+            out = {}
+            for k, v in have_layout.items():
+                out[k] = v
+                if k == "outfit-chip-inset":
+                    out.update(OUTFITS_NEW)
+            for k, v in OUTFITS_NEW:
+                out.setdefault(k, v)
+            with open(layout, "w", encoding="utf-8") as f:
+                json.dump(out, f, indent=2)
+                f.write("\n")
+            print("Your layout.json: the Outfits keys added%s (the file before: layout-before-outfits.json)"
+                  % ((", and " + ", ".join(changed) + " updated") if changed else ""))
     # (Dec 20 2026) the overhaul's colours set in your colors.json (only the keys the new mockup sets; the rest of
     # yours stay), once: the file before is kept as colors-before-overhaul.json
     colors = os.path.join(g.EDIT, "assets", "ui", "colors.json")

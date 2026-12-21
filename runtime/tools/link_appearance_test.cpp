@@ -227,12 +227,16 @@ static void heros_clothes() {
     CHECK(p.tab() == pg::kOutfitsTab && p.row() == 1);  // the worn outfit's row
     press(gsp::kPadUp);
     CHECK(p.row() == 0);
-    // A: worn at once, no options menu
+    // (Dec 20 2026) A: its options, only Wear enabled; A on Wear puts it on
     pg::Action a = press(gsp::kPadA);
-    CHECK(a.changed && p.look().empty() && p.menu() == -1 && p.outfit_index() == 0);
-    // again: already worn
+    CHECK(!a.changed && p.menu() == 0 && p.option() == pg::kWearOption);
     a = press(gsp::kPadA);
-    CHECK(a.sound == Sound::Blocked && p.menu() == -1);
+    CHECK(a.changed && p.look().empty() && p.menu() == -1 && p.outfit_index() == 0 && p.worn() == 0);
+    // again: already worn, Wear disabled
+    press(gsp::kPadA);
+    a = press(gsp::kPadA);
+    CHECK(a.sound == Sound::Blocked && p.menu() == 0);
+    press(gsp::kPadB);
     // its row shows the page's name for it (layout.json's text-heros-clothes) and a plate of colour dots
     p.texts.heros_clothes = "Hero Garb";
     {
@@ -402,15 +406,16 @@ static void page() {
         CHECK(a.sound == Sound::Blocked && !a.ask_name);
         p.outfits.resize(had);
     }
-    // the Now Editing name: Hero's Clothes for the game's own colours, "New Outfit" after any change
+    // the Now Editing name: Hero's Clothes for the game's own colours; (Dec 20 2026) still Hero's Clothes after a
+    // change, the change counted as unsaved; Save keeps it as a new outfit (never over Hero's Clothes)
     {
         const auto keep = p.outfits;
         p.outfits = {pg::Page::heros_clothes()};
         p.open(Look{});
-        CHECK(p.editing_name() == p.texts.heros_clothes && !p.can_save() && !p.can_reset());  // both disabled at the start
+        CHECK(p.editing_name() == p.texts.heros_clothes && !p.can_save() && !p.can_reset() && p.unsaved() == 0);
         in.buttons = 0, p.input(in);
         press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
-        CHECK(p.editing_name() == p.texts.new_look && p.can_save() && p.can_reset());
+        CHECK(p.editing_name() == p.texts.heros_clothes && p.can_save() && !p.save_over() && p.can_reset() && p.unsaved() == 1);
         p.outfits = keep;
     }
     // turning: the right stick only (L / R are the tabs)
@@ -445,7 +450,7 @@ static void page() {
             cursor |= c.kind == gsp::Command::Picture && c.text.rfind("nb:cursor@", 0) == 0;
             tabs += c.kind == gsp::Command::Picture && c.text.rfind("nb:tab", 0) == 0 && c.y < pg::kListY;
             plates += c.kind == gsp::Command::Picture && c.text.rfind("nb:plate", 0) == 0 && c.y < pg::kListY;
-            colors |= c.kind == gsp::Command::Text && c.text.find("CURRENT") != std::string::npos;
+            colors |= c.kind == gsp::Command::Text && c.text.find("COLORS") != std::string::npos;  // (Dec 20 2026) COLORS
             outfits_tab |= c.kind == gsp::Command::Text && c.text.find("OUTFITS") != std::string::npos;
             done |= c.kind == gsp::Command::Text && c.text.find("Save") != std::string::npos && c.y < pg::kListY;
             back_right |= c.kind == gsp::Command::Text && c.text.find("Back") != std::string::npos;  // (Dec 9 2026: no prompts)
@@ -497,29 +502,30 @@ static void page() {
         unsigned chips = 0;
         for (const auto& c : p.draw()) {
             named |= c.kind == gsp::Command::Text && c.text.find("Teal") != std::string::npos;
-            // (Dec 9 2026, the Outfits mockup) no pictures: each outfit's dark plate (a box and two round ends)
-            lit |= c.kind == gsp::Command::Rect && c.rgba == p.colors.outfit_plate && c.y > pg::list_y(1) && c.y < pg::list_y(2);
-            chips += c.kind == gsp::Command::Circle;
+            // (Dec 20 2026, his Outfits mockup) no pictures: the worn row's green strip; circles only on the chosen row
+            // (Teal) and the worn row (Shadow), no plates
+            lit |= c.kind == gsp::Command::Rect && c.rgba == 0xACD869FF && c.y > p.row_y(1) - 10 && c.y < p.row_y(2);
+            chips += c.kind == gsp::Command::Circle && c.y >= p.row_y(0) && c.y < p.row_y(2);  // (the rows', not the hints')
         }
-        CHECK(named && lit && chips >= unsigned(la::kSlots) * 4);
+        CHECK(named && lit && chips == unsigned(la::kSlots) * 2 * 2);  // (each circle: its shade and itself)
     }
     press(gsp::kPadL);
     press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);  // hair mixed (Dec 9 2026: the mixer, not Right)
     CHECK(p.outfit_index() == -1 && p.look().colour(Slot::kTunic) == 0x3A3A3A);
     press(gsp::kPadR);
-    CHECK(p.row() == 0);  // (no outfit worn: the first)
+    CHECK(p.row() == 1 && p.worn() == 1 && p.unsaved() == 1 && p.save_over() && p.can_save());  // (Dec 20 2026) Shadow still worn, a change unsaved
     // a tap on the Outfits tab's first row wears it
     press(gsp::kPadL);
     in.touch = true, in.x = pg::tab_box(1, false).x + 20, in.y = 20;  // (Dec 20 2026) the not-shown tab, its top above the screen
     p.input(in);
     in.touch = false, p.input(in);
     CHECK(p.tab() == pg::kOutfitsTab);
-    in.touch = true, in.x = pg::kRowX + 30, in.y = pg::list_y(0) + 20;
+    in.touch = true, in.x = pg::kRowX + 30, in.y = p.row_y(0) + 20;
     p.input(in);
     in.touch = false;
     a = p.input(in);
     CHECK(p.menu() == 0);
-    in.touch = true, in.x = pg::kRowX + pg::kRowW / 2, in.y = pg::list_y(1) + 20;  // the Wear option
+    in.touch = true, in.x = p.option_bx(pg::kWearOption) + 10, in.y = p.option_by() + 10;  // (Dec 20 2026) the Wear button
     p.input(in);
     in.touch = false;
     a = p.input(in);
@@ -606,41 +612,64 @@ static void outfit_edits() {
     // a long name is cut to 14 characters (UTF-8 counted as characters)
     press(gsp::kPadA), a = p.named(true, "\xC3\xA9" + std::string(30, 'a'));
     CHECK(a.outfits_changed && p.outfits.size() == 3 && pg::utf8_length(p.outfits[2].name) == pg::kNameMax);
-    // Save current look onto "Outfit 1": the look on Link becomes its colours
-    CHECK(p.row() == 2);
+    // (Dec 20 2026) the new outfit is the one worn
+    CHECK(p.row() == 2 && p.worn() == 2 && p.editing_name() == p.outfits[2].name && p.unsaved() == 0 && !p.can_save());
+    // Recolor on "Outfit 1": worn at once, the Colors tab shown (Left / Right choose the buttons)
     press(gsp::kPadUp), press(gsp::kPadUp);
     CHECK(p.row() == 0);
-    press(gsp::kPadA), press(gsp::kPadDown);
-    CHECK(p.menu() == 0 && p.option() == pg::kSaveOption);
+    press(gsp::kPadA), press(gsp::kPadRight);
+    CHECK(p.menu() == 0 && p.option() == pg::kRecolorOption);
     a = press(gsp::kPadA);
-    CHECK(a.outfits_changed && p.outfits[0].look == blue && p.menu() == -1);
-    press(gsp::kPadA), press(gsp::kPadDown);
+    CHECK(a.changed && p.look() == red && p.worn() == 0 && p.menu() == -1 && p.tab() == pg::kColorsTab && p.row() == 0);
+    // a change on the Colors tab: still "Outfit 1", one change unsaved; Save writes it over Outfit 1 (no name asked)
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);  // hair mixed
+    CHECK(p.worn() == 0 && p.editing_name() == "Outfit 1" && p.unsaved() == 1 && p.save_over() && p.can_save());
+    {
+        bool count = false;
+        for (const auto& c : p.draw()) count |= c.kind == gsp::Command::Text && c.text.find("1 color change") != std::string::npos;
+        CHECK(count);
+    }
+    press(gsp::kPadUp), press(gsp::kPadUp);
+    CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kDoneButton);
     a = press(gsp::kPadA);
-    CHECK(a.sound == Sound::Blocked && !a.outfits_changed);  // already this look
+    CHECK(a.outfits_changed && !a.ask_name && p.outfits[0].look == p.look() && p.unsaved() == 0 && !p.can_save() && p.outfits.size() == 3);
+    // on the Outfits tab (from Save: Down past Reset to the first row); Wear on the worn outfit, as it is, does nothing
+    press(gsp::kPadR), press(gsp::kPadDown), press(gsp::kPadDown);
+    CHECK(p.tab() == pg::kOutfitsTab && p.row() == 0);
+    press(gsp::kPadA);
+    CHECK(!p.option_enabled(pg::kWearOption) && p.option_enabled(pg::kRecolorOption));
+    a = press(gsp::kPadA);
+    CHECK(a.sound == Sound::Blocked && !a.changed && p.menu() == 0);
     press(gsp::kPadB);
     // Rename: asks with its name in the field
-    press(gsp::kPadA), press(gsp::kPadDown), press(gsp::kPadDown);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadRight);
     CHECK(p.option() == pg::kRenameOption);
     a = press(gsp::kPadA);
     CHECK(a.ask_name && a.name_initial == "Outfit 1" && p.menu() == -1);
     a = p.named(true, "Navy");
-    CHECK(a.outfits_changed && p.outfits[0].name == "Navy" && p.outfits.size() == 3);
-    // Delete: asks first, Keep chosen; Keep changes nothing, Delete removes it
-    press(gsp::kPadA), press(gsp::kPadUp);
+    CHECK(a.outfits_changed && p.outfits[0].name == "Navy" && p.outfits.size() == 3 && p.editing_name() == "Navy");
+    // Delete: asks first, Keep chosen; Keep changes nothing, Delete removes it (Left from Wear wraps to Delete)
+    press(gsp::kPadA), press(gsp::kPadLeft);
     CHECK(p.option() == pg::kDeleteOption);
     a = press(gsp::kPadA);
     CHECK(p.confirming() && p.option() == pg::kConfirmKeep && !a.outfits_changed);
     {
-        bool ask = false;
-        for (const auto& c : p.draw()) ask |= c.kind == gsp::Command::Text && c.text.find("Delete this outfit?") != std::string::npos;
-        CHECK(ask);
+        bool ask = false, panel = false, dim = false;
+        for (const auto& c : p.draw()) {
+            ask |= c.kind == gsp::Command::Text && c.text.find("Delete this outfit?") != std::string::npos;
+            panel |= c.kind == gsp::Command::Rect && c.rgba == 0xD3C2A4FF;  // (no options-panel.png here: its stand-in)
+            dim |= c.kind == gsp::Command::Rect && c.rgba == 0x00000080;
+        }
+        CHECK(ask && panel && dim);
     }
     a = press(gsp::kPadA);
     CHECK(!p.confirming() && p.outfits.size() == 3 && !a.outfits_changed && p.menu() == 0);
-    press(gsp::kPadA), press(gsp::kPadUp);
+    press(gsp::kPadA), press(gsp::kPadRight);
     CHECK(p.confirming() && p.option() == pg::kConfirmDelete);
     a = press(gsp::kPadA);
     CHECK(a.outfits_changed && p.outfits.size() == 2 && p.outfits[0].name == "Blue Hero" && p.menu() == -1);
+    // the worn one deleted: none worn, the look stays on Link ("New Outfit"); Save then keeps it as a new outfit
+    CHECK(p.worn() == -1 && p.editing_name() == p.texts.new_look && p.unsaved() == 0 && p.can_save() && !p.save_over());
     // the list is full at kMaxOutfits: no "New outfit" row
     while (int(p.outfits.size()) < pg::kMaxOutfits) p.outfits.push_back({"More", red});
     CHECK(p.new_row() == -1 && p.rows() == pg::kMaxOutfits);
@@ -648,12 +677,52 @@ static void outfit_edits() {
     // B on the delete question goes back to the options, B again to the list; the page itself stays open
     p.open(blue);
     in.buttons = 0, p.input(in);
-    press(gsp::kPadR), press(gsp::kPadA), press(gsp::kPadUp), press(gsp::kPadA);
+    press(gsp::kPadR), press(gsp::kPadA), press(gsp::kPadLeft), press(gsp::kPadA);
     CHECK(p.confirming());
     a = press(gsp::kPadB);
     CHECK(!p.confirming() && p.menu() == 0 && !a.closed);
     a = press(gsp::kPadB);
     CHECK(p.menu() == -1 && !a.closed && p.is_open());
+    // (Dec 20 2026) Hero's Clothes: its options too, only Wear enabled (Recolor, Rename and Delete disabled)
+    {
+        p.outfits = {pg::Page::heros_clothes(), {"Red", red}};
+        p.open(red);
+        in.buttons = 0, p.input(in);
+        CHECK(p.worn() == 1);
+        press(gsp::kPadR), press(gsp::kPadUp);
+        CHECK(p.row() == 0);
+        a = press(gsp::kPadA);
+        CHECK(p.menu() == 0 && !a.changed && p.option_enabled(pg::kWearOption) && !p.option_enabled(pg::kRecolorOption) &&
+              !p.option_enabled(pg::kRenameOption) && !p.option_enabled(pg::kDeleteOption));
+        {
+            unsigned off = 0;
+            for (const auto& c : p.draw()) off += c.kind == gsp::Command::Text && c.rgba == p.colors.button_off && c.y > p.option_by() - 1;
+            CHECK(off == 3);
+        }
+        press(gsp::kPadRight);
+        a = press(gsp::kPadA);
+        CHECK(a.sound == Sound::Blocked && p.menu() == 0 && p.tab() == pg::kOutfitsTab);
+        press(gsp::kPadLeft);
+        a = press(gsp::kPadA);
+        CHECK(a.changed && p.look().empty() && p.worn() == 0 && p.menu() == -1 && p.editing_name() == p.texts.heros_clothes);
+        // Reset puts back the look and the outfit worn when the page opened
+        press(gsp::kPadUp);  // (Up from the first row: Reset)
+        CHECK(p.row() == pg::kButtonsRow && p.button() == pg::kResetButton);
+        a = press(gsp::kPadA);
+        CHECK(a.changed && p.look() == red && p.worn() == 1);
+        // the worn outfit is kept to the next opening while the look left on Link is still the same
+        p.outfits[0] = pg::Page::heros_clothes();
+        press(gsp::kPadDown);  // back to the list
+        press(gsp::kPadL), press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);  // hair mixed: Red, changed
+        CHECK(p.worn() == 1 && p.unsaved() == 1);
+        in.buttons = gsp::kPadPlus, p.input(in), in.buttons = 0, p.input(in);
+        CHECK(!p.is_open());
+        const Look left = p.look();
+        p.open(left);
+        CHECK(p.worn() == 1 && p.unsaved() == 1 && p.editing_name() == "Red");
+        p.open(blue);
+        CHECK(p.worn() == -1);
+    }
 }
 
 // (Dec 5 2026) the colour mixer: A on an area opens it; (Dec 10 2026) hue 0..359 (wrapping), saturation and
@@ -776,6 +845,7 @@ static void mixer() {
         PP::has_picture = nullptr;
         PP::fill_span = nullptr;
         CHECK(ui_skin::skinnable("bar-hue") && ui_skin::skinnable("bar-saturation") && ui_skin::skinnable("bar-brightness") && ui_skin::skinnable("bar-knob"));
+        CHECK(ui_skin::skinnable("worn-row") && ui_skin::whole("worn-row") && ui_skin::skinnable("options-panel") && ui_skin::whole("options-panel"));
         CHECK(ui_skin::skinnable("bar-track-hue") && ui_skin::skinnable("bar-track-sat") && ui_skin::skinnable("bar-track-bright") &&
               ui_skin::whole("bar-track-sat") && ui_skin::player_only("bar-track-hue"));
         CHECK(!ui_skin::skinnable("bar-red") && ui_skin::player_only("bar-knob") && ui_skin::whole("bar-saturation") && !ui_skin::player_only("plate"));
@@ -996,7 +1066,8 @@ static void own_pictures() {
     // the pictures: each tab its own banner, the value boxes tinted with their colour, the frame over them
     pg::Page::has_picture = [](const std::string& box) {
         return box == "nb:tab-colors-on" || box == "nb:tab-outfits-on" || box == "nb:hex-box" || box == "nb:hex-frame" ||
-               box == "nb:outfit-colors" || box == "nb:outfit-colors-on" || box == "nb:swatch-shape" || box == "nb:swatch-frame";
+               box == "nb:outfit-colors" || box == "nb:outfit-colors-on" || box == "nb:swatch-shape" || box == "nb:swatch-frame" ||
+               box == "nb:worn-row" || box == "nb:options-panel" || box == "nb:plate" || box == "nb:plate-on" || box == "nb:plate-disabled";
     };
     d = p.draw();
     uint32_t hair_tint = 0;
@@ -1005,11 +1076,20 @@ static void own_pictures() {
     // (Dec 20 2026) both banners: the other one its -on picture too (smaller, behind: drawn first)
     CHECK(boxes(d, "nb:tab-colors-on") == 1 && boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-on") == 0 &&
           boxes(d, "nb:hex-box") == la::kSlots && boxes(d, "nb:hex-frame") == la::kSlots && hair_tint == 0x112233FF);
-    // the outfits: the worn one's plate lit
+    // (Dec 20 2026) the outfits: the worn one on worn-row.png (no outfit-colors plates any more)
     in_page(p, gsp::kPadR);
     d = p.draw();
-    CHECK(p.tab() == pg::kOutfitsTab && boxes(d, "nb:outfit-colors-on") == 1 && boxes(d, "nb:outfit-colors") == 1 &&
+    CHECK(p.tab() == pg::kOutfitsTab && boxes(d, "nb:worn-row") == 1 && boxes(d, "nb:outfit-colors-on") == 0 && boxes(d, "nb:outfit-colors") == 0 &&
           boxes(d, "nb:tab-outfits-on") == 1 && boxes(d, "nb:tab-colors-on") == 1);
+    // the options: options-panel.png, the four buttons on the plates (the worn one's Wear disabled), the cursor on Wear
+    in_page(p, gsp::kPadA);
+    d = p.draw();
+    CHECK(p.menu() == 0 && boxes(d, "nb:options-panel") == 1 && boxes(d, "nb:plate-on") == 1 && boxes(d, "nb:plate") + 2 >= 3 &&
+          boxes(d, "nb:cursor") == 1);
+    for (const auto& c : d)
+        if (c.kind == Command::Picture && c.text.rfind("nb:plate-on@", 0) == 0)
+            CHECK(std::fabs(c.x - p.option_bx(pg::kWearOption)) < 0.01f && std::fabs(c.w - pg::layout().option_w) < 0.01f);
+    in_page(p, gsp::kPadB);
     {
         // (Dec 20 2026) they trade places: Outfits full size in front (drawn second), Current smaller behind
         float first_w = 0, second_w = 0;
@@ -1126,7 +1206,7 @@ static void own_pictures() {
     int lines2 = 0;
     circles = 0;
     for (const auto& c : d) lines2 += c.kind == Command::Line && c.thickness == 3.5f, circles += c.kind == Command::Circle || c.kind == Command::CircleOutline;
-    CHECK(boxes(d, "nb:plus") == 0 && lines2 == 0 && circles == 6);  // (Dec 9 2026: the "+" is text)  // (the stick's 2, each outfit plate's round ends)
+    CHECK(boxes(d, "nb:plus") == 0 && lines2 == 0 && circles == 2);  // (Dec 9 2026: the "+" is text; the stick's 2. Dec 20 2026: no outfit plates)
     pg::Page::has_picture = nullptr;
     // the game's own colours: an area left alone shows its colour as a filled circle, the mixer starts from it
     {
@@ -1253,6 +1333,7 @@ static void look_images() {
                                               "bar-hue", "bar-saturation", "bar-brightness", "bar-knob",
                                               // (Dec 20 2026) his tracks, and the port's fill pictures
                                               "bar-track-hue", "bar-track-sat", "bar-track-bright", "bar-gen-rainbow", "bar-gen-ramp",
+                                              "worn-row", "options-panel", "plate-disabled", "now-editing",
                                               // (Dec 14 2026) the colour popup
                                               "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup", "hex-box-popup",
                                               "hex-frame-popup"};
@@ -1298,6 +1379,9 @@ static void look_images() {
     CHECK(run(40) == 0);  // Colors
     in_page(p, gsp::kPadR);
     CHECK(run(40) == 0);  // Outfits
+    in_page(p, gsp::kPadA);
+    CHECK(p.menu() == 0 && run(10) == 0);  // (Dec 20 2026) an outfit's options over the list
+    in_page(p, gsp::kPadB);
     in_page(p, gsp::kPadL);
     CHECK(run(10) == 0);
     in_page(p, gsp::kPadDown);
