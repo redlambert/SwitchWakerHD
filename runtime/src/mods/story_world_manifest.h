@@ -89,6 +89,7 @@ struct ManifestPropDrop {std::string item;unsigned quantity=1;};
 struct QuestCondition {std::string quest;unsigned step=0;bool operator==(const QuestCondition&)const=default;};
 struct ManifestTalk {
     std::string quest,item,time,when_flag,when_not_flag,lines;unsigned quest_step=0;
+    bool quest_started=false;  // (this fork) "started": the quest at any step, or done
     std::vector<QuestCondition> quests;std::vector<StoryAction> then;
 };
 // material (shoreline only): "" (the coast foam, the default; "foam" in a manifest), "water" (a still-water surface: a
@@ -145,6 +146,7 @@ struct ManifestActor {
     std::string broken_flag,switch_flag,switch_actor,defeated_flag;std::vector<ManifestPropDrop> drops;
     enemy_overrides::Override overrides;  // a native enemy's "health" and "speed" over the game's own (enemy_overrides.h)
     std::string flag,quest,item,time,lines; unsigned quest_step=0;
+    bool quest_started=false;  // (this fork) "when": {"quest": ..., "started": true}: from its first step on, also once done
     std::vector<StoryAction> then;
     std::string when_flag,when_not_flag;std::vector<QuestCondition> quests;std::vector<ManifestTalk> talks;
     // `variant` above is also a game object's catalogue variant ("actor": "game:<id>", story_game_objects_catalogue.h)
@@ -181,7 +183,7 @@ inline bool one_composition(const ManifestActor& a,const ManifestActor& b){
 }
 template<class Condition,class Quest,class Item,class Flag>
 inline bool condition_matches(const Condition&c,Quest quest,Item item,Flag flag,bool day){
-    if(!c.quest.empty()&&quest(c.quest)!=int32_t(c.quest_step))return false;
+    if(!c.quest.empty()&&(c.quest_started?quest(c.quest)<1:quest(c.quest)!=int32_t(c.quest_step)))return false;
     for(const auto&q:c.quests)if(quest(q.quest)!=int32_t(q.step))return false;
     if(!c.item.empty()&&item(c.item.substr(5))<=0)return false;
     if(!c.when_flag.empty()&&!flag(c.when_flag))return false;
@@ -367,8 +369,11 @@ inline bool actions(const Value& m,const Value& v,std::vector<StoryAction>& out,
     } return true;
 }
 template<class Condition> inline bool actor_condition(const Value&m,const Value&when,Condition&out,std::string&why){
-    if(when.type!=Value::Null&&!keys(when,{"quest","step","item","time","flag","not_flag","quests"}))return why="actor when must be an object",false;
-        if(when.get("quest").type!=Value::Null){out.quest=when.get("quest").string();if(!integer(when.get("step"),1,254)||!quest_step(m,out.quest,unsigned(when.get("step").number)))return why="actor condition names an undeclared quest step",false;out.quest_step=unsigned(when.get("step").number);}
+    if(when.type!=Value::Null&&!keys(when,{"quest","step","started","item","time","flag","not_flag","quests"}))return why="actor when must be an object",false;
+        if(when.object.contains("started")){  // (this fork) instead of a step: the quest was started (any step, or done)
+            if(when.get("started").type!=Value::Bool||!when.get("started").boolean||when.object.contains("step")||!declared(m,"quests",when.get("quest").string()))return why="actor condition started (true) needs a declared quest and no step",false;
+            out.quest=when.get("quest").string();out.quest_started=true;
+        }else if(when.get("quest").type!=Value::Null){out.quest=when.get("quest").string();if(!integer(when.get("step"),1,254)||!quest_step(m,out.quest,unsigned(when.get("step").number)))return why="actor condition names an undeclared quest step",false;out.quest_step=unsigned(when.get("step").number);}
         if(!read_flag(m,when.get("flag"),out.when_flag,why)||!read_flag(m,when.get("not_flag"),out.when_not_flag,why))return false;
         if(when.get("step").type!=Value::Null&&when.get("quest").type==Value::Null)return why="actor step requires quest",false;
         const auto& multiple=when.get("quests");

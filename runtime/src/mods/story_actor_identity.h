@@ -25,7 +25,9 @@ inline Fingerprint fingerprint(const std::string&mod,const story_notebook::Manif
     word(uint32_t(a.drops.size()));for(const auto&d:a.drops){text(d.item);word(d.quantity);}
     word(uint32_t(a.then.size()));for(const auto&action:a.then){word(uint32_t(action.kind));text(action.id);word(action.value);}
     if(!a.when_flag.empty()||!a.when_not_flag.empty()||!a.quests.empty()){text("wwhd.actor-conditions.v1");text(a.when_flag);text(a.when_not_flag);word(uint32_t(a.quests.size()));for(const auto&q:a.quests){text(q.quest);word(q.step);}}
+    if(a.quest_started)text("wwhd.actor-started.v1");
     if(!a.talks.empty()){text("wwhd.actor-talks.v1");word(uint32_t(a.talks.size()));for(const auto&t:a.talks){
+        if(t.quest_started)text("wwhd.talk-started.v1");
         text(t.quest);word(t.quest_step);text(t.item);text(t.time);text(t.when_flag);text(t.when_not_flag);text(t.lines);
         word(uint32_t(t.quests.size()));for(const auto&q:t.quests){text(q.quest);word(q.step);}
         word(uint32_t(t.then.size()));for(const auto&action:t.then){word(uint32_t(action.kind));text(action.id);word(action.value);}

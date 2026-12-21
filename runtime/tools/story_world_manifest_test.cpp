@@ -728,5 +728,21 @@ int main() {
         {auto bad=data;bad["actors"].array[0]["drops"].array[0]["item"]="item:foreign";rejects(bad);}
         {auto bad=data;auto second=bad["actors"].array[0];second["id"]="other";bad["actors"].array.push_back(second);rejects(bad);}
     }
+    { // (this fork) "started": from the quest's first step on, also once it is done
+        const auto fixture=[](){return mods::json::parse(R"({"quests":[{"id":"tale","steps":[{"n":1,"text":"a"},{"n":2,"text":"b"}]}],"models":[{"id":"spot","source":"assets/spot.glb"}],
+            "actors":[{"id":"teller","kind":"mod","model":"spot","stage":"sea","room":13,"position":{"x":0,"y":0,"z":0},"collision":{"radius":35,"height":130,"mode":"solid"},"attention":{"prompt":"talk"},
+            "when":{"quest":"tale","started":true},"talks":[{"when":{"quest":"tale","step":1},"lines":["one"]},{"lines":["later"]}]}]})");};
+        auto data=fixture();
+        assert(parse_actors(data,actors,why)&&actors.size()==1&&actors[0].quest_started&&actors[0].quest=="tale");
+        const auto shown=[&](int32_t state){return condition_matches(actors[0],[&](const std::string&){return state;},[](const std::string&){return 0;},[](const std::string&){return false;},true);};
+        assert(!shown(-1)&&!shown(0)&&shown(1)&&shown(2)&&shown(255));
+        const auto first=[&](int32_t state){return condition_matches(actors[0].talks[0],[&](const std::string&){return state;},[](const std::string&){return 0;},[](const std::string&){return false;},true);};
+        assert(first(1)&&!first(2)&&!first(255));
+        const auto rejects=[&](const Value& d){std::vector<ManifestActor> rejected;assert(!parse_actors(d,rejected,why));};
+        {auto bad=fixture();bad["actors"].array[0]["when"]["step"]=1;rejects(bad);}
+        {auto bad=fixture();bad["actors"].array[0]["when"]["started"]=false;rejects(bad);}
+        {auto bad=fixture();bad["actors"].array[0]["when"]["quest"]="other";rejects(bad);}
+        {auto bad=fixture();bad["actors"].array[0]["when"].object.erase("quest");rejects(bad);}
+    }
     std::cout<<"story world manifest tests passed\n";
 }

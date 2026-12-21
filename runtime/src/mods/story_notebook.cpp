@@ -695,7 +695,7 @@ void publish(const std::vector<Row>& all, const std::vector<Command>* caption = 
     std::vector<std::pair<unsigned, const Quest*>> portraits;
     if (!caption && !by_layout && g_page.mode() == Page::Mode::List)  // the layout has its own portraits
         for (unsigned i = 0; i < kRowsShown && g_page.top() + i < rows.size(); i++) portraits.push_back({i, rows[g_page.top() + i].quest});
-    if (!caption && g_page.mode() == Page::Mode::Detail && g_page.scene().framed)
+    if (!caption && g_page.mode() == Page::Mode::Detail && !g_page.notes_open() && g_page.scene().framed)
         for (const Row& r : rows)
             if (r.quest->key == g_page.selected_key()) portraits.push_back({~0u, r.quest});
     {

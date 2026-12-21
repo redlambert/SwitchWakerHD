@@ -1,43 +1,102 @@
-# Handoff: the catalogue mods on the Switch (Dec 21 2026, mod build 2: all 17)
+# Handoff: the catalogue mods on the Switch (Dec 21 2026, 16:15)
 
-Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together in one session. Sent, not tested in game.
+Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together in one session. All 17 build in; the
+game starts with them (after the crash fix). Next likely job: the spoiler-free dialogue pass (last section).
+
+## Working with Alec (most important)
+- No em dashes, no periods at the ends of bullets, his words for things, short direct answers, a firm recommendation
+- Every delivery: a zip with the repo folder tree, only files changed in that delivery, every file's repo path and every
+  SD card file replaced listed, full self-contained install steps (GitHub upload, then `py D:\SwitchWaking\SwitchWakerHD\tools\pc\build.py --card E:`)
+- Code goes through GitHub (https://github.com/redlambert/SwitchWakerHD/upload/main), never copied by hand. Exception:
+  pictures (`.png` never uploads), which he places by hand
+- "Sent, not confirmed" until a log or screenshot shows it. Get the log before fixing; read it all
+- Never generate textures or PNGs
+- The two lamp textures (`wwhd-mods\dyer-textures\beso_light_day.png`, `beso_light_night.png`) are Hypatia's, from her
+  GCN Wind Waker texture mod, used without permission: local only, never in the repo or anything shared. If builds are
+  ever shared, they and the lamp models built from them come out
+
+## Status
+| What | State |
+|---|---|
+| Crash at start-up (QoL extras' indirect call jumped to a bad address) | Fixed in `tools/guestmod/guestmod.py` (built-in modules look indirect targets up each time). Confirmed: the game ran (log 10-55-22) |
+| Letters held up as a green rupee | Normal: every game letter carries an item, mod letters the smallest |
+| Notebook opens with nothing drawn | Fixed, sent 14:57, not confirmed. Cause: Sky Island declares an item, so the Delivery Bag's extra-pages layout is a layout client; `story_notebook_layout::update()` took any client as the notebook's own and skipped the HUD page. Now `g_configured`. Test in `story_notebook_layout_test` fails without the fix |
+| Valoo panel (Call of the Sky) | Removed, then found to have held more than the notebook got: Medli's four conversations, the notes each chime teaches, how to open the Wind Waker, climb/dive, Deku Leaf, sending Valoo away. All put back, sent 16:15, not confirmed (next row). Left out by Alec's choice: the height number |
+| Medli's talks | Sent 16:15, not confirmed. Package 0.3.2: actor "medli" (an unseen talk spot, as Sky Island's stand-in) with talks and scenes; "learned" plays before Valoo comes (`dragon_quest_talking`). Without the talk spot A beside her still accepts. Alec has seen only her letter: NEVER show him the rest |
+| Notebook notes page | Sent 16:15, not confirmed. `story_notebook_page.h`: Right turns to the notes when what is known needs more than 4 lines, Left/B back |
+| Song instructions named the wrong stick | Fixed: LEFT stick right for 6 beats, notes on the right stick |
+| Dyer lamp | Sent 14:57, not confirmed. `export_dyer_props.py` v49: day glass texture (GLASS_DAY_TEXTURE), white PortLight now 600 510 90 (hue 49, was 35). He must re-run the export in Blender, then build.py again |
+| Full test of all mods | In progress on his side |
+
+Rebuild the Valoo package: source from the zip, then
+`clang --target=powerpc-unknown-eabi -mcpu=750 -mstackrealign -O2 -ffreestanding -fno-builtin -nostdlib -fno-jump-tables -ffunction-sections -fdata-sections -I<upstream>/runtime/guest/include -Isrc -c src/mod.c -o mod.o && ld.lld -m elf32ppc -r mod.o -o mod.elf`,
+zip manifest.json, README.md, LICENSE, assets/, src/, mod.elf. Its tests: the catalogue's `dragon/tests/test_*.py` (not the
+HUD test; test_persistence's stub needs `wwhd_quest_known`)
 
 ## How it works
-- `tools/pc/mods.json`: the mods build.py builds in, their fixed versions, which start on. The GameCube Minimap is skipped
-  without a GameCube disc in `rom\\`
+- `tools/pc/mods.json`: the mods build.py builds in, fixed versions, on/off. `"repo"`: a package kept in the repository;
+  `"local"`: in the PC's wwhd-mods folder. GameCube Minimap skipped without a GameCube disc in `rom\`
 - Function replacement: `guest_mods.py` writes `mod-calls.txt`, `make_sd.py` passes it as `WWHD_RECOMP_MOD_CALLS`,
-  `fork_passes.py` reads it, `singleflow.py` assumes nothing about those functions
-- QoL's nextMsg (023A55BC) runs under the port's (`story_mail::chain_next_msg`): before, QoL switched all mod text off
-- The mod system (`runtime/src/mods`, `runtime/src/editor`, `runtime/guest`, `tools/story_mods`) is merged from upstream
-  0ba6a4bc (base bfd7dd6f). Left as this fork's: camera, climbing, jumping, settings pages, HUD fading, packages, item ring,
-  play context, saves, true60 (upstream's t60, long names, walk-through doors, player models and achievements are not in).
-  Link's look's files are untouched. Upstream's `kLetters` text code is U+E0F4 here (U+E0F3 is `kOutlineColour`)
-- Sky Island's models, clips and levels: a PC makes them with Python at start-up; the Switch can't.
-  `tools/switch/mod_prepare.py` compiles `runtime/tools/mod_prepare.cpp` (the game's own code) with the pip package ziglang
-  and runs it with the game files; each tool's answer is kept as `*.result.json` and read by `prebuilt_tools.h`. Kept in
-  `%LOCALAPPDATA%\\SwitchWakerHD\\guest-mods\\.prepared\\sky-island`, made again only when something changed
-- Sky Island's package is over 16 MB: only its manifest is in the NRO, the rest is in `mods/sky-island/package` on the card
-- `port_hooks.py` finds two more hooks (025D4C70, 027F50F8)
-
-## Checked here
-- The whole program links on Linux with placeholder game code; the changed files also pass GCC
-- 16 of the 17 translated together and compiled (the GameCube Minimap translated only: no disc)
-- mod_prepare: built for Windows and Linux; all 19 Sky Island models and 3 levels pass every check up to the game files;
-  the PC to Switch hand-over with stand-in converters
-- link_appearance_test, story_mail_test (plain and chained), actor_model_cache_test, the tool tests
-- Not possible here: the devkitPro build (GitHub's Switch check), the real converters, anything in game
-
-## Look at first in the log
-- `[guestmods] loaded ...` or `not loaded: ...` per mod; `[mail] qol's nextMsg runs for everything but mod letters`
-- `[mod-stages] sky-island: stage ...` and `[world] sky-island: ... not ready` (then: was it prepared on the PC?)
-- `has no mod check`: a hook port_hooks.py missed
+  `fork_passes.py` reads it
+- QoL's nextMsg (023A55BC) runs under the port's (`story_mail::chain_next_msg`)
+- Mod system merged from upstream 0ba6a4bc (base bfd7dd6f); this fork keeps its camera, climbing, jumping, settings
+  pages, HUD fading, packages, item ring, play context, saves, true60 and all Link's look files. Upstream's `kLetters` is U+E0F4
+- Sky Island's models, clips and levels are prepared on the PC (`tools/switch/mod_prepare.py`, ziglang), replayed on the
+  Switch through `prebuilt_tools.h`; its package lives on the card (`mods/sky-island/package`)
+- Mods on/off in game: Minus > Mods > Built-in, after a restart. `build.py --mods-off` switches all but the notebook and Link's look off
 
 ## Known, not from this work
-- `tools/recomp/test_coverage.py` already failed at build 49 (link_appearance_port.cpp)
-- Unused in the dyer page: `aim_apply`, `put_all_back`
+- `tools/recomp/test_coverage.py` failed already at build 49; `story_notebook_layout_test` line 551 (D_Body text) and the
+  host `editor_test` link (editor::marks) fail without our changes
+- Dyer page cleanup offered, not asked for: unused `aim_apply`, `put_all_back`, heavy logging
 
 ## Prepared graphics (Dec 21 2026)
 - `tools/switch/dksh_cache/build.py` failed since the repository moved to D:\SwitchWaking (its CMake folder named the old
   place), so shadercache_dksh.bin was never made; such a folder is now renamed to `-old<n>` and made again
 - build.py copies shadercache_dksh.bin to the card (it never did), runs the step again when it did not finish, and warns
   when it fails. The console's own shadercache_dksh_local.bin is never touched
+
+## Next: the spoiler-free dialogue pass (Alec, 15:01)
+Alec wants every player-facing text of every mod in the fork (NPC lines, the notebook's quest texts, letters, captions,
+item names and descriptions, his own dyer lines) checked for spelling, grammar and fit with Wind Waker HD's own text,
+WITHOUT seeing any of it: he plays these mods and must not be spoiled. Agreed approach: plan the rules with him first,
+then Claude edits and verifies without showing the text.
+
+Never show him: any line of mod text, quoted or paraphrased; quest names, steps, characters' names he hasn't met; which
+mod a fix was in if that gives away content. In chat only counts and kinds ("41 fixes in 6 mods: 18 spelling, 12
+punctuation, 11 tone"). Delivery file names reveal nothing. A sealed changelog (`docs/dialogue-audit-sealed.md`, old and
+new text) goes in the zip for after he has played: say plainly not to open it.
+
+Rules proposed to him (he liked the letters; the full pass itself still waits for his go): all 17 mods and his dyer lines;
+fix every mistake and rewrite story lines that don't sound like Wind Waker, meaning, hints and button names kept; menu text
+only gets mistakes fixed; US spelling, "color"; names change only when misspelled or inconsistent, everywhere at once; IDs,
+keys, flags and file names never; no coloured words; a fresh agent checks every change.
+
+Approved texts: the storyteller's letter ("Dear Link,\nA storm took my lantern and my mast,\nso I can't tell my tales on
+Windfall\nthis year. I've enclosed a notebook to\nkeep this story in, and a sealed letter\nfor my old friend who
+keeps\nWindfall's light.", signed "The Storyteller", capitalised wherever it is his name; NOT in a build yet: Story Notebook
+is a download, so it needs a repo package or text changes made by build.py) and Medli's letter (in the package).
+
+Method for a base game character: his `permanent_2d_UsEnglish.pack` (content\Common\Pack, never in the repo) tags every
+message with its speaker (MSBT ATR1 byte 0; Medli 4A). Compare the character's lines with the other speakers', write from
+that. Byte 10 is the voice clip: `"voice": {"opening": n}` on a scene's say.
+Medli, first half of the game: unsure of herself, "please", "really", opens with "Oh", contractions, "..." and "!" in turn, no
+dashes or semicolons, "the great Valoo", "Prince Komali", asks gently, promises.
+
+Rules to research first (cite sources in the plan, not mod text): the game's English localisation style (short lines, the
+box's line length, exclamations, the narrator-free voice, how characters talk: Rito, Tetra's pirates, Windfall's people),
+the game's text codes the port keeps.
+
+Where the text lives (find all; nothing in the catalogue release zips can be edited in place):
+- Manifests: quests (title, start, steps' text and where, reward), letters, items, scenes, actors' talks
+- Code: strings in mods' C sources (e.g. sky-island, dragon's letter and `dragon_quest_known`, qol), compiled into mod.elf.
+  Changing them means a repo package per mod, as dragon-no-panel.zip, built from source
+- The port's own text: the notebook UI, captions (`runtime/src/mods/story_*`), the dyer (`link-appearance-edit/manifest.json`)
+
+Checks that replace his review (all must pass before delivery):
+- Byte limits (title 48, next 120, where 48, reward 96, known 600, talk lines 240 in 3 lines, the carrier's kMaxUnits),
+  and that each line still fits its box (the page's `wrap`, the message box's width)
+- Text codes, placeholders and line breaks kept exactly; nothing but text changed (diff of everything else empty)
+- Manifests still parse, mods still translate and compile together, the mods' own tests pass
+- A second, separate pass (a fresh agent, if he allows it) reads each change against the rules for mistakes
+- Known risk he accepted: tone calls and a changed word that a quest checks elsewhere can't be seen in game by him first

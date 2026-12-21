@@ -1463,7 +1463,8 @@ Use `talks` to give a character different reactions to quest progress:
 
 Residents, signs and mod actors without combat or carry support can have up to
 eight talks. The first matching talk is selected;
-an entry without `when` is a fallback, so put it last. Each talk has the same
+an entry without `when` is a fallback, so put it last. (This fork) `"when": {"quest": "lantern", "started": true}`, without a step, holds
+from the quest's first step on and also once it is done, for an actor that is there for the whole quest. Each talk has the same
 line and eight-action limits as the single-dialogue form. The actor's top-level
 `when` still controls whether it appears. Do not combine `talks` with top-level
 `lines` or `then`; the old single-dialogue form remains valid. There is no `any`

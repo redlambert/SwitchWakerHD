@@ -15,6 +15,8 @@
 //   Detail: the quest: next step and where (or "no place on the chart"), what is known so far, the
 //           reward, and "Show on chart" (A): the one tracked quest; choosing it again untracks it.
 //           B goes back to the list.
+//   Notes:  (this fork) what is known so far, when it is longer than the quest's page has room for: Right (or a tap on
+//           "Right: Notes") turns to it, Up/Down move through it, Left or B turn back to the quest.
 // Touch (and the mouse on the GamePad picture) taps rows, tabs and plates; the keyboard acts as the
 // controller through the port's controls.
 //
@@ -270,11 +272,14 @@ public:
     }
     bool open() const { return mode_ != Mode::Closed; }
     uint16_t selected_key() const { return selected_; }
+    bool notes_open() const { return mode_ == Mode::Detail && notes_; }
     void show() {
         mode_ = Mode::List;
         tab_ = 0;
         selected_ = 0;
         top_ = 0;
+        notes_ = false;
+        notes_top_ = 0;
         last_ = ~0u;  // buttons held when the page opens (the A that opened it) do nothing
         touched_ = true;
         opening_ = 0;  // the window opens (tick)
@@ -367,6 +372,7 @@ public:
             }
             if (index >= 0 && ((pressed & kPadA) || tapped >= 0)) {
                 mode_ = Mode::Detail;
+                notes_ = false;
                 turn(1);
                 if (tapped >= 0) press_a_ = 0;
                 act.sound = Sound::Decide;
@@ -384,6 +390,34 @@ public:
             const bool trackable = ::story_notebook::trackable(r);
             const Geo g = geo();
             const bool back_tap = tap && g.back.in(pad.x, pad.y);
+            if (notes_ && !has_notes(*r.quest)) notes_ = false;  // the quest's notes got short again
+            if (notes_) {  // its notes
+                const unsigned lines = unsigned(notes_lines(*r.quest).size()), shown = notes_shown();
+                const unsigned last_top = lines > shown ? lines - shown : 0, before = notes_top_;
+                notes_top_ = std::min(notes_top_, last_top);
+                if ((moved & kPadUp) && notes_top_ > 0) notes_top_--;
+                if ((moved & kPadDown) && notes_top_ < last_top) notes_top_++;
+                if (tap && hit_close(pad.x, pad.y)) {
+                    hide();
+                    act.kind = Action::Close;
+                    act.sound = Sound::Close;
+                } else if ((pressed & (kPadB | kPadLeft)) || back_tap) {
+                    notes_ = false;
+                    turn(-1);
+                    if (back_tap) press_b_ = 0;
+                    act.sound = pressed & kPadLeft ? Sound::Tab : Sound::Cancel;
+                } else if (notes_top_ != before) {
+                    act.sound = Sound::Cursor;
+                }
+                return act;
+            }
+            if (has_notes(*r.quest) && ((pressed & kPadRight) || (tap && notes_plate(g, r).in(pad.x, pad.y)))) {
+                notes_ = true;
+                notes_top_ = 0;
+                turn(1);
+                act.sound = Sound::Tab;
+                return act;
+            }
             const bool track_tap = tap && g.track.in(pad.x, pad.y);
             const bool chart_tap = tap && !r.quest->chart.empty() && chart_plate(g).in(pad.x, pad.y);
             if (!r.quest->chart.empty() && r.status != Status::Done && ((pressed & kPadX) || chart_tap)) {
@@ -426,7 +460,9 @@ public:
         // the content turns like a page: it slides in from the side it comes from
         const size_t content_from = out.size();
         const int index = index_of(rows);
-        if (mode_ == Mode::Detail && index >= 0) {
+        if (mode_ == Mode::Detail && index >= 0 && notes_ && has_notes(*rows[size_t(index)].quest)) {
+            notes(out, rows[size_t(index)]);
+        } else if (mode_ == Mode::Detail && index >= 0) {
             if (scene_.framed) framed_detail(out, rows[size_t(index)]);
             else detail(out, rows[size_t(index)]);
         } else if (scene_.framed) {
@@ -576,6 +612,57 @@ private:
         x += size + 8;
         out.push_back(text(x, cy - size * 0.42f, size * 0.8f, kInk, bold("Open chart")));
         chart_scroll(out, x + text_width(bold("Open chart"), size * 0.8f) + 8, cy - 13, 30, 26);
+    }
+    // ---- (this fork) the notes: "What is known so far" on a page of its own when the quest's page has no room for it
+    static constexpr float kNotesText = 24, kNotesLine = 29;
+    // the paper the notes are written on: the list's panel, or the painted frame's parchment
+    Box notes_box() const {
+        if (scene_.framed) return geo().content;
+        return {kPageX + 80, kPageY + 108, kPageW - 160, kTrackY - (kPageY + 108) - 18};
+    }
+    unsigned notes_shown() const { return unsigned(std::max(1.0f, (notes_box().h - 88) / kNotesLine)); }
+    std::vector<std::string> notes_lines(const Quest& q) const { return wrap(q.known, kNotesText, notes_box().w - 36, 1000); }
+    // whether the quest's page can't show all that is known: the painted page never does, the others have 3 or 4 lines.
+    // The page drawn as a game layout (not on the Switch) has no notes page.
+    bool has_notes(const Quest& q) const {
+        if (q.known.empty() || scene_.close_in_detail) return false;
+        if (!scene_.framed) return wrap(q.known, 24, kPageW - 160 - 12, 1000).size() > 4;
+        if (scene_.pieces) return true;
+        return wrap(q.known, 20, geo().content.w - 18 - 330 - 24 - 30, 1000).size() > 3;
+    }
+    // "Right: Notes": between the plates, or above the right one when that place is the chart's
+    static Box notes_plate(const Geo& g, const Row& r) {
+        const Box between = chart_plate(g);
+        const bool chart = !r.quest->chart.empty() && r.status != Status::Done;
+        if (between.y == g.track.y && !chart) return between;
+        const float up = between.y == g.track.y ? g.track.y : between.y;
+        return {g.track.x, (chart || between.y == g.track.y ? up - g.track.h - 10 : up), g.track.w, g.track.h};
+    }
+    void open_notes_plate(std::vector<Command>& out, const Row& r) const {
+        if (!has_notes(*r.quest)) return;
+        const Box b = notes_plate(geo(), r);
+        out.push_back(box("nb:plate", b.x, b.y, b.w, b.h));
+        const float size = std::min(27.0f, b.h * 0.5f), w = text_width(bold("Right: Notes"), size);
+        out.push_back(text(b.x + (b.w - w) / 2, b.y + (b.h - size) / 2, size, kInk, bold("Right: Notes")));
+    }
+    void notes(std::vector<Command>& out, const Row& r) const {
+        const Quest& q = *r.quest;
+        const Box b = notes_box();
+        if (!scene_.framed) out.push_back(box("nb:panel", b.x - 22, b.y - 14, b.w + 44, b.h + 14));
+        out.push_back(text(b.x + 12, b.y, 34, kInk, bold(fit(q.title, 34, b.w - 24, kBold))));
+        out.push_back(text(b.x + 12, b.y + 42, 21, kInkSoft, bold("Notes")));
+        const std::vector<std::string> lines = notes_lines(q);
+        const unsigned shown = notes_shown();
+        float y = b.y + 74;
+        for (unsigned i = notes_top_; i < lines.size() && i < notes_top_ + shown; i++) {
+            if (!lines[i].empty()) out.push_back(text(b.x + 18, y, kNotesText, kInk, lines[i]));
+            y += kNotesLine;
+        }
+        if (notes_top_ > 0) out.push_back(text(b.x + b.w - 30, b.y + 48, 24, kInkSoft, "^"));
+        if (notes_top_ + shown < lines.size()) out.push_back(text(b.x + b.w - 30, b.y + b.h - 26, 24, kInkSoft, "v"));
+        const Geo g = geo();
+        if (scene_.framed && !scene_.pieces) plate_label(out, g.back, false, "Back");
+        else plate(out, g.back.x, g.back.y, g.back.w, g.back.h, false, false, "Back");
     }
     // the game's cursor: four corner brackets around what A acts on, breathing in and out
     void cursor(std::vector<Command>& out, float x, float y, float w, float h) const {
@@ -747,6 +834,7 @@ private:
                 out.push_back(text(kTrackX, kTrackY - 30, 19, kInkSoft, "No place on the chart for this step"));
         }
         open_chart_plate(out, r);
+        open_notes_plate(out, r);
     }
 
     // ---- the painted frame (story_notebook_art.h) ----
@@ -982,6 +1070,7 @@ private:
             cursor(out, br.x + 2, br.y + 2, br.w - 4, br.h - 4);
         }
         open_chart_plate(out, r);
+        open_notes_plate(out, r);
     }
     // a painted plate (its own picture over the frame's, so it can be pressed) with its prompt
     void plate_piece(std::vector<Command>& out, const Box& b, bool a, const char* what, bool scroll = false) const {
@@ -1105,6 +1194,7 @@ private:
             cursor(out, g.track.x + 4, g.track.y + 4, g.track.w - 8, g.track.h - 8);
         }
         open_chart_plate(out, r);
+        open_notes_plate(out, r);
     }
 
     // The mini sea chart: the chart's 7 x 7 squares on a torn chart paper, the step's place glowing,
@@ -1157,6 +1247,8 @@ private:
     int tab_ = 0;
     uint16_t selected_ = 0;
     unsigned top_ = 0, repeat_ = 0;
+    bool notes_ = false;       // the open quest's notes are shown instead of its page
+    unsigned notes_top_ = 0;   // their first line shown
     uint32_t last_ = 0;
     bool touched_ = false;
     // animations (tick)

@@ -1233,6 +1233,79 @@ void test_caption() {
 }
 
 // the painted frame and pieces (story_notebook_art.h) and the page laid out on them
+// (this fork) the notes: what is known so far on a page of its own when the quest's page has no room for it
+static void test_notes_page() {
+    uint8_t raw[story_mail::kBookSize] = {};
+    Book b(raw);
+    std::vector<Quest> qs = {quest("m", "a")};
+    qs[0].steps = {"Read the letter.", "Come back."}, qs[0].next = "Come back.", qs[0].has_place = true;
+    qs[0].known = "One.\nTwo.\nThree.\nFour.";
+    assert(reach_step(b, qs[0].key, 2) == 2);
+    auto rs = rows(qs, b);
+    auto says = [](const std::vector<Command>& cmds, const std::string& t) {
+        for (const Command& c : cmds)
+            if (c.kind == Command::Text && font::plain_text(c.text).find(t) != std::string::npos) return true;
+        return false;
+    };
+    Page page;
+    page.show();
+    page.input(press(0), rs);
+    page.input(press(kPadA), rs);
+    page.input(press(0), rs);
+    // four lines fit on the quest's page: no notes page, Right does nothing
+    assert(says(page.draw(rs), "Four.") && !says(page.draw(rs), "Right: Notes"));
+    assert(page.input(press(kPadRight), rs).sound == Sound::None && !page.notes_open());
+    page.input(press(0), rs);
+    // more: Right turns to the notes, which have all of it
+    qs[0].known = "";
+    for (int i = 1; i <= 30; i++) qs[0].known += "Line " + std::to_string(i) + ".\n";
+    rs = rows(qs, b);
+    assert(says(page.draw(rs), "Right: Notes") && !says(page.draw(rs), "Line 9."));
+    assert(page.input(press(kPadRight), rs).sound == Sound::Tab && page.notes_open() && page.mode() == Page::Mode::Detail);
+    page.input(press(0), rs);
+    assert(says(page.draw(rs), "Line 1.") && says(page.draw(rs), "Line 9.") && !says(page.draw(rs), "Line 30."));
+    for (int i = 0; i < 40; i++) page.input(press(kPadDown), rs), page.input(press(0), rs);
+    assert(says(page.draw(rs), "Line 30.") && !says(page.draw(rs), "Line 1."));
+    assert(page.input(press(kPadA), rs).kind == Page::Action::None);  // A tracks on the quest's page only
+    page.input(press(0), rs);
+    // nothing of it is drawn over the plates or outside the page
+    for (const Command& c : page.draw(rs))
+        if (c.kind == Command::Text && font::plain_text(c.text).rfind("Line ", 0) == 0) assert(c.y + c.size < kTrackY && c.x > kPageX);
+    // Left and B turn back to the quest, B once more to the list
+    assert(page.input(press(kPadLeft), rs).sound == Sound::Tab && !page.notes_open() && page.mode() == Page::Mode::Detail);
+    page.input(press(0), rs);
+    page.input(press(kPadRight), rs);
+    page.input(press(0), rs);
+    assert(says(page.draw(rs), "Line 1."));  // from the top again
+    assert(page.input(press(kPadB), rs).sound == Sound::Cancel && !page.notes_open() && page.mode() == Page::Mode::Detail);
+    page.input(press(0), rs);
+    assert(page.input(press(kPadB), rs).sound == Sound::Cancel && page.mode() == Page::Mode::List);
+    page.input(press(0), rs);
+    // a tap on the plate, and the notes that got short again while they are open
+    page.input(press(kPadA), rs);
+    page.input(press(0), rs);
+    page.input(PadInput{0, 0, true, (kBackX + kBackW + kTrackX) / 2, kTrackY + 20}, rs);  // between the two plates
+    assert(page.notes_open());
+    page.input(press(0), rs);
+    qs[0].known = "One.";
+    rs = rows(qs, b);
+    assert(says(page.draw(rs), "One.") && says(page.draw(rs), "Next step"));
+    page.input(press(0), rs);
+    assert(!page.notes_open());
+    // the painted page never shows what is known: always on the notes page; a page drawn as a game layout has none
+    Scene scene;
+    scene.framed = scene.pieces = true;
+    page.set_scene(scene);
+    assert(says(page.draw(rs), "Right: Notes"));
+    page.input(press(kPadRight), rs);
+    page.input(press(0), rs);
+    assert(page.notes_open() && says(page.draw(rs), "One."));
+    scene.close_in_detail = true;
+    page.set_scene(scene);
+    page.input(press(0), rs);
+    assert(!page.notes_open() && !says(page.draw(rs), "Right: Notes"));
+}
+
 void test_framed() {
     auto solid = [](int w, int h, uint8_t alpha) {
         game_glyph::Bitmap b;
@@ -2561,6 +2634,7 @@ int main() {
     test_page_feel();
     test_caption();
     test_framed();
+    test_notes_page();
     test_npc_catalogue();
     test_takeover_rules();
     test_takeover_hooks();
