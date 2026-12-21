@@ -1,26 +1,37 @@
-# Handoff: the catalogue mods on the Switch (Dec 21 2026, mod build 1)
+# Handoff: the catalogue mods on the Switch (Dec 21 2026, mod build 2: all 17)
 
-Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork. Sent, not tested in game yet.
+Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together in one session. Sent, not tested in game.
 
-## In this build
-- `tools/pc/mods.json`: the 16 mods build.py builds in, their fixed versions, and which start on
-- Function replacement: `guest_mods.py` writes `mod-calls.txt` (what mods call or replace), `make_sd.py` passes it as
-  `WWHD_RECOMP_MOD_CALLS`, `fork_passes.py` reads it, `singleflow.py` assumes nothing about those functions
-- `guestmod.py` 0.4 from upstream (play object offsets), with this fork's `PPC_ENTER`
-- QoL extras replaces the postbox's nextMsg (023A55BC), which made `story_mail::install` switch off every mod text
-  (letters, probably the dyer's lines): its function now runs under the port's (`chain_next_msg`)
-- build.py: backs up the card's saves, restarts itself when it was updated, `--mods-off`
+## How it works
+- `tools/pc/mods.json`: the mods build.py builds in, their fixed versions, which start on. The GameCube Minimap is skipped
+  without a GameCube disc in `rom\\`
+- Function replacement: `guest_mods.py` writes `mod-calls.txt`, `make_sd.py` passes it as `WWHD_RECOMP_MOD_CALLS`,
+  `fork_passes.py` reads it, `singleflow.py` assumes nothing about those functions
+- QoL's nextMsg (023A55BC) runs under the port's (`story_mail::chain_next_msg`): before, QoL switched all mod text off
+- The mod system (`runtime/src/mods`, `runtime/src/editor`, `runtime/guest`, `tools/story_mods`) is merged from upstream
+  0ba6a4bc (base bfd7dd6f). Left as this fork's: camera, climbing, jumping, settings pages, HUD fading, packages, item ring,
+  play context, saves, true60 (upstream's t60, long names, walk-through doors, player models and achievements are not in).
+  Link's look's files are untouched. Upstream's `kLetters` text code is U+E0F4 here (U+E0F3 is `kOutlineColour`)
+- Sky Island's models, clips and levels: a PC makes them with Python at start-up; the Switch can't.
+  `tools/switch/mod_prepare.py` compiles `runtime/tools/mod_prepare.cpp` (the game's own code) with the pip package ziglang
+  and runs it with the game files; each tool's answer is kept as `*.result.json` and read by `prebuilt_tools.h`. Kept in
+  `%LOCALAPPDATA%\\SwitchWakerHD\\guest-mods\\.prepared\\sky-island`, made again only when something changed
+- Sky Island's package is over 16 MB: only its manifest is in the NRO, the rest is in `mods/sky-island/package` on the card
+- `port_hooks.py` finds two more hooks (025D4C70, 027F50F8)
 
 ## Checked here
-- 15 of the 16 translated with guest_mods.py and compiled with clang; the GameCube Minimap translated only (no disc here)
-- `guest_mods.cpp`, `story_mail.cpp` compile-checked; `story_mail_test` (plain and `chained`), `test_mod_calls.py`
-- Not possible here: the devkitPro build (GitHub's Switch check does it) and anything with game code
+- The whole program links on Linux with placeholder game code; the changed files also pass GCC
+- 16 of the 17 translated together and compiled (the GameCube Minimap translated only: no disc)
+- mod_prepare: built for Windows and Linux; all 19 Sky Island models and 3 levels pass every check up to the game files;
+  the PC to Switch hand-over with stand-in converters
+- link_appearance_test, story_mail_test (plain and chained), actor_model_cache_test, the tool tests
+- Not possible here: the devkitPro build (GitHub's Switch check), the real converters, anything in game
 
 ## Look at first in the log
 - `[guestmods] loaded ...` or `not loaded: ...` per mod; `[mail] qol's nextMsg runs for everything but mod letters`
-- `[mail] ... letters from mods are not delivered this session` must not appear
+- `[mod-stages] sky-island: stage ...` and `[world] sky-island: ... not ready` (then: was it prepared on the PC?)
+- `has no mod check`: a hook port_hooks.py missed
 
-## Next
-- Sky Island: 19 services this fork lacks (list: compare its imports with guest_mods.cpp), 47 MB package against
-  `MAX_PACKAGE_BYTES` 16 MB, stages and models. It replaces 023CC070 and 023C9994, which story_enemies.cpp hooks too
-- Unused in the dyer page: `aim_apply`, `put_all_back` (link_appearance_port.cpp)
+## Known, not from this work
+- `tools/recomp/test_coverage.py` already failed at build 49 (link_appearance_port.cpp)
+- Unused in the dyer page: `aim_apply`, `put_all_back`

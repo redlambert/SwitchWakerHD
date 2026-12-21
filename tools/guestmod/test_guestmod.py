@@ -173,7 +173,7 @@ WWHD_REPLACE(0x02005678, void, repl, (void)) { ptr = helper; orig_fn(); wwhd_log
         src = r'''
 #include "wwhd_guest.h"
 _Static_assert(sizeof(wwhd_hud_element)==72, "HUD wire ABI");
-_Static_assert(WWHD_HUD_API_VERSION==2, "HUD capability version");
+_Static_assert(WWHD_HUD_API_VERSION==3, "HUD capability version");
 static void draw(u32 list) {
     static wwhd_hud_element element = {.kind=WWHD_HUD_RECT,.w=10,.h=20,.thickness=1,.u1=1,.v1=1,.rgba=0xFFFFFFFF};
     wwhd_hud_emit(list,&element);

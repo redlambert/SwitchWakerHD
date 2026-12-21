@@ -251,9 +251,21 @@ def package_files(pkg):
                 if os.path.islink(path):
                     continue
                 out.append((os.path.relpath(path, pkg).replace(os.sep, "/"), open(path, "rb").read()))
-    if sum(len(b) for _, b in out) > MAX_PACKAGE_BYTES:
-        raise Fail("%s: the package's files are over %d MiB" % (os.path.basename(pkg), MAX_PACKAGE_BYTES >> 20))
     return out
+
+
+def split_package(files):
+    """(the files for the NRO, the files for the SD card): everything in the NRO, or for a package over
+    MAX_PACKAGE_BYTES (Sky Island) only its manifest and notices; the rest goes to mods/<id>/package on the card"""
+    if sum(len(b) for _, b in files) <= MAX_PACKAGE_BYTES:
+        return files, []
+    inside = [f for f in files if "/" not in f[0]]
+    return inside, [f for f in files if "/" in f[0]]
+
+
+def needs_preparing(man):
+    """whether the package has models or levels that a PC makes with Python when the game starts (mod_prepare.py)"""
+    return bool(man.get("stages")) or any(isinstance(m, dict) and m.get("kind") != "kit" for m in man.get("models", []))
 
 
 def c_string(text):
@@ -428,7 +440,29 @@ def build(args):
         # (#121) the package's files the console reads (the manifest, its images and their notices) go into the NRO
         # (package_files); the player's switch and options are one file on the SD card, written by the game from these
         # defaults the first time (mods/<id>-options.json, guest_builtin.cpp)
-        files = package_files(pkg)
+        files, on_card = split_package(package_files(pkg))
+        # (this fork) the models, clips and levels the console can't make itself (mod_prepare.py), and a large package's
+        # files: kept in DATA/.prepared/<id> between builds, copied to the card's mods/<id> by make_sd.py and build.py
+        card = {}
+        if on_card or needs_preparing(man):
+            sys.path.insert(0, os.path.join(ROOT, "tools", "switch"))
+            import mod_prepare  # noqa: E402
+            prepared = os.path.join(os.path.abspath(args.data), ".prepared", mid)
+            if needs_preparing(man) and not args.game:
+                raise Fail("%s: its models and levels are made from your game files: --game" % mid)
+            if needs_preparing(man):
+                try:
+                    mod_prepare.prepare(pkg, mid, prepared, os.path.abspath(args.game))
+                except mod_prepare.Fail as e:
+                    raise Fail(str(e))
+                card.update(mod_prepare.results(prepared))
+            for name, content in on_card:
+                path = os.path.join(prepared, "package", *name.split("/"))
+                if not os.path.isfile(path) or open(path, "rb").read() != content:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as f:
+                        f.write(content)
+                card["package/" + name] = path
         defaults = {"enabled": mid not in args.off, "options": option_values(man, given.pop(mid, {}))}
         cn = c_name(mid)
         os.makedirs(os.path.join(out, "translated"), exist_ok=True)
@@ -442,7 +476,7 @@ def build(args):
             f.write("#define wwhd_guest_module_v1 wwhd_guest_builtin_%s\n" % cn)
             f.write('#include "translated/%s.c"\n' % cn)
             write_package(f, cn, files, defaults)
-        mods.append({"id": mid, "name": man.get("name", mid), "version": man.get("version", ""), "c_name": cn, "data": data,
+        mods.append({"id": mid, "name": man.get("name", mid), "version": man.get("version", ""), "c_name": cn, "data": data, "card": card,
                      "files": [n for n, _ in files], "defaults": defaults,
                      "base": base, "region": region, "heap": heap, "memory": t.end - base,
                      "hooks": ["%08X" % tg for _, tg, _, _ in canon.hooks], "services": t.services})

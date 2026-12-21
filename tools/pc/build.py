@@ -425,11 +425,34 @@ def mods_off(wwhd):
         print("  %s: off" % mod["name"])
 
 
-def mod_data():
-    """[(mod id, folder)]: the data make_sd.py prepared for the mods (the GameCube Minimap's maps)"""
-    ids = {m["id"] for m in mod_list()}
-    folders = sorted(glob.glob(os.path.join(SD_OUT, "mods", "*", "data")))
-    return [(i, p) for i, p in ((os.path.basename(os.path.dirname(p)), p) for p in folders) if i in ids and os.listdir(p)]
+def mod_files():
+    """[(path under switch\\wwhd, file)]: what make_sd.py prepared for the mods besides wwhd.nro (the GameCube Minimap's
+    maps; Sky Island's levels, models and package files)"""
+    found = []
+    for mod in mod_list():
+        for part in ("data", ".mod-stages", "package"):
+            for root, dirs, names in os.walk(os.path.join(SD_OUT, "mods", mod["id"], part)):
+                dirs.sort()
+                for name in sorted(names):
+                    full = os.path.join(root, name)
+                    found.append((os.path.relpath(full, SD_OUT), full))
+    return found
+
+
+def copy_mod_files(wwhd):
+    """mod_files() onto the card: only the new and changed ones, nothing on the card is removed"""
+    files = mod_files()
+    copied = 0
+    for rel, src in files:
+        dst = os.path.join(wwhd, rel)
+        if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src) and \
+                abs(os.path.getmtime(dst) - os.path.getmtime(src)) <= 3:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+        copied += 1
+    if files:
+        print("  the mods' levels, models and files: %d (%d new or changed)" % (len(files), copied))
 
 
 def build(rebuild):
@@ -507,9 +530,7 @@ def copy_to_card(wwhd):
     if os.path.isdir(PAINT) and os.path.isfile(look):
         shutil.copyfile(look, os.path.join(wwhd, "dyer_look.bin"))
         print("  dyer_look.bin")
-    for mod_id, src in mod_data():  # (Dec 21 2026) copied over what is there: a mod may keep files of its own beside it
-        shutil.copytree(src, os.path.join(wwhd, "mods", mod_id, "data"), dirs_exist_ok=True)
-        print("  mods\\%s\\data" % mod_id)
+    copy_mod_files(wwhd)  # (Dec 21 2026)
     edit = os.path.join(wwhd, "mods", g.MOD_ID, "edit")
     os.makedirs(edit, exist_ok=True)
     shutil.copyfile(os.path.join(g.EDIT, "manifest.json"), os.path.join(edit, "manifest.json"))
@@ -587,8 +608,8 @@ def make_zip():
     ui = folder(os.path.join(g.EDIT, "assets", "ui"), mod + "/edit/assets/ui")
     ui += folder(os.path.join(NOTEBOOK_EDIT, "assets"), "switch/wwhd/mods/story-notebook/edit/assets")
     kit = folder(KIT_OUT, mod + "/.kit-models")
-    for mod_id, src in mod_data():
-        folder(src, "switch/wwhd/mods/%s/data" % mod_id)
+    for rel, src in mod_files():
+        entries.append((src, "switch/wwhd/" + rel.replace(os.sep, "/")))
     path = zip_name()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for full, arc in entries:

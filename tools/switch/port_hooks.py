@@ -33,6 +33,8 @@ PATTERNS = (
     "native_actor*.h",
     "native_actor*.inc",
     "guest_actor*.inc",
+    "guest_actor*.cpp",
+    "native_texture*.cpp",
     "guest_mods.cpp",
 )
 # a hook target: a code address or a (namespace-qualified) constant name
@@ -85,6 +87,9 @@ def port_hooks(src=MODS_SRC):
         targets = []
         # replace(kName, ...)
         targets += re.findall(r"\breplace\(\s*" + TARGET + r"\s*,", text)
+        # replace(address(), ...): a function that only returns the hooked address
+        for name_of in re.findall(r"\breplace\(\s*([A-Za-z_]\w*)\(\)\s*,", text):
+            targets += re.findall(r"\buint32_t\s+" + name_of + r"\(\)\s*\{\s*return\s+(GC\(0x[0-9A-Fa-f]{8}\))", text)
         # {kName, function} entries of hook tables, where the function takes a Cpu*
         for m in re.finditer(r"\{\s*" + TARGET + r"\s*,\s*" + FUNCTION + r"\s*\}", text):
             if m.group(2) in functions:

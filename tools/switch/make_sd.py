@@ -647,6 +647,20 @@ def main():
                     dst = os.path.join(wwhd, "mods", m["id"], "data")
                     shutil.rmtree(dst, ignore_errors=True)
                     shutil.copytree(m["data"], dst)
+            # (this fork) the models and levels made on this computer (mod_prepare.py) and a large package's files, into
+            # mods/<id>/; only what is new or changed is copied
+            for m in json.load(open(os.path.join(mods_dir, "guest-mods.json")))["mods"]:
+                copied = 0
+                for name, src in sorted(m.get("card", {}).items()):
+                    dst = os.path.join(wwhd, "mods", m["id"], *name.split("/"))
+                    if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src) and \
+                            abs(os.path.getmtime(dst) - os.path.getmtime(src)) <= 3:
+                        continue
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    copied += 1
+                if m.get("card"):
+                    print("  %s: %d file(s) for the card (%d new)" % (m["id"], len(m["card"]), copied))
             # (this fork) each mod's kit models, built from the game files (kit_models.py), next to its data folder:
             # sdmc:/switch/wwhd/mods/<id>/.kit-models, where the console reads them (story_kit_models::cache_directory)
             kit_src = json.load(open(os.path.join(mods_dir, "guest-mods.json"))).get("kit_models")

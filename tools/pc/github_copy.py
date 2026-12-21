@@ -181,7 +181,8 @@ def code_hash(extra_files=()):
         h.update(read(f) if os.path.isfile(f) else b"missing")
     parts = ["runtime", "cmake", "decomp", os.path.join("tools", "recomp"), os.path.join("tools", "guestmod"),
              os.path.join("tools", "switch", "build_switch.py"), os.path.join("tools", "switch", "make_sd.py"),
-             os.path.join("tools", "switch", "guest_mods.py"), "CMakeLists.txt"]
+             os.path.join("tools", "switch", "guest_mods.py"), os.path.join("tools", "switch", "mod_prepare.py"),
+             os.path.join("tools", "switch", "port_hooks.py"), os.path.join("tools", "story_mods"), "CMakeLists.txt"]
     for part in parts:
         p = os.path.join(ROOT, part)
         files = []

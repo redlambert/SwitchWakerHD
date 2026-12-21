@@ -40,6 +40,14 @@
       "sha256": "783122a25aa4a9af2f92ba627f6236a83da88dbaefa535d50b6495759202900a"
     },
     {
+      "id": "sky-island",
+      "name": "Sky Island",
+      "on": true,
+      "version": "0.6.1",
+      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/sky-island.zip",
+      "sha256": "60479d57d291b1ad37a4cd88612eb8becde855b2e0c1f3f862f7b994a809e919"
+    },
+    {
       "id": "enemy-hp-bars",
       "name": "Enemy HP Bars",
       "on": true,
