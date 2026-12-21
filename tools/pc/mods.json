@@ -36,8 +36,7 @@
       "name": "Call of the Sky",
       "on": true,
       "version": "0.3.1",
-      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/dragon.zip",
-      "sha256": "783122a25aa4a9af2f92ba627f6236a83da88dbaefa535d50b6495759202900a"
+      "repo": "tools/pc/mods/dragon-no-panel.zip"
     },
     {
       "id": "sky-island",

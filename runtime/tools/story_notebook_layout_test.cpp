@@ -338,6 +338,21 @@ void test_view_selection_and_mode() {
 
 // ---- the layout's draw ----
 
+// (this fork) the page on the HUD while another layout is on the item screen (the Delivery Bag's extra pages, there as
+// soon as a mod declares an item): the page is not a layout, so the HUD must draw it. It opened with nothing drawn.
+void test_another_layout_is_not_the_page() {
+    story_lyt_screen::Client bag;
+    bag.layout = "StoryBag_00";
+    story_lyt_screen::set_client(std::move(bag));
+    const std::vector<Quest> qs = {quest("a")};
+    const std::vector<Row> all = rows_of(qs, Status::New);
+    Page p;
+    p.show();
+    CHECK(story_lyt_screen::has_client() && story_lyt_screen::ready());
+    CHECK(!nl::update(p, all) && !nl::drawing() && !nl::update_closed());
+    g.has_client = false, g.client = {};
+}
+
 void test_configure() {
 #ifdef _WIN32
     _putenv_s("WWHD_NOTEBOOK_LAYOUT", "");
@@ -589,6 +604,7 @@ int main() {
     test_view_statuses();
     test_view_tracked_and_initial();
     test_view_selection_and_mode();
+    test_another_layout_is_not_the_page();
     test_configure();
     test_frame_open_and_panes();
     test_frame_empty();

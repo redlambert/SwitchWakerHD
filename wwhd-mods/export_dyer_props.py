@@ -8,7 +8,12 @@ import struct
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-VERSION = "v48"
+VERSION = "v49"
+# v49, Dec 21 2026: (1) the lamp's glass by day can be YOUR painting too (GLASS_DAY_TEXTURE, beso_light_day.png beside
+# the night one): the beso_glass group draws it in place of the game's beso_light.0. Without the file, the game's as
+# before. (2) A port light left white in Blender gets the colour of your new night glass's light (Dec 21: the glass is
+# lit at hue 59, the old light was 35, orange): 600 510 90, hue 49, saturation 0.85 (was 0.80). Not plain yellow, as
+# Alec asked. A light given a colour in Blender keeps its own colour
 # v48, Dec 13 2026: the pot's pieces are found by the names the objects export gave them too (Polygon0.003 the body,
 # Ituhu and moefuta the lids), so they need no renaming; Polygon0.003 is no longer an outset name (it was an Outset
 # piece's name before; now it's the pot's body, material lambert5_v, which Outset's room doesn't have)
@@ -218,6 +223,8 @@ GLASS_SHINE_OFFSET = 0.002   # (v37) metres the glowing copy sits outside the gl
 # (v36) your painting of the lamp's texture with its glass lit: the game's beso_light.0 (256 x 256, the frame on the
 # left half, the glass on the right), the glass painted as it should look at night. Kept on the PC only
 GLASS_NIGHT_TEXTURE = BASE + r"\dyer-textures\beso_light_night.png"
+# (v49) your painting of the same texture with the glass unlit, for the day (and for the night too without the night one)
+GLASS_DAY_TEXTURE = BASE + r"\dyer-textures\beso_light_day.png"
 GLASS_MATERIAL = "Vbeso_light_v"
 GLASS_PREFIX = "Vbeso_ramp_glass"
 # (v36) invisible collision placed by hand: meshes whose name starts with this, added to the outset model's collision
@@ -286,7 +293,9 @@ WOOD_PARTS = ("_ie_", "iehasira", "hasira", "_ita", "taru", "hako", "wood", "ki_
 LIGHT_PREFIX = "PortLight"
 LIGHT_POWER = 165.0     # the light's reach (the game's own unit; Windfall's lamps settle at 120 to 168, Dec 5 game log)
 # (v35) a light left white in Blender gets the game's own lamp colour (Windfall's lamps: 600 400 120, above 255 is brighter)
-LIGHT_GAME_COLOUR = (600, 400, 120)
+# (v49) now the colour of the lamp's lit glass: 600 510 90 (hue 49, a little more saturated than the game's 600 400 120,
+# hue 35)
+LIGHT_GAME_COLOUR = (600, 510, 90)
 # (v36) v35's yes/no taken out: a question v35 put in place of her own last line, and that line, to put it back
 ASK_REPLACED = {"So... shall we pick today's look?": "So... what's today's look?"}
 LIGHT_FLICKER = 250.0   # how much the game makes it flicker (0: steady)
@@ -782,6 +791,14 @@ def main():
                                                                     bounds[0], bounds[2], bounds[1], bounds[3]))
     # (v36) the lamp's glass lit at night: a copy of it drawn with your painted night texture (GLASS_NIGHT_TEXTURE)
     GROUPS.pop("beso_glow", None)
+    # (v49) the glass by day: your painting, else the game's texture
+    if "beso_glass" in GROUPS:
+        GROUPS["beso_glass"].pop("files", None)
+        if os.path.isfile(GLASS_DAY_TEXTURE):
+            GROUPS["beso_glass"]["files"] = {GLASS_MATERIAL: GLASS_DAY_TEXTURE}
+            say("lamp glass: by day drawn with your %s" % os.path.basename(GLASS_DAY_TEXTURE))
+        else:
+            say("lamp glass: your day texture %s is not there, so by day the glass has the game's texture" % GLASS_DAY_TEXTURE)
     DAY_ONLY.discard("beso_glass")
     remove_glass_glow()
     glass = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(GLASS_PREFIX)]

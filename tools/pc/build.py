@@ -387,7 +387,13 @@ def mods_to_build():
             print("  %s left out: it needs your GameCube Wind Waker (.iso, .gcm or .rvz) in %s"
                   % (mod["name"], os.path.join(g.ROOT, "rom")))
             continue
-        path = os.path.join(g.MODS, mod["local"]) if mod.get("local") else download_mod(mod)
+        # "repo": a package kept in the repository (a mod changed for this fork); "local": in the PC's WWHD-mods folder
+        if mod.get("repo"):
+            path = os.path.join(g.ROOT, *mod["repo"].split("/"))
+        elif mod.get("local"):
+            path = os.path.join(g.MODS, mod["local"])
+        else:
+            path = download_mod(mod)
         if not os.path.isfile(path):
             g.fail("the mod package %s is missing" % path)
         packages.append(path)

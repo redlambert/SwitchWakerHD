@@ -352,7 +352,14 @@ bool same(const View& a, const View& b) {
 }
 }  // namespace
 
+// (this fork, Dec 21 2026) the notebook's page is one of the layouts on the item screen. The page asked "is there any
+// layout, and is the first one built", so with the page on the HUD (the Switch) another mod's layout answered for it:
+// Sky Island declares an item, so the Delivery Bag's extra pages were the first layout, and the notebook opened with
+// nothing drawn. True only when configure() made the page's own layout.
+static bool g_configured = false;
+
 bool configure() {
+    g_configured = false;
     // (Dec 6 2026) WWHD_NOTEBOOK_PAGE=hud in settings.ini [dev]: the page drawn on the HUD instead of as a game layout.
     // On the Switch the HUD page is the default (the layout's draws landed in the TV picture, which the Switch hides;
     // the HUD page was confirmed on the console Dec 6); WWHD_NOTEBOOK_PAGE=layout asks for the layout there
@@ -405,12 +412,13 @@ bool configure() {
     client.built = built;
     client.frame = frame;
     story_lyt_screen::set_client(std::move(client));
+    g_configured = true;
     LOG("[notebook] the page is drawn as the layout %s (%s)", kLayout, archive.c_str());
     return true;
 }
 
 bool update(const nb::Page& page, const std::vector<nb::Row>& all) {
-    if (!story_lyt_screen::has_client() || !story_lyt_screen::ready()) return false;
+    if (!g_configured || !story_lyt_screen::has_client() || !story_lyt_screen::ready()) return false;
     View v = view_of(page, all);
     std::lock_guard lock(g_mu);
     if (v.mode == 2) {  // the detail view: the selected quest
@@ -443,7 +451,7 @@ bool drawing() {
 }
 
 bool update_closed() {
-    if (!story_lyt_screen::has_client()) return false;
+    if (!g_configured || !story_lyt_screen::has_client()) return false;
     std::lock_guard lock(g_mu);
     if (g_view.mode != 0) g_view.mode = 0, g_view.serial++;
     return g_drawing;
