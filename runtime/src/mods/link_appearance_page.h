@@ -134,7 +134,10 @@ struct Layout {
     // size; the bar's name from the pill's left and from the bar's top (above: negative); the number's right edge from
     // the pill's left (centred on the bar); the text sizes; the cursor's top and bottom from the chosen bar's top and
     // bottom (its left and right are the rows' cursor's)
-    float popup_bars_y = 36, popup_above_bars_y = 30.67f, popup_bar_step = 64.33f, popup_bar_x = 13.33f, popup_bar_w = 300, popup_bar_h = 30;
+    float popup_bars_y = 36, popup_above_bars_y = 30.67f, popup_bar_step = 64.33f, popup_bar_x = 13.33f, popup_bar_w = 300, popup_bar_h = 35.33f;
+    // (Dec 20 2026) his bar tracks (bar-track-hue / -sat / -bright, 450 x 53) and the fill the game draws in them: from the
+    // track's top left, his hex_bar_example_size.png (420 x 17 pixels, 15 in, 18 down)
+    float popup_fill_x = 10, popup_fill_y = 12, popup_fill_w = 280, popup_fill_h = 11.33f;
     float popup_label_x = 14.67f, popup_label_y = -21.5f, popup_label_size = 16, popup_value_right = 354.67f, popup_value_size = 21;
     float popup_cursor_top = -22, popup_cursor_bottom = 18;
     // worked out from the above (derive)
@@ -205,7 +208,9 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"popup-hex-x", &Layout::popup_hex_x}, {"popup-hex-y", &Layout::popup_hex_y}, {"popup-hex-text-x", &Layout::popup_hex_text_x},
         {"popup-hex-text-y", &Layout::popup_hex_text_y}, {"popup-hex-text-size", &Layout::popup_hex_text_size},
         {"popup-bars-y", &Layout::popup_bars_y}, {"popup-above-bars-y", &Layout::popup_above_bars_y}, {"popup-bar-step", &Layout::popup_bar_step}, {"popup-bar-x", &Layout::popup_bar_x},
-        {"popup-bar-w", &Layout::popup_bar_w}, {"popup-bar-h", &Layout::popup_bar_h}, {"popup-label-x", &Layout::popup_label_x},
+        {"popup-bar-w", &Layout::popup_bar_w}, {"popup-bar-h", &Layout::popup_bar_h},
+        {"popup-fill-x", &Layout::popup_fill_x}, {"popup-fill-y", &Layout::popup_fill_y},
+        {"popup-fill-w", &Layout::popup_fill_w}, {"popup-fill-h", &Layout::popup_fill_h}, {"popup-label-x", &Layout::popup_label_x},
         {"popup-label-y", &Layout::popup_label_y}, {"popup-label-size", &Layout::popup_label_size},
         {"popup-value-right", &Layout::popup_value_right}, {"popup-value-size", &Layout::popup_value_size},
         {"popup-cursor-top", &Layout::popup_cursor_top}, {"popup-cursor-bottom", &Layout::popup_cursor_bottom},
@@ -628,12 +633,21 @@ public:
         const Popup p = popup();
         return p.panel_t + (p.above ? layout().popup_above_bars_y : layout().popup_bars_y) + layout().popup_bar_step * float(b);
     }
-    // (Dec 10 2026) the player's own bar pictures, drawn whole when the edit folder has them
-    // (link_appearance_port.cpp): bar-hue and bar-brightness as they are, bar-saturation tinted with the colour being
-    // mixed; bar-knob at the value. The value runs between the bar picture's first and last column that isn't
-    // transparent (fill_span)
+    // (Dec 10 2026) the player's own bar pictures (bar-hue, bar-saturation, bar-brightness): (Dec 20 2026) no longer
+    // drawn; his tracks (kTrackBoxes) are, with the game's fill in them and bar-knob at the value across the fill
     static inline float& kArtTrackH = layout().mix_art_track_h;
     static constexpr const char* kBarBoxes[3] = {"nb:bar-hue", "nb:bar-saturation", "nb:bar-brightness"};
+    // (Dec 20 2026) his three tracks, drawn as they are under the fill; the fill is the game's: the rainbow picture
+    // for hue, and for saturation / brightness its left colour with the ramp picture (white, see-through at the left
+    // to solid at the right) tinted with its right colour over it. Both made by the port at the fill's own size
+    static constexpr const char* kTrackBoxes[3] = {"nb:bar-track-hue", "nb:bar-track-sat", "nb:bar-track-bright"};
+    static constexpr const char* kRainbowBox = "nb:bar-gen-rainbow";
+    static constexpr const char* kRampBox = "nb:bar-gen-ramp";
+    // the fill's place in bar b's track
+    float fill_x() const { return track_x() + layout().popup_fill_x; }
+    float fill_w() const { return layout().popup_fill_w; }
+    float fill_y(int b) const { return bar_top(b) + layout().popup_fill_y; }
+    float fill_h() const { return layout().popup_fill_h; }
     static constexpr const char* kKnobBox = "nb:bar-knob";
     static constexpr int kHsbMax[3] = {359, 100, 100};
     // (Dec 10 2026) hue 0..359, saturation and brightness 0..100 to RRGGBB, and back
@@ -1111,14 +1125,13 @@ private:
         if (tap) {
             const Popup pop = popup();
             if (!gsp::inside(at_x_, at_y_, pop.x, pop.y, pop.w, pop.h)) return end_mix(act, true);
+            // (Dec 20 2026) the value runs across the fill (popup-fill-*), from its left edge to its right
             const float tx = track_x(), tw = track_w();
             for (int b = 0; b < 3; b++) {
                 const float top = bar_top(b) + layout().popup_label_y;
                 if (!gsp::inside(at_x_, at_y_, pop.pill_l, top, pop.pill_r - pop.pill_l, bar_top(b) + bar_h() - top)) continue;
                 if (b != mix_bar_) mix_bar_ = b, act.sound = Sound::Cursor;
-                float from = 0, to = 1;
-                span(b, from, to);
-                const float x0 = tx + tw * from, w = tw * (to - from);
+                const float x0 = fill_x(), w = fill_w();
                 if (at_x_ >= tx - 10 && at_x_ <= tx + tw + 10 && w > 0)
                     set_bar(act, b, int(std::lround(std::clamp((at_x_ - x0) / w, 0.0f, 1.0f) * float(kHsbMax[b]))), false);
             }
@@ -1191,34 +1204,41 @@ private:
                 out.push_back(P::text(pop.pill_l + L.popup_label_x, y + L.popup_label_y, L.popup_label_size, colors.text, name));
             }
             const int v = hsb_[b];
-            float from = 0, to = 1;
-            span(b, from, to);
             const float frac = float(v) / float(kHsbMax[b]);
-            if (picture(kBarBoxes[b])) {
-                // (Dec 10 2026) his bar: hue and brightness as they are, saturation tinted with the colour being mixed
-                Command bar = P::box(kBarBoxes[b], tx, y, tw, bh);
-                if (b == 1) bar.rgba = (rgb << 8) | 0xFF;
-                out.push_back(bar);
+            // (Dec 20 2026) his track for this bar as it is (bar-track-hue / -sat / -bright), then the game's fill in it at
+            // popup-fill-*: hue round the rainbow; saturation grey to full at this hue and brightness (white to the colour
+            // at full brightness); brightness black to this hue and saturation at full
+            if (picture(kTrackBoxes[b])) out.push_back(P::box(kTrackBoxes[b], tx, y, tw, bh));
+            else out.push_back(P::rect(tx, y, tw, bh, 0x000000A0));
+            const float fx = fill_x(), fy = fill_y(b), fw = fill_w(), fh = fill_h();
+            const uint32_t left = b == 0 ? 0 : b == 1 ? hsb_rgb(hsb_[0], 0, hsb_[2]) : 0x000000;
+            const uint32_t right = b == 0 ? 0 : b == 1 ? hsb_rgb(hsb_[0], 100, hsb_[2]) : hsb_rgb(hsb_[0], hsb_[1], 100);
+            if (b == 0 && picture(kRainbowBox)) {
+                out.push_back(P::box(kRainbowBox, fx, fy, fw, fh));
+            } else if (b != 0 && picture(kRampBox)) {
+                // a straight blend from left to right: the left colour, the ramp tinted with the right one over it
+                out.push_back(P::rect(fx, fy, fw, fh, (left << 8) | 0xFF));
+                Command ramp = P::box(kRampBox, fx, fy, fw, fh);
+                ramp.rgba = (right << 8) | 0xFF;
+                out.push_back(ramp);
             } else {
-                // drawn: hue round the rainbow; saturation grey to full at this hue and brightness; brightness black
-                // to this hue and saturation at full
                 constexpr int kSteps = 36;
-                out.push_back(P::rect(tx - 2, y - 2, tw + 4, bh + 4, 0x000000A0));
                 for (int i = 0; i < kSteps; i++) {
                     const float t = (float(i) + 0.5f) / float(kSteps);
                     const uint32_t c = b == 0 ? hsb_rgb(int(std::lround(t * 359)), 100, 100)
                                        : b == 1 ? hsb_rgb(hsb_[0], int(std::lround(t * 100)), hsb_[2])
                                                 : hsb_rgb(hsb_[0], hsb_[1], int(std::lround(t * 100)));
-                    out.push_back(P::rect(tx + tw * float(i) / kSteps, y, tw / kSteps + 0.5f, bh, (c << 8) | 0xFF));
+                    out.push_back(P::rect(fx + fw * float(i) / kSteps, fy, fw / kSteps + 0.5f, fh, (c << 8) | 0xFF));
                 }
             }
-            // the knob at the value: his bar-knob, else the black and white one
-            const float kx = tx + tw * (from + (to - from) * frac);
+            // the knob at the value (the fill's left edge 0, its right edge the top), centred on the fill: his bar-knob,
+            // else the black and white one
+            const float kx = fx + fw * frac, kcy = fy + fh / 2;
             if (picture(kKnobBox)) {
-                out.push_back(P::box(kKnobBox, kx - L.mix_knob_w / 2, y + (bh - L.mix_knob_h) / 2, L.mix_knob_w, L.mix_knob_h));
+                out.push_back(P::box(kKnobBox, kx - L.mix_knob_w / 2, kcy - L.mix_knob_h / 2, L.mix_knob_w, L.mix_knob_h));
             } else {
-                out.push_back(P::rect(kx - 4, y - 7, 8, bh + 14, 0x000000FF));
-                out.push_back(P::rect(kx - 2, y - 5, 4, bh + 10, 0xFFFFFFFF));
+                out.push_back(P::rect(kx - 4, kcy - fh / 2 - 7, 8, fh + 14, 0x000000FF));
+                out.push_back(P::rect(kx - 2, kcy - fh / 2 - 5, 4, fh + 10, 0xFFFFFFFF));
             }
             const std::string value = face(gsp::bold(std::to_string(v)), L.mix_font);
             out.push_back(P::text(pop.pill_l + L.popup_value_right - width(value, L.popup_value_size), y + (bh - L.popup_value_size) / 2,

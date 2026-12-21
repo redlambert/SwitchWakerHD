@@ -920,7 +920,36 @@ std::shared_ptr<guestmods::hud::Pixels> skin_for(const std::string& name, int w,
     return skin_file(name + ".png");
 }
 std::shared_ptr<guestmods::hud::Pixels> cursor_picture();
+// (Dec 20 2026) the colour popup's fill pictures, made here at the size drawn: "bar-gen-rainbow" (hue 0 to 359 left
+// to right, solid) and "bar-gen-ramp" (white, see-through at the left to solid at the right: tinted with a colour
+// over another it blends straight from one to the other)
+bool generated_bar(const std::string& box) {
+    return box == "nb:bar-gen-rainbow" || box == "nb:bar-gen-ramp" || box == "bar-gen-rainbow" || box == "bar-gen-ramp";
+}
+std::shared_ptr<guestmods::hud::Image> generated_bar_picture(const std::string& name, int w, int h) {
+    w = std::clamp(w, 2, 4096), h = std::clamp(h, 1, 4096);
+    auto out = std::make_shared<guestmods::hud::Image>();
+    out->width = uint32_t(w), out->height = uint32_t(h);
+    out->rgba.assign(size_t(w) * h * 4, 0);
+    const bool rainbow = name == "bar-gen-rainbow";
+    for (int x = 0; x < w; x++) {
+        const float t = float(x) / float(w - 1);
+        uint8_t px[4] = {255, 255, 255, uint8_t(std::lround(t * 255))};
+        if (rainbow) {
+            const uint32_t rgb = page::Page::hsb_rgb(int(std::lround(t * 359)), 100, 100);
+            px[0] = uint8_t(rgb >> 16), px[1] = uint8_t(rgb >> 8), px[2] = uint8_t(rgb), px[3] = 255;
+        }
+        for (int y = 0; y < h; y++) std::copy_n(px, 4, &out->rgba[(size_t(y) * w + x) * 4]);
+    }
+    static bool logged[2] = {false, false};
+    if (!logged[rainbow]) {
+        logged[rainbow] = true;
+        LOG("[appearance] %s made at %dx%d (the colour popup's bar fill)", name.c_str(), w, h);
+    }
+    return out;
+}
 bool has_skin(const std::string& box) {
+    if (generated_bar(box)) return true;  // (Dec 20 2026)
     // (Dec 9 2026) the cursor's brackets come from cursor.png (any of its size-named ones too)
     if (box.rfind("nb:cursor-", 0) == 0 || box.rfind("cursor-", 0) == 0) return cursor_picture() != nullptr;
     const std::string name = ui_skin::flip_source(box.rfind("nb:", 0) == 0 ? box.substr(3) : box);
@@ -1088,6 +1117,7 @@ void hook_skins() {
     g_look.custom = [](const std::string& box, int w, int h) -> std::shared_ptr<guestmods::hud::Image> {
         const std::string name = box.rfind("nb:", 0) == 0 ? box.substr(3) : box;
         if (name.rfind("cursor-", 0) == 0) return cursor_piece(name, w, h);  // (Dec 9 2026)
+        if (generated_bar(name)) return generated_bar_picture(name, w, h);  // (Dec 20 2026)
         bool left_right = true;
         const auto p = skin_for(ui_skin::flip_source(name, &left_right), w, h);
         if (!p) return nullptr;

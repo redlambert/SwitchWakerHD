@@ -270,3 +270,24 @@ stick 48x41, outfit-colors / -on 300x45. cursor.png: any size; its four brackets
 - A name in my-outfits.json longer than 14 (saved before) is cut to 14 when read, logged as "outfit name ... cut
   to ...", instead of the outfit being left out (left out, the next save would have dropped it from the file)
 - Not compiled here (the host test needs headers not in this zip); the test's long-name check uses kNameMax
+
+## Build 48 (Dec 20 2026): his bar tracks, the game's fill
+- His decision: three tracks of his own (bar-track-hue.png, bar-track-sat.png, bar-track-bright.png, 450 x 53 each,
+  semi-transparent black, in his edit folder's assets\ui), drawn as they are; the game draws the fill in them, no
+  picture of his over it. The fill is exactly his hex_bar_example_size.png: 420 x 17 pixels, 15 in and 18 down from
+  the track's top left. bar-knob.png (18 x 54) on the fill at the value, centred on it
+- bar-hue / bar-saturation / bar-brightness pictures are no longer drawn (span() and fill_span stay, unused)
+- The fill: hue a rainbow picture; saturation (grey at this brightness to full) and brightness (black to full) are
+  straight blends, drawn as a rect in the left colour with a ramp picture (white, alpha 0 to 255 left to right)
+  tinted with the right colour over it. Both pictures made by the port at the drawn size ("bar-gen-rainbow",
+  "bar-gen-ramp": generated_bar_picture, logged once each "made at WxH"). No banding, 2 commands a bar (the HUD's
+  1024 commands a list ruled out a rect per column)
+- The value runs across the fill: 0 at its left edge, the top at its right (taps too)
+- layout.json: popup-bar-h default 35.33 (53 px); new popup-fill-x 10, -y 12, -w 280, -h 11.33. build.py adds the fill
+  keys to his layout.json once (right after popup-bar-h) and turns popup-bar-h 30 into 35.33; the file before kept as
+  layout-before-bar-tracks.json
+- Not yet seen: whether the taller tracks need popup-bars-y / popup-bar-step / popup-label-y moved against his mockup
+- link_appearance_test: 1250 checks (the popup view with the 6 bar pictures stays within the HUD's images, none
+  refused); link_appearance_port.cpp syntax-checked
+- Also Dec 20: his layout.json and colors.json checked against build 47 and Links_Look_UI.png: all keys valid, values
+  match. The mockup's hint words have a second outer edge 0C143E the game doesn't draw (offered, not chosen)

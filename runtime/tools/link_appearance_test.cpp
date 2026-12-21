@@ -719,41 +719,65 @@ static void mixer() {
     CHECK(p.mixing() && p.tab() == pg::kColorsTab && a.changed && p.mix_value(2) == h0[2] + 10 && p.look().colour(Slot::kTunic) == shown());
     a = press(gsp::kPadL);
     CHECK(a.changed && p.mix_value(2) == h0[2]);
-    // (Dec 10 2026) his pictures: the three bars drawn whole, the saturation one tinted with the colour, hue and
-    // brightness as they are; bar-knob at each value (between 10% and 90% of the bar picture)
+    // (Dec 20 2026) his three tracks drawn as they are at the bar's place; the game's fill at popup-fill-* in each:
+    // the rainbow for hue, the left colour and the ramp tinted with the right one for saturation and brightness;
+    // bar-knob at each value across the fill, centred on it
     {
         PP::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0; };
-        PP::fill_span = [](const std::string&, float& from, float& to) { from = 0.1f, to = 0.9f; return true; };
-        int bars = 0, knobs = 0, rect_knobs = 0;
-        uint32_t tint[3] = {};
-        bool places = true;
+        int tracks = 0, rainbows = 0, ramps = 0, knobs = 0, rect_knobs = 0;
+        uint32_t ramp_tint[2] = {};
+        bool places = true, track_places = true;
+        const int h = p.mix_value(0), sv = p.mix_value(1), bv = p.mix_value(2);
         for (const auto& c : p.draw()) {
             for (int k = 0; k < 3; k++)
-                if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kBarBoxes[k]) + "@", 0) == 0) bars++, tint[k] = c.rgba;
+                if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kTrackBoxes[k]) + "@", 0) == 0) {
+                    track_places &= std::fabs(c.x - p.track_x()) < 0.01f && std::fabs(c.y - p.bar_top(k)) < 0.01f &&
+                                    std::fabs(c.w - p.track_w()) < 0.01f && std::fabs(c.h - p.bar_h()) < 0.01f;
+                    tracks++;
+                }
+            if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kRainbowBox) + "@", 0) == 0) {
+                places &= std::fabs(c.x - p.fill_x()) < 0.01f && std::fabs(c.y - p.fill_y(0)) < 0.01f && std::fabs(c.w - p.fill_w()) < 0.01f;
+                rainbows++;
+            }
+            if (c.kind == gsp::Command::Picture && c.text.rfind(std::string(PP::kRampBox) + "@", 0) == 0 && ramps < 2) {
+                places &= std::fabs(c.y - p.fill_y(ramps + 1)) < 0.01f && std::fabs(c.h - p.fill_h()) < 0.01f;
+                ramp_tint[ramps++] = c.rgba;
+            }
             if (c.kind == gsp::Command::Picture && c.text.rfind("nb:bar-knob@", 0) == 0) {
-                const float want = p.track_x() + p.track_w() * (0.1f + 0.8f * float(p.mix_value(knobs)) / float(PP::kHsbMax[knobs]));
-                places &= std::fabs(c.x + c.w / 2 - want) < 0.01f;
+                const float want = p.fill_x() + p.fill_w() * float(p.mix_value(knobs)) / float(PP::kHsbMax[knobs]);
+                places &= std::fabs(c.x + c.w / 2 - want) < 0.01f && std::fabs(c.y + c.h / 2 - (p.fill_y(knobs) + p.fill_h() / 2)) < 0.01f;
                 knobs++;
             }
             rect_knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
         }
-        CHECK(bars == 3 && knobs == 3 && rect_knobs == 0 && places);
-        CHECK(tint[0] == 0xFFFFFFFF && tint[2] == 0xFFFFFFFF && tint[1] == ((p.look().colour(Slot::kTunic) << 8) | 0xFF));
+        CHECK(tracks == 3 && track_places && rainbows == 1 && ramps == 2 && knobs == 3 && rect_knobs == 0 && places);
+        CHECK(ramp_tint[0] == ((PP::hsb_rgb(h, 100, bv) << 8) | 0xFF) && ramp_tint[1] == ((PP::hsb_rgb(h, sv, 100) << 8) | 0xFF));
+        // the fill sits where his example has it: 15 x 18 pixels into a 450 x 53 track, 420 x 17
+        CHECK(std::fabs((p.fill_x() - p.track_x()) * 1.5f - 15) < 0.01f && std::fabs((p.fill_y(0) - p.bar_top(0)) * 1.5f - 18) < 0.01f &&
+              std::fabs(p.fill_w() * 1.5f - 420) < 0.01f && std::fabs(p.fill_h() * 1.5f - 17) < 0.02f &&
+              std::fabs(p.track_w() * 1.5f - 450) < 0.01f && std::fabs(p.bar_h() * 1.5f - 53) < 0.02f);
         // the bars without bar-knob: the black and white knobs
         PP::has_picture = [](const std::string& box) { return box.rfind("nb:bar-", 0) == 0 && box != "nb:bar-knob"; };
         rect_knobs = 0;
         for (const auto& c : p.draw()) rect_knobs += c.kind == gsp::Command::Rect && c.rgba == 0xFFFFFFFF && c.w <= 4;
         CHECK(rect_knobs == 3);
-        // a tap at the hue bar's picture's 90% mark: the last hue
-        in.touch = true, in.x = p.track_x() + p.track_w() * 0.9f, in.y = p.bar_top(0) + p.bar_h() / 2;
+        // a tap at the fill's right edge: the last hue; at its left edge: 0
+        in.touch = true, in.x = p.fill_x() + p.fill_w(), in.y = p.bar_top(0) + p.bar_h() / 2;
         p.input(in);
         in.touch = false;
         p.input(in);
         CHECK(p.mix_bar() == 0 && p.mix_value(0) == 359);
+        in.touch = true, in.x = p.fill_x() + 0.5f * p.fill_w(), in.y = p.bar_top(0) + p.bar_h() / 2;
+        p.input(in);
+        in.touch = false;
+        p.input(in);
+        CHECK(p.mix_value(0) == 180);
         press(gsp::kPadDown), press(gsp::kPadDown);
         PP::has_picture = nullptr;
         PP::fill_span = nullptr;
         CHECK(ui_skin::skinnable("bar-hue") && ui_skin::skinnable("bar-saturation") && ui_skin::skinnable("bar-brightness") && ui_skin::skinnable("bar-knob"));
+        CHECK(ui_skin::skinnable("bar-track-hue") && ui_skin::skinnable("bar-track-sat") && ui_skin::skinnable("bar-track-bright") &&
+              ui_skin::whole("bar-track-sat") && ui_skin::player_only("bar-track-hue"));
         CHECK(!ui_skin::skinnable("bar-red") && ui_skin::player_only("bar-knob") && ui_skin::whole("bar-saturation") && !ui_skin::player_only("plate"));
     }
     // brightness at 2 stops at 0, then refused; Left on hue wraps round
@@ -1227,6 +1251,8 @@ static void look_images() {
                                               "outfit-colors", "outfit-colors-on", "plus", "hex-box", "hex-frame",
                                               "tab-colors-on", "tab-outfits-on", "stick",
                                               "bar-hue", "bar-saturation", "bar-brightness", "bar-knob",
+                                              // (Dec 20 2026) his tracks, and the port's fill pictures
+                                              "bar-track-hue", "bar-track-sat", "bar-track-bright", "bar-gen-rainbow", "bar-gen-ramp",
                                               // (Dec 14 2026) the colour popup
                                               "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup", "hex-box-popup",
                                               "hex-frame-popup"};
@@ -1280,7 +1306,7 @@ static void look_images() {
     CHECK(run(10) == 0);  // (Dec 14 2026) the popup over the Colors list: the list's pictures and the popup's
     size_t bars = 0;
     for (const auto& [key, box] : look.boxes) bars += key.rfind("nb:bar-", 0) == 0 && box.handle;
-    CHECK(bars == 4);  // (Dec 10 2026) hue, saturation, brightness and the knob (one size)
+    CHECK(bars == 6);  // (Dec 20 2026) the three tracks, the rainbow, the ramp (one size for both bars) and the knob
     size_t popup = 0, held = 0;
     for (const auto& [key, box] : look.boxes) {
         popup += (key.rfind("nb:hex-panel-", 0) == 0 || key.rfind("nb:darkness-", 0) == 0 || key.find("-popup:") != std::string::npos) && box.handle;

@@ -56,7 +56,10 @@ inline const std::vector<std::string>& names() {
                                                "hex-box-popup", "hex-frame-popup",
                                                // (Dec 20 2026) the overhaul: the Now Editing banner, and the plate of a
                                                // button with nothing to do (Reset with no change)
-                                               "now-editing", "plate-disabled"};
+                                               "now-editing", "plate-disabled",
+                                               // (Dec 20 2026) the colour popup's three bar tracks (his, drawn as they
+                                               // are; the game draws the fill in them)
+                                               "bar-track-hue", "bar-track-sat", "bar-track-bright"};
     return n;
 }
 inline bool skinnable(const std::string& name) {
@@ -84,7 +87,7 @@ inline bool whole(const std::string& name) {
     const std::string n = flip_source(name);
     return n == "arrow" || n == "scroll-arrow" || n == "chip" || n == "plus" || n == "button" || n == "shoulder" || n == "stick" || n.rfind("cursor-", 0) == 0 ||
            n.rfind("swatch-", 0) == 0 || n.rfind("tab-colors", 0) == 0 || n.rfind("tab-outfits", 0) == 0 || n == "now-editing" ||
-           n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob" ||
+           n == "bar-hue" || n == "bar-saturation" || n == "bar-brightness" || n == "bar-knob" || n.rfind("bar-track-", 0) == 0 ||
            popup(n);
 }
 // a picture (straight RGBA) turned round: mirrored left-right, or upside down

@@ -140,6 +140,32 @@ def save_ui_export(wwhd):
         os.makedirs(os.path.dirname(layout), exist_ok=True)
         shutil.copy2(defaults, layout)
         print("The colour page's layout file made for you to edit: %s" % layout)
+    # (Dec 20 2026) his bar tracks (450 x 53): once, a layout.json without the fill keys gets them (his example's
+    # 420 x 17 fill, 15 in and 18 down) right after popup-bar-h, and popup-bar-h 30 (the old bars) becomes 35.33 so
+    # the tracks are drawn at their own size. Nothing else in it changes; the file before is kept as
+    # layout-before-bar-tracks.json
+    if os.path.isfile(layout):
+        try:
+            with open(layout, encoding="utf-8") as f:
+                have_layout = json.load(f)
+        except Exception as e:
+            have_layout = None
+            print("Your layout.json could not be read (%s): the bar track keys were not added" % e)
+        if isinstance(have_layout, dict) and "popup-fill-x" not in have_layout:
+            shutil.copy2(layout, os.path.join(os.path.dirname(layout), "layout-before-bar-tracks.json"))
+            fill = [("popup-fill-x", 10), ("popup-fill-y", 12), ("popup-fill-w", 280), ("popup-fill-h", 11.33)]
+            out = {}
+            for k, v in have_layout.items():
+                out[k] = 35.33 if k == "popup-bar-h" and v == 30 else v
+                if k == "popup-bar-h":
+                    out.update(fill)
+            for k, v in fill:
+                out.setdefault(k, v)
+            with open(layout, "w", encoding="utf-8") as f:
+                json.dump(out, f, indent=2)
+                f.write("\n")
+            print("Your layout.json: popup-bar-h %s, popup-fill-x / -y / -w / -h added for the bar tracks (the file before: "
+                  "layout-before-bar-tracks.json)" % out.get("popup-bar-h"))
     # (Dec 20 2026) the overhaul's colours set in your colors.json (only the keys the new mockup sets; the rest of
     # yours stay), once: the file before is kept as colors-before-overhaul.json
     colors = os.path.join(g.EDIT, "assets", "ui", "colors.json")
