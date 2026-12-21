@@ -455,6 +455,13 @@ def copy_mod_files(wwhd):
         print("  the mods' levels, models and files: %d (%d new or changed)" % (len(files), copied))
 
 
+def graphics_file():
+    """the graphics make_sd.py prepared (shadercache_dksh.bin), or None when that step did not finish"""
+    path = os.path.join(SD_OUT, "shadercache_dksh.bin")
+    done = os.path.join(g.ROOT, "build", "shader-cache", "stamp.txt")  # written when the step finishes, removed when it starts
+    return path if os.path.isfile(path) and os.path.isfile(done) else None
+
+
 def build(rebuild):
     wua = sorted(glob.glob(os.path.join(g.ROOT, "rom", "*.wua")))
     if not wua:
@@ -467,12 +474,17 @@ def build(rebuild):
             last = json.load(f)
     nro = os.path.join(SD_OUT, "wwhd.nro")
     game_built = False
-    if rebuild or last.get("code") != fingerprint or not os.path.isfile(nro):
-        print("\n=== Game build (10 to 15 minutes) ===")
+    changed = rebuild or last.get("code") != fingerprint or not os.path.isfile(nro)
+    if changed or not graphics_file():
+        print("\n=== Game build (10 to 15 minutes) ===" if changed else
+              "\n=== The graphics are not prepared yet: that step runs again (the game itself is already built) ===")
         run([sys.executable, os.path.join("tools", "switch", "make_sd.py"), "--wua", wua[0]] + mod_args, "The game build")
         with open(LAST, "w") as f:
             json.dump({"code": fingerprint, "when": STAMP}, f)
         game_built = True
+        if not graphics_file():
+            print("\nWARNING: the graphics were NOT prepared (the messages above say why). The game works without them, but it "
+                  "stutters when something is drawn for the first time. Send me %s" % sys.stdout.f.name)
     else:
         print("\n=== Game build skipped: nothing that goes into wwhd.nro changed since %s ===" % last.get("when"))
 
@@ -531,6 +543,16 @@ def copy_to_card(wwhd):
         shutil.copyfile(look, os.path.join(wwhd, "dyer_look.bin"))
         print("  dyer_look.bin")
     copy_mod_files(wwhd)  # (Dec 21 2026)
+    # (Dec 21 2026) the graphics prepared on the PC. What the Switch compiled itself is in shadercache_dksh_local.bin, which
+    # is never touched
+    graphics = graphics_file()
+    if graphics:
+        dst = os.path.join(wwhd, "shadercache_dksh.bin")
+        if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(graphics) and g.read(dst) == g.read(graphics):
+            print("  shadercache_dksh.bin: already on the card")
+        else:
+            shutil.copyfile(graphics, dst)
+            print("  shadercache_dksh.bin (the prepared graphics, %.1f MB)" % (os.path.getsize(graphics) / 1e6))
     edit = os.path.join(wwhd, "mods", g.MOD_ID, "edit")
     os.makedirs(edit, exist_ok=True)
     shutil.copyfile(os.path.join(g.EDIT, "manifest.json"), os.path.join(edit, "manifest.json"))
@@ -608,6 +630,8 @@ def make_zip():
     ui = folder(os.path.join(g.EDIT, "assets", "ui"), mod + "/edit/assets/ui")
     ui += folder(os.path.join(NOTEBOOK_EDIT, "assets"), "switch/wwhd/mods/story-notebook/edit/assets")
     kit = folder(KIT_OUT, mod + "/.kit-models")
+    if graphics_file():
+        entries.append((graphics_file(), "switch/wwhd/shadercache_dksh.bin"))
     for rel, src in mod_files():
         entries.append((src, "switch/wwhd/" + rel.replace(os.sep, "/")))
     path = zip_name()

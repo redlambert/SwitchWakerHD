@@ -47,6 +47,29 @@ def wrappers(zig, out):
     return paths
 
 
+def set_aside_moved(build_dir):
+    """(this fork) CMake refuses a build folder that was made when the repository was in another folder, and the graphics
+    were then never prepared again. Such a folder is renamed (nothing in it is deleted) and a new one is made."""
+    cache = os.path.join(build_dir, "CMakeCache.txt")
+    if not os.path.isfile(cache):
+        return
+    with open(cache, encoding="utf-8", errors="replace") as f:
+        made = dict(l.rstrip("\n").split("=", 1) for l in f if l.startswith(("CMAKE_HOME_DIRECTORY:", "CMAKE_CACHEFILE_DIR:")))
+    here = {"CMAKE_HOME_DIRECTORY:INTERNAL": os.path.join(ROOT, "tools", "switch", "dksh_cache"),
+            "CMAKE_CACHEFILE_DIR:INTERNAL": os.path.abspath(build_dir)}
+
+    def same(a, b):
+        return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+    if all(same(made.get(k, v), v) for k, v in here.items()):
+        return
+    n = 1
+    while os.path.exists("%s-old%d" % (build_dir, n)):
+        n += 1
+    os.rename(build_dir, "%s-old%d" % (build_dir, n))
+    print("dksh_cache: its build folder was made when the repository was in another folder: renamed to %s-old%d, made again"
+          % (build_dir, n), file=sys.stderr, flush=True)
+
+
 def main(argv):
     dkp_arg = None
     if argv[:1] == ["--devkitpro"]:
@@ -57,6 +80,7 @@ def main(argv):
         build_switch.fail("no zig next to the pinned toolchain (%s): fetch it again (tools/toolchain/fetch.py)" % zig)
     os.chdir(ROOT)
     build_dir = os.path.join("build", "dksh_cache-pinned")
+    set_aside_moved(build_dir)
     w = wrappers(zig, os.path.join(build_dir, "zig"))
     env = build_switch.clean_env(dkp)
     # zig keeps its compiled C/C++ runtime here (inside the build folder, not the user's cache)

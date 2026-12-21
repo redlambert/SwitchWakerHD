@@ -35,3 +35,9 @@ Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together
 ## Known, not from this work
 - `tools/recomp/test_coverage.py` already failed at build 49 (link_appearance_port.cpp)
 - Unused in the dyer page: `aim_apply`, `put_all_back`
+
+## Prepared graphics (Dec 21 2026)
+- `tools/switch/dksh_cache/build.py` failed since the repository moved to D:\SwitchWaking (its CMake folder named the old
+  place), so shadercache_dksh.bin was never made; such a folder is now renamed to `-old<n>` and made again
+- build.py copies shadercache_dksh.bin to the card (it never did), runs the step again when it did not finish, and warns
+  when it fails. The console's own shadercache_dksh_local.bin is never touched
