@@ -480,6 +480,13 @@ WWHD_MODULE_LOCAL double ppc_fres(double x) { return g_host->fres(x); }
 WWHD_MODULE_LOCAL double ppc_frsqrte(double x) { return g_host->frsqrte(x); }
 #undef PPC_ENTER
 #define PPC_ENTER(a) do { if (__builtin_expect(c->preempt, 0)) g_host->preempt(c); } while (0)
+/* (this fork) ppc.h's PPC_ICALL and PPC_IJUMP remember a call site's target as its distance from the game's ppc_dispatch;
+ * the ppc_dispatch in a module is the module's own, so the second call of a site jumped to a wrong address (QoL extras
+ * crashed at start-up). A module looks its indirect targets up each time. */
+#undef PPC_ICALL
+#define PPC_ICALL(c, t) ppc_dispatch(c)
+#undef PPC_IJUMP
+#define PPC_IJUMP(c) ppc_dispatch
 """
 # (this fork) the preemption request is a byte in the Cpu (ppc.h PPC_ENTER), not upstream's g_core_preempt[core]
 
