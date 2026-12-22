@@ -28,6 +28,7 @@
 #include <unordered_map>
 
 #include "../runtime.h"
+#include "../guest_reads.h"
 #include "../write_watch.h"
 #include "../mods/content.h"
 #include "../mods/mod_stages_files.h"
@@ -394,6 +395,7 @@ HLE(coreinit, FSReadFile) {
         // the kernel writes guest memory here: write-protected texture pages would fail the read
         // (EFAULT) instead of faulting into the write tracker (write_watch.h)
         wwatch::HostWrite w(dst, (uint32_t)std::min<uint64_t>((uint64_t)size * count, 0x100000000ull - dst));
+        const guest_reads::Reading reading(dst, (uint64_t)size * count);  // (this fork) searches keep out meanwhile
         n = fread(mem::ptr(dst), 1, (size_t)size * count, f);
         // test only: WWHD_TEST_FS_MBPS=x reads at x MB/s (slow or cold storage, e.g. a phone's first
         // start; used for the ResMgr boot race, runtime/src/resmgr_sync.cpp)

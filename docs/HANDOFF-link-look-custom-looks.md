@@ -46,6 +46,12 @@ His capture (21:48): Ordon-only pieces solid black on the tunic, and the tunic's
   program named `ear_8_` in cl.sharcfb is a copy of it. Its culling box covers the whole body
 - Model builder: `tools/pc/link_model_build.py` and `sharc.py` (no game data in them). They run in /home/claude/s beside the other
   scripts of Handoff_LinkModels_Dyer_dec21.zip (build_tp.py there is the old one). Use them for Malon and the other TP Link
+- Crash while loading (23:49 and 23:50, both logs): data abort at guest 2B176000 in `link_model::clothes`'s search thread. On the
+  Switch the kernel takes a read's destination pages away until the read is done, and the search looked at a file being read.
+  Fixed (sent, not confirmed): `runtime/src/guest_reads.h`. Every host read into guest memory is inside `guest_reads::Reading`
+  (FSReadFile, the mods' file and asset reads) and whole-memory searches use `guest_reads::find` / `same`, also the older one in
+  link_appearance_port.cpp. NEVER loop over MEM2 from another thread without it. Test: `runtime/tools/guest_reads_test.cpp`
+  (`plain` shows the crash). The model is also not written to before Link is in the game (it may still be being unpacked)
 - Package 006 needs this nro; an older nro shows the black pieces as before. The pack is a game file: SD zip only, never here
 
 ## The exit popup (Dec 21 2026, sent, not confirmed in game)

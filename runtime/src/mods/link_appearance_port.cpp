@@ -32,6 +32,7 @@
 #include <thread>
 #include <vector>
 
+#include "../guest_reads.h"
 #include "../input.h"
 #include "../runtime.h"
 #include "../savestate.h"
@@ -134,13 +135,8 @@ std::atomic<int> g_scan{0};  // 0 to do, 1 running, 2 found, 3 not found
 uint64_t g_loads = ~0ull;
 
 void scan(std::array<uint8_t, 64> head) {
-    uint32_t found = 0;
-    for (uint32_t a = mem::kMem2Start; a + head.size() <= mem::kMem2End; a += kScanStep) {
-        const uint8_t* p = mem::ptr(a);
-        if (p[0] != 'F' || memcmp(p, head.data(), head.size()) != 0) continue;
-        found = a;
-        break;
-    }
+    // (Dec 21 2026) keeps out of memory a file is being read into: on the Switch only looking there ends the game
+    const uint32_t found = guest_reads::find(mem::ptr(0), mem::kMem2Start, mem::kMem2End, kScanStep, head.data(), head.size());
     if (found) LOG("[appearance] Link.bfres at %08X", found);
     g_base = found;
     g_scan.store(found ? 2 : 3, std::memory_order_release);
@@ -272,7 +268,7 @@ void apply(const Look& look) {
     int s = g_scan.load(std::memory_order_acquire);
     if (s == 1) return;
     const uint32_t base = g_base.load();
-    if (s == 2 && memcmp(mem::ptr(base), g_tex[0].m->file_head, sizeof g_tex[0].m->file_head) != 0) s = 0;
+    if (s == 2 && !guest_reads::same(mem::ptr(0), base, g_tex[0].m->file_head, sizeof g_tex[0].m->file_head)) s = 0;
     static int frame = 0, last_scan = -100000;
     frame++;
     if (s != 2) {

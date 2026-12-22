@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "../gfx/renderer.h"
+#include "../guest_reads.h"
 #include "../platform/host.h"
 #include "../runtime.h"
 #include "content.h"
@@ -150,25 +151,21 @@ void clothes(int worn) {
     const size_t head = m->file_head.size();
     int s = state.load(std::memory_order_acquire);
     if (s == 1) return;
-    if (s == 2 && memcmp(mem::ptr(base.load()), m->file_head.data(), head) != 0) s = 0, shown = -1;  // (moved, or a save state)
+    if (s == 2 && !guest_reads::same(mem::ptr(0), base.load(), m->file_head.data(), head)) s = 0, shown = -1;  // (moved, or a save state)
     if (s != 2) {
         if (s == 3 && wait-- > 0) return;
-        wait = 30;
+        wait = worn < 0 ? 120 : 15;  // (frames until the next search: few while the game still loads)
         state = 1;
         std::thread([m, head] {
-            uint32_t found = 0;
-            for (uint32_t a = mem::kMem2Start; a + head <= mem::kMem2End; a += 0x100) {
-                const uint8_t* p = static_cast<const uint8_t*>(mem::ptr(a));
-                if (p[0] != 'F' || memcmp(p, m->file_head.data(), head) != 0) continue;
-                found = a;
-                break;
-            }
+            // (keeps out of memory a file is being read into: on the Switch only looking there ends the game)
+            const uint32_t found = guest_reads::find(mem::ptr(0), mem::kMem2Start, mem::kMem2End, 0x100, m->file_head.data(), head);
+            if (found) LOG("[appearance] %s: Link.bfres found at %08X", m->name.c_str(), found);
             base = found;
             state.store(found ? 2 : 3, std::memory_order_release);
         }).detach();
         return;
     }
-    if (worn < 0 && shown >= 0) return;  // no Link now: as he was
+    if (worn < 0) return;  // no Link now: his model as it is (it may still be being unpacked)
     const bool casual = worn == 1;
     bool changed = false;
     for (const CasualOnly& p : m->casual_only) {
@@ -181,8 +178,8 @@ void clothes(int worn) {
     if (!told || shown != int(casual)) {
         size_t n = 0;
         for (const CasualOnly& p : m->casual_only) n += p.list.size() / 12;
-        LOG("[appearance] %s: %s clothes, %zu casual-only triangles %s (Link.bfres at %08X%s%s)", m->name.c_str(), casual ? "casual" : "hero's", n,
-            casual ? "shown" : "hidden", base.load(), changed ? "" : ", already so", worn < 0 ? ", no Link yet" : "");
+        LOG("[appearance] %s: %s clothes, %zu casual-only triangles %s (Link.bfres at %08X%s)", m->name.c_str(), casual ? "casual" : "hero's", n,
+            casual ? "shown" : "hidden", base.load(), changed ? "" : ", already so");
         told = true;
     }
     shown = int(casual);

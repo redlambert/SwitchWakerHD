@@ -20,6 +20,7 @@
 #include "effect_scale.h"
 #include "game_lights.h"
 #include "link_appearance.h"
+#include "../guest_reads.h"
 #include "../editor/editor_game.h"
 #include "story_native_canonical_code_id.h"
 #include "story_record_keys.h"
@@ -913,10 +914,10 @@ void svc_config_string(Cpu* c) {
 }
 void svc_malloc(Cpu* c) {c->r[3]=owner(c).heap->allocate(c->r[3]);}
 void svc_free(Cpu* c) {if(!owner(c).heap->release(c->r[3]))LOG("[guestmod:%s] invalid heap free",owner(c).id.c_str());}
-void svc_file_read(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}c->r[3]=uint32_t(owner(c).files->read(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
+void svc_file_read(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}const guest_reads::Reading reading(c->r[4],c->r[5]);c->r[3]=uint32_t(owner(c).files->read(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
 void svc_file_write(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}c->r[3]=uint32_t(owner(c).files->write(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
 // wwhd_asset_read(path, offset, buffer, size): the calling mod's own package, assets/<flat name> (guest_assets.h)
-void svc_asset_read(Cpu* c) {if(!guest_buffer_ok(c->r[5],c->r[6])){c->r[3]=UINT32_MAX;return;}auto& mod=owner(c);c->r[3]=mod.assets?uint32_t(mod.assets->read(cstr(c->r[3]),c->r[4],mem::ptr(c->r[5]),c->r[6])):UINT32_MAX;}
+void svc_asset_read(Cpu* c) {if(!guest_buffer_ok(c->r[5],c->r[6])){c->r[3]=UINT32_MAX;return;}auto& mod=owner(c);const guest_reads::Reading reading(c->r[5],c->r[6]);c->r[3]=mod.assets?uint32_t(mod.assets->read(cstr(c->r[3]),c->r[4],mem::ptr(c->r[5]),c->r[6])):UINT32_MAX;}
 // (Dec 21 2026) D-pad presses a mod's input filter took for itself (the one-press spin): the other mods don't see them
 std::atomic<uint32_t> g_dpad_taken{0};
 constexpr uint32_t kDpadBits=0x0F00;
