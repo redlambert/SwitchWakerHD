@@ -22,9 +22,9 @@
 //   (Dec 13 2026) Reset puts back the colours Link had when the page opened (no longer the game's own: the Outfits
 //   tab's first row, "Hero's Clothes", is those). Hero's Clothes is always there and can't be changed, renamed or
 //   deleted: A wears it at once (no options), it isn't saved in my-outfits.json and doesn't count toward kMaxOutfits.
-//   B on the Colors or Outfits list asks first: "Exit the custom looks menu?" with "Yes, save colors"
-//   (closes, keeps the look), "Yes, don't save colors" (closes, puts back the look the page was opened with) and
-//   "No, keep customizing" (the cursor starts there; B in the question chooses it too, so a stray B loses nothing). Touch: the tabs, rows, plates' halves, buttons and Back.
+//   (Dec 21 2026, his Links_Look_UI_EXIT.png) B on the Colors or Outfits list closes the page, keeping the look; with
+//   changes made this visit that Save would keep, a popup asks first: "You have unsaved changes!", "Save & Exit" (Save,
+//   then closes) and "Stay" (the cursor starts there; B chooses it too). Out without saving: Reset, then B. Touch: the tabs, rows, plates' halves, buttons and Back.
 //
 //   (Dec 5 2026) The colour mixer: the title says so and the tabs give way to the area being mixed; a swatch of
 //   the colour and its hex code; three bars, red, green and blue, 0 to 255 each. Up / Down choose a bar (wrapping),
@@ -93,7 +93,7 @@ struct Layout {
     float editing_x = 838.67f, editing_y = 94, editing_w = 344.67f, editing_h = 95.33f;
     float editing_label_x = 26.67f, editing_label_y = 23.4f, editing_label_size = 16, editing_label_font = 0;
     float editing_name_x = 26.67f, editing_name_y = 45, editing_name_size = 25, editing_name_w = 290, editing_name_font = 1;
-    float list_x = 862, list_w = 372, list_y = 195.24f, row_h = 47.52f, list_rows = 8;
+    float list_x = 862, list_w = 372, list_y = 219.9f, row_h = 47.52f, list_rows = 8;
     float cursor_inset_y = 2.76f;  // (Dec 20 2026) the rows' cursor this much shorter at the top and bottom
     float chip_x = 29, chip_r = 12;  // from the row's left
     float label_x = 50.5f, label_y = 15.57f, label_size = 21, label_bold_selected = 0;
@@ -116,6 +116,13 @@ struct Layout {
     // Reset plates) from the panel's top left, option-step apart
     float options_x = 854, options_y = -19.2f, option_x = 20.67f, option_y = 74.67f, option_w = 77.33f, option_h = 32,
           option_step = 89.56f;
+    // (Dec 21 2026) the exit popup, measured from his Links_Look_UI_EXIT.png (1920 x 1080 / 1.5): options-panel.png at
+    // exit-x / -y at its own size; from its top left: the words, and the first button (exit-plate.png's own size), the
+    // second exit-button-step further right; a button's word from its middle (x) and its top (y). exit-cursor 1: the
+    // cursor's brackets round the chosen button too (0, his mockup: exit-plate-on.png alone shows it)
+    float exit_x = 854, exit_y = 84, exit_text_x = 23.33f, exit_text_y = 32.2f, exit_text_size = 21;
+    float exit_button_x = 22.67f, exit_button_y = 73.33f, exit_button_w = 162.67f, exit_button_h = 38.67f, exit_button_step = 178.67f;
+    float exit_button_text_size = 16, exit_button_text_x = -1.33f, exit_button_text_y = 10.75f, exit_cursor = 0;
     // the unsaved changes count in the banner: right-aligned at unsaved-right, two lines from unsaved-y, unsaved-line apart
     float unsaved_right = 1144.67f, unsaved_y = 119.33f, unsaved_size = 13.5f, unsaved_line = 11.33f;
     // (Dec 9 2026) which font each group of texts is drawn in: 0 the game's menu (header) font, 1 its message font
@@ -128,13 +135,16 @@ struct Layout {
     // under it (hint-*-text-y: the word's top from the glyph's centre; hint-text-x: all words moved right). R: the
     // stick (stick.png at its own size, else stick-w x stick-h); B and A: the game's round button (button.png at its
     // own size, else hint-button-size) with the letter
-    float hint_r_x = 1048.33f, hint_r_y = 662.33f, hint_r_text_y = 21.87f;
+    // (Dec 21 2026) R: his bigger stick.png (78 x 74), its knob where Links_Look_UI_EXIT.png has it; hint-r-text-x: its
+    // word moved from the picture's middle (the knob is left of it)
+    float hint_r_x = 1052.67f, hint_r_y = 666.33f, hint_r_text_x = -1.67f, hint_r_text_y = 11.47f;
     float hint_b_x = 1203.67f, hint_b_y = 657.33f, hint_b_text_y = 7.53f;
     float hint_a_x = 1235, hint_a_y = 629.33f, hint_a_text_y = 6.87f;
     float hint_text_x = 0, hint_button_size = 40.67f, hint_letter_size = 18, hint_letter_y = -2;  // hint-letter-y: the letter from the glyph's centre
     // (Dec 20 2026) Save above Reset, beside the Now Editing banner: button-x / -y Reset's, button2-x / -y Save's, the
     // size of his plate pictures (152 x 56); button-text-x: the word moved from the plate's centre (its shadow is right)
-    float button_x = 1163.33f, button2_x = 1164.67f, button_y = 140, button2_y = 104, button_w = 101.33f, button_h = 37.33f;
+    // (Dec 21 2026) where Links_Look_UI_panel_no_nowwearstrip.png has them: 1730,226 and 1730,166
+    float button_x = 1153.33f, button2_x = 1153.33f, button_y = 150.67f, button2_y = 110.67f, button_w = 101.33f, button_h = 37.33f;
     float button_text_size = 16, button_text_y = 9.41f, button_text_bold = 0, button_text_x = -2.67f;
     float mix_swatch_y = 58, mix_swatch_r = 40, mix_bars_y = 150, mix_bar_h = 60;  // from list_y
     float mix_track_x = 92, mix_track_right = 70, mix_track_h = 20, mix_art_track_h = 28, mix_text_size = 22, mix_hex_size = 21;
@@ -146,7 +156,10 @@ struct Layout {
     float popup_x = 9.67f, popup_y = 0;
     // (Dec 21 2026) a Colors list longer than its rows (a custom Link model's) scrolls: a row past the list's bottom /
     // top fades to nothing over list-fade / list-fade-top; list-scroll: how fast it glides (higher: faster)
-    float list_fade = 68, list_fade_top = 34, list_scroll = 18;
+    // Alec: every listed item starts below the paper's shaded top (panel.png's first 128 pixels, under the Now Editing
+    // strip: down to 209.3 on the page). So the list starts there (list-y), a row scrolling off the top is gone before
+    // it reaches the shade, and one past the bottom before the paper ends
+    float list_fade = 34, list_fade_top = 18, list_scroll = 18;
     // the hex badge: its right edge on the pill's right edge, its top on the pill's top, moved by popup-hex-x / -y; the
     // hex code where the row's own hex code is (the row's box centre, value-text-y), moved by popup-hex-text-x / -y;
     // popup-hex-text-size 0: value-text-size
@@ -216,13 +229,20 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"outfit-dot-r", &Layout::outfit_dot_r}, {"worn-row-x", &Layout::worn_row_x}, {"worn-row-y", &Layout::worn_row_y},
         {"options-x", &Layout::options_x}, {"options-y", &Layout::options_y}, {"option-x", &Layout::option_x},
         {"option-y", &Layout::option_y}, {"option-w", &Layout::option_w}, {"option-h", &Layout::option_h},
-        {"option-step", &Layout::option_step}, {"unsaved-right", &Layout::unsaved_right}, {"unsaved-y", &Layout::unsaved_y},
+        {"option-step", &Layout::option_step},
+        {"exit-x", &Layout::exit_x}, {"exit-y", &Layout::exit_y}, {"exit-text-x", &Layout::exit_text_x},
+        {"exit-text-y", &Layout::exit_text_y}, {"exit-text-size", &Layout::exit_text_size},
+        {"exit-button-x", &Layout::exit_button_x}, {"exit-button-y", &Layout::exit_button_y},
+        {"exit-button-w", &Layout::exit_button_w}, {"exit-button-h", &Layout::exit_button_h},
+        {"exit-button-step", &Layout::exit_button_step}, {"exit-button-text-size", &Layout::exit_button_text_size},
+        {"exit-button-text-x", &Layout::exit_button_text_x}, {"exit-button-text-y", &Layout::exit_button_text_y},
+        {"exit-cursor", &Layout::exit_cursor}, {"unsaved-right", &Layout::unsaved_right}, {"unsaved-y", &Layout::unsaved_y},
         {"unsaved-size", &Layout::unsaved_size}, {"unsaved-line", &Layout::unsaved_line},
         {"tab-font", &Layout::tab_font}, {"label-font", &Layout::label_font},
         {"value-font", &Layout::value_font}, {"button-font", &Layout::button_font}, {"hint-font", &Layout::hint_font},
         {"mix-font", &Layout::mix_font},
         {"hint-size", &Layout::hint_size}, {"stick-w", &Layout::stick_w}, {"stick-h", &Layout::stick_h},
-        {"hint-r-x", &Layout::hint_r_x}, {"hint-r-y", &Layout::hint_r_y}, {"hint-r-text-y", &Layout::hint_r_text_y},
+        {"hint-r-x", &Layout::hint_r_x}, {"hint-r-y", &Layout::hint_r_y}, {"hint-r-text-x", &Layout::hint_r_text_x}, {"hint-r-text-y", &Layout::hint_r_text_y},
         {"hint-b-x", &Layout::hint_b_x}, {"hint-b-y", &Layout::hint_b_y}, {"hint-b-text-y", &Layout::hint_b_text_y},
         {"hint-a-x", &Layout::hint_a_x}, {"hint-a-y", &Layout::hint_a_y}, {"hint-a-text-y", &Layout::hint_a_text_y},
         {"hint-text-x", &Layout::hint_text_x}, {"hint-button-size", &Layout::hint_button_size}, {"hint-letter-size", &Layout::hint_letter_size},
@@ -342,14 +362,13 @@ public:
                     colors = "COLORS", outfits = "OUTFITS", wear = "Wear", worn = "Wearing", put_back = "Put back",
                     new_outfit = "Add new outfit", save_look = "Recolor", rename = "Rename", remove = "Delete",
                     keep = "Keep", delete_ask = "Delete this outfit?", select = "Choose", outfit = "Outfit";
-        // (Dec 13 2026) the question B asks on the Colors / Outfits list, and its three answers
         std::string heros_clothes = "Hero's Clothes";  // (Dec 13 2026) the fixed first outfit's name
         // (Dec 20 2026) the Now Editing banner (its name when the look is no outfit) and the button hints' words
         std::string now_editing = "NOW EDITING", new_look = "New Outfit", pick = "Pick", exit = "Exit";
         // (Dec 20 2026) the Outfits tab's banner, and the unsaved changes count ("|" breaks the line; %d the count)
         std::string now_wearing = "NOW WEARING", unsaved_one = "1 color change|is unsaved", unsaved = "%d color changes|are unsaved";
-        std::string exit_ask = "Exit the custom looks menu?", exit_save = "Yes, save colors",
-                    exit_no_save = "Yes, don't save colors", exit_stay = "No, keep customizing";
+        // (Dec 21 2026) the exit popup's words and its two buttons (his Links_Look_UI_EXIT.png)
+        std::string exit_unsaved = "You have unsaved changes!", save_and_exit = "Save & Exit", exit_stay = "Stay";
         std::string channels[3] = {"Color Hue", "Saturation", "Brightness"};  // (Dec 14 2026) "Color Hue": his mockup
     } texts;
     // (Dec 6 2026) the page's colours (RRGGBBAA): the player's assets/ui/colors.json sets them (link_appearance_port.cpp);
@@ -403,7 +422,7 @@ public:
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
         mixing_ = false, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
         menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
-        quitting_ = false, quit_option_ = kQuitStay, save_ask_ = false;
+        quitting_ = false, quit_option_ = kQuitStay, save_ask_ = quit_save_ = false;
         // (Dec 20 2026) the outfit worn: kept from the last time when the look is still what it was then (changes to
         // it unsaved), else the outfit the look is (-1: none, "New Outfit")
         const bool same = worn_ >= 0 && size_t(worn_) < outfits.size() && worn_name_ == outfits[size_t(worn_)].name && now == left_look_;
@@ -433,8 +452,21 @@ public:
         for (int k = 0; k < kMaxSlots; k++) n += shown_colour(look_, Slot(k)) != shown_colour(outfits[size_t(w)].look, Slot(k));
         return n;
     }
-    // (Dec 13 2026) the exit question (B on the list): shown, and which answer the cursor is on
-    static constexpr int kQuitSave = 0, kQuitNoSave = 1, kQuitStay = 2, kQuitOptions = 3;
+    // (Dec 21 2026) the exit popup (B on the list): shown, which button is chosen, and where button k is
+    static constexpr int kQuitSave = 0, kQuitStay = 1, kQuitOptions = 2;
+    static float quit_bx(int k) { return layout().exit_x + layout().exit_button_x + layout().exit_button_step * float(k); }
+    static float quit_by() { return layout().exit_y + layout().exit_button_y; }
+    // (Dec 21 2026, Alec: always what the button does right now) the words under A and B: the lists Pick / Exit, the exit
+    // popup Pick / Stay, an outfit's options and the delete question Pick / Back, the colour popup OK / Back
+    const std::string& a_word() const { return mixing_ ? texts.ok : texts.pick; }
+    const std::string& b_word() const { return quitting_ ? texts.exit_stay : mixing_ || menu_ >= 0 ? texts.back : texts.exit; }
+    // whether B asks: a colour shown changed since the page opened, the worn outfit doesn't have it, and Save would keep
+    // it (a colour set to what it already was is no change, as in the banner's count)
+    bool asks_on_exit() const {
+        bool changed = false;
+        for (int k = 0; k < kMaxSlots && !changed; k++) changed = shown_colour(look_, Slot(k)) != shown_colour(before_, Slot(k));
+        return changed && can_save() && (worn() < 0 || unsaved() > 0);
+    }
     bool quitting() const { return quitting_; }
     int quit_option() const { return quit_option_; }
     // (Dec 5 2026) the colour mixer: open, which bar (0 red, 1 green, 2 blue; (Dec 6 2026) kMixButtons: the buttons
@@ -476,7 +508,7 @@ public:
         Action act;
         const int asked = asking_, index = ask_index_;
         asking_ = kAskNone, ask_index_ = -1;
-        struct Clear { bool& b; ~Clear() { b = false; } } clear{save_ask_};
+        struct Clear { bool &a, &b; ~Clear() { a = b = false; } } clear{save_ask_, quit_save_};
         const size_t a = text.find_first_not_of(' '), b = text.find_last_not_of(' ');
         const std::string name = a == std::string::npos ? std::string() : utf8_prefix(text.substr(a, b - a + 1), kNameMax);
         if (!open_ || !ok || name.empty() || asked == kAskNone) {
@@ -498,6 +530,7 @@ public:
             outfits[size_t(index)].name = name;
         }
         act.outfits_changed = true, act.sound = Sound::Decide;
+        if (quit_save_) quitting_ = false, close(act, true);  // (Dec 21 2026) Save & Exit: saved, now out
         return act;
     }
 
@@ -635,37 +668,38 @@ public:
             out.push_back(P::text(cx - width(text, size) / 2, b.y + L.tab_text_y * b.scale + (want - size) / 2, size, ink, text));
         }
         // a scrolling Colors list is drawn first: its rows slide under the banner
-        const bool scrolls = !quitting_ && tab_ == kColorsTab && rows() > shown_rows();
+        const bool scrolls = tab_ == kColorsTab && rows() > shown_rows();
         if (scrolls) draw_colors(out, mixing_);
         editing_banner(out);
         if (scrolls) {}
-        else if (quitting_) draw_quit(out);
         else if (tab_ == kColorsTab) draw_colors(out, mixing_);
         else draw_outfits(out);
-        button_hints(out);
+        const bool options = tab_ == kOutfitsTab && menu_ >= 0 && size_t(menu_) < outfits.size() && !quitting_;
+        if (!quitting_ && !mixing_ && !options) button_hints(out);  // (a popup draws them over its darkness)
         // Save and Reset (Dec 20 2026: beside the Now Editing banner, Save above)
         for (int b = 0; b < 2; b++) {
-            const bool on = !quitting_ && !mixing_ && row_ == kButtonsRow && button_ == b;
+            const bool on = !mixing_ && row_ == kButtonsRow && button_ == b;
             bottom_button(out, b, on, b == kResetButton ? texts.reset : texts.done);
         }
         // (Dec 14 2026) the colour popup over the page, the page darkened under it
         if (mixing_) {
             draw_popup(out);
+            button_hints(out);
             return out;
         }
         // (Dec 20 2026) an outfit's options: likewise, with their own cursor
-        if (tab_ == kOutfitsTab && menu_ >= 0 && size_t(menu_) < outfits.size() && !quitting_) {
+        if (options) {
             draw_options(out);
+            button_hints(out);
             return out;
         }
         // the cursor: the game's brackets around the row or button chosen
         const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
-        if (quitting_)
-            cursor(out, kRowX + 40 - k, quit_y(quit_option_) + 4 - k, kRowW - 80 + 2 * k, kRowH - 8 + 2 * k);
-        else if (row_ == kButtonsRow)
+        if (row_ == kButtonsRow)
             cursor(out, button_x(button_) - k, button_y(button_) - k, kButtonW + 2 * k, kButtonH + 2 * k);
         else
             cursor(out, kRowX - k, row_y(row_ - top_) + L.cursor_inset_y - k, kRowW + 2 * k, row_h() - 2 * L.cursor_inset_y + 2 * k);
+        if (quitting_) draw_quit(out);  // (Dec 21 2026) over it all
         return out;
     }
     // (Dec 9 2026) the hex code of a colour, "#RRGGBB"
@@ -700,7 +734,8 @@ public:
     Popup popup() const {
         const Layout& L = layout();
         Popup p;
-        p.above = 2 * (row_ - top_) >= std::min(shown_rows(), rows());
+        // (Dec 21 2026) one row earlier than half way (Tunic too): below it the panel now ends over the A hint
+        p.above = 2 * (row_ - top_) + 2 >= std::min(shown_rows(), rows());
         p.box = p.above ? kPopupAbove : kPopupBelow;
         p.art = picture(p.box);
         // the defaults: Alec's hex-panel-popup.png (611 x 455) at 1.5
@@ -815,6 +850,7 @@ private:
     bool quitting_ = false;
     int quit_option_ = kQuitStay;
     bool save_ask_ = false;  // (Dec 20 2026) the name asked for came from Save
+    bool quit_save_ = false;  // (Dec 21 2026) from Save & Exit: the page closes once it is named
     // (Dec 20 2026) the outfit worn, the one worn when the page opened, and (from the last closing) its name and the look
     // left on Link, to know at the next opening whether it is still worn
     int worn_ = -1, open_worn_ = -1;
@@ -822,57 +858,92 @@ private:
     float glide_ = 0;  // (Dec 21 2026) the row at the Colors list's top as drawn, on its way to top_
     Look left_look_;
 
-    // (Dec 13 2026) B on the list: the exit question, the cursor on "No, keep customizing"
+    // (Dec 21 2026) B on the list: straight out when nothing this visit changed is unsaved, else the exit popup, "Stay" chosen
     Action& ask_quit(Action& act) {
+        if (!asks_on_exit()) {
+            close(act, true), act.sound = Sound::Cancel;
+            return act;
+        }
         quitting_ = true, quit_option_ = kQuitStay, act.sound = Sound::Decide;
         return act;
     }
     void stay(Action& act) { quitting_ = false, act.sound = Sound::Cancel; }
+    // Save & Exit: what Save does, then the page closes. With his own outfit worn, written over it; with Hero's Clothes or
+    // none worn, a new outfit: the keyboard asks its name first (named() closes; cancelled: back to the popup)
     Action& pick_quit(Action& act) {
-        if (quit_option_ == kQuitSave) return quitting_ = false, close(act, true);
-        if (quit_option_ == kQuitNoSave) return quitting_ = false, close(act, false);
-        stay(act);
-        return act;
+        if (quit_option_ != kQuitSave) {
+            stay(act);
+            return act;
+        }
+        save_look(act);
+        if (asking_ != kAskNone) {
+            quit_save_ = true;
+            return act;
+        }
+        quitting_ = false;
+        return close(act, true);
     }
-    // the answers' rows: the question in the list's first row, an answer per row below it
-    static float quit_y(int k) { return list_y(1 + k); }
     Action& quit_input(Action& act, const Input& in, uint32_t pressed, uint32_t fire) {
         if (pressed & gsp::kPadB) {
-            stay(act);  // B never loses the colours: it is "No, keep customizing"
+            stay(act);  // B never loses the colours: it is "Stay"
             return act;
         }
         if (pressed & gsp::kPadA) return pick_quit(act);
-        if (fire & (gsp::kPadUp | gsp::kPadDown)) {
-            quit_option_ = (quit_option_ + ((fire & gsp::kPadUp) ? kQuitOptions - 1 : 1)) % kQuitOptions;
-            act.sound = Sound::Cursor;
-        }
+        if (fire & (gsp::kPadLeft | gsp::kPadRight)) quit_option_ = 1 - quit_option_, act.sound = Sound::Cursor;
         if (in.touch && !touch_) down_x_ = in.x, down_y_ = in.y;
         if (in.touch) at_x_ = in.x, at_y_ = in.y;
         const bool tap = !in.touch && touch_ && gsp::near(at_x_, at_y_, down_x_, down_y_, gsp::kTapSlop);
         touch_ = in.touch;
         if (tap)
             for (int k = 0; k < kQuitOptions; k++)
-                if (gsp::inside(at_x_, at_y_, kRowX, quit_y(k), kRowW, kRowH)) {
+                if (gsp::inside(at_x_, at_y_, quit_bx(k), quit_by(), layout().exit_button_w, layout().exit_button_h)) {
                     quit_option_ = k;
                     return pick_quit(act);
                 }
         return act;
     }
-    // the question in the list's place: its words centred in the first row, the answers as plates below
+    // darkness-overlay.png over the window (without it: half black)
+    void darken(std::vector<Command>& out) const {
+        const Layout& L = layout();
+        PictureShape dim;
+        if (picture(kPopupDim) && picture_shape && picture_shape(kPopupDim, dim) && dim.w > 0 && dim.h > 0)
+            out.push_back(gsp::Page::box(kPopupDim, L.window_x, L.window_y, dim.w, dim.h));
+        else
+            out.push_back(gsp::Page::rect(L.window_x, L.window_y, L.window_w, L.window_h, 0x00000080));
+    }
+    // (Dec 21 2026) the exit popup (his Links_Look_UI_EXIT.png): the page as it was with its cursor, darkened; the button
+    // hints over the darkness; options-panel.png at exit-x / -y at its own size with the words and the two buttons on
+    // exit-plate / exit-plate-on (the chosen one; without them plate / plate-on)
     void draw_quit(std::vector<Command>& out) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        const std::string ask = face(texts.exit_ask, L.label_font);
-        const float ask_size = fit(ask, L.label_size, kRowW - 16);
-        out.push_back(P::text(kRowX + (kRowW - width(ask, ask_size)) / 2, list_y(0) + L.label_y, ask_size, colors.text, ask));
-        rule(out, list_y(1));
+        darken(out);
+        button_hints(out);
+        float pw = 587 / 1.5f, ph = 204 / 1.5f;
+        PictureShape got;
+        if (picture("nb:options-panel")) {
+            if (picture_shape && picture_shape("nb:options-panel", got) && got.w > 0 && got.h > 0) pw = got.w, ph = got.h;
+            out.push_back(P::box("nb:options-panel", L.exit_x, L.exit_y, pw, ph));
+        } else {
+            out.push_back(P::rect(L.exit_x, L.exit_y, pw, ph, 0xD3C2A4FF));
+        }
+        const std::string ask = face(texts.exit_unsaved, L.label_font);
+        const float as = fit(ask, L.exit_text_size, pw - 2 * L.exit_text_x);
+        out.push_back(P::text(L.exit_x + L.exit_text_x, L.exit_y + L.exit_text_y + (L.exit_text_size - as) / 2, as, colors.text, ask));
         for (int k = 0; k < kQuitOptions; k++) {
-            const std::string& label = k == kQuitSave ? texts.exit_save : k == kQuitNoSave ? texts.exit_no_save : texts.exit_stay;
-            const float y = quit_y(k);
-            out.push_back(P::box(k == quit_option_ ? "nb:plate-on" : "nb:plate", kRowX + 40, y + 4, kRowW - 80, kRowH - 8));
-            const std::string t = face(label, L.button_font);
-            const float size = fit(t, L.label_size, kRowW - 96);
-            out.push_back(P::text(kRowX + (kRowW - width(t, size)) / 2, y + L.label_y + (L.label_size - size) / 2, size, colors.button, t));
+            const bool on = k == quit_option_;
+            const char* pic = on ? (picture("nb:exit-plate-on") ? "nb:exit-plate-on" : "nb:plate-on")
+                                 : (picture("nb:exit-plate") ? "nb:exit-plate" : "nb:plate");
+            out.push_back(P::box(pic, quit_bx(k), quit_by(), L.exit_button_w, L.exit_button_h));
+            const std::string& word = k == kQuitSave ? texts.save_and_exit : texts.exit_stay;
+            const std::string t = face(L.button_text_bold > 0.5f ? edged(gsp::bold(word), colors.button_outline) : word, L.button_font);
+            const float size = fit(t, L.exit_button_text_size, L.exit_button_w - 16);
+            out.push_back(P::text(quit_bx(k) + (L.exit_button_w - width(t, size)) / 2 + L.exit_button_text_x,
+                                  quit_by() + L.exit_button_text_y + (L.exit_button_text_size - size) / 2, size, colors.button, t));
+        }
+        if (L.exit_cursor > 0.5f) {
+            const float k = 4 + 2.0f + 2.0f * std::sin(time_ * 6.2831853f * 0.9f);
+            cursor(out, quit_bx(quit_option_) - k, quit_by() - k, L.exit_button_w + 2 * k, L.exit_button_h + 2 * k);
         }
     }
 
@@ -1192,11 +1263,7 @@ private:
     void draw_options(std::vector<Command>& out) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        PictureShape dim;
-        if (picture(kPopupDim) && picture_shape && picture_shape(kPopupDim, dim) && dim.w > 0 && dim.h > 0)
-            out.push_back(P::box(kPopupDim, L.window_x, L.window_y, dim.w, dim.h));
-        else
-            out.push_back(P::rect(L.window_x, L.window_y, L.window_w, L.window_h, 0x00000080));
+        darken(out);
         const OptionsBox b = options_box();
         if (picture("nb:options-panel")) out.push_back(P::box("nb:options-panel", b.x, b.y, b.w, b.h));
         else out.push_back(P::rect(b.x, b.y, b.w, b.h, 0xD3C2A4FF));
@@ -1587,7 +1654,7 @@ private:
                 const float sz = r * 1.1f;
                 out.push_back(P::text(cx - width(gsp::bold("R"), sz) / 2, cy - sz / 2, sz, colors.stick_letter, gsp::bold("R")));
             }
-            word(cx, cy, L.hint_r_text_y, texts.turn);
+            word(cx + L.hint_r_text_x, cy, L.hint_r_text_y, texts.turn);
         }
         // B, then A (A is drawn last: its word over B's glyph where they meet)
         for (int a = 0; a < 2; a++) {
@@ -1604,7 +1671,7 @@ private:
                 const float g = L.hint_button_size;
                 out.push_back(P::text(cx - g / 2, cy - g / 2, g, gsp::kWhite, a ? story_notebook::font::kGlyphA : story_notebook::font::kGlyphB));
             }
-            word(cx, cy, a ? L.hint_a_text_y : L.hint_b_text_y, a ? texts.pick : texts.exit);
+            word(cx, cy, a ? L.hint_a_text_y : L.hint_b_text_y, a ? a_word() : b_word());
         }
     }
     // (Dec 6 2026) the arrows: the player's arrow picture (it points right; the left one is it mirrored), else lines

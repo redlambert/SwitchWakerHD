@@ -315,46 +315,105 @@ static void page() {
     press(gsp::kPadRight);
     press(gsp::kPadA);
     CHECK(!p.mixing() && p.look().colour(Slot::kTunic) != 0xE52B36);
-    // (Dec 13 2026) B asks first: "Exit the custom looks menu?", the cursor on "No, keep customizing"; nothing
-    // changes until an answer
+    // (Dec 21 2026) B with changes unsaved asks first: "You have unsaved changes!", "Stay" chosen; nothing changes yet
     const Look mixed = p.look();
     a = press(gsp::kPadB);
     CHECK(p.quitting() && p.quit_option() == pg::Page::kQuitStay && !a.closed && !a.changed && p.is_open());
     CHECK(a.sound == Sound::Decide && p.look() == mixed);
     {
-        bool asked = false;
-        for (const auto& c : p.draw()) asked |= c.text.find(p.texts.exit_ask) != std::string::npos;
-        CHECK(asked);
+        // the page stays drawn, darkened; the hints, the panel, the words and both buttons over the darkness
+        const auto d = p.draw();
+        size_t dim = 0, ask = 0, save = 0, stay = 0, hint = 0, hints = 0, areas = 0;
+        for (size_t i = 0; i < d.size(); i++) {
+            const auto& c = d[i];
+            if (c.kind == gsp::Command::Rect && c.rgba == 0x00000080) dim = i;
+            if (c.kind != gsp::Command::Text) continue;
+            if (c.text.find("You have unsaved changes!") != std::string::npos) ask = i;
+            if (c.text.find("Save & Exit") != std::string::npos) save = i;
+            if (c.text.find("Stay") != std::string::npos) stay = i;
+            if (c.text.find(p.texts.turn) != std::string::npos) hint = i, hints++;
+            areas += c.text.find("Trousers") != std::string::npos;
+        }
+        CHECK(p.a_word() == "Pick" && p.b_word() == "Stay");  // (what A and B do now)
+        CHECK(dim && hint > dim && ask > hint && save > ask && stay > save && hints == 1 && areas == 1);
     }
-    // B in the question is "No, keep customizing": the colours stay, the page open on the same row
+    // B in the popup is "Stay": the colours stay, the page open on the same row
     a = press(gsp::kPadB);
     CHECK(!p.quitting() && !a.closed && p.is_open() && p.look() == mixed && p.row() == int(Slot::kTunic));
     CHECK(a.sound == Sound::Cancel);
-    // A on "No, keep customizing" too
+    // A on "Stay" too
     press(gsp::kPadB);
     a = press(gsp::kPadA);
     CHECK(!p.quitting() && !a.closed && p.look() == mixed);
-    // Up / Down go round the three answers; the list underneath doesn't move
+    CHECK(p.a_word() == "Pick" && p.b_word() == "Exit");
+    // Left / Right go between the two; Up / Down and L / R do nothing, the list underneath doesn't move
     press(gsp::kPadB);
-    press(gsp::kPadDown);
+    press(gsp::kPadLeft);
     CHECK(p.quit_option() == pg::Page::kQuitSave && p.row() == int(Slot::kTunic));
-    press(gsp::kPadUp);
+    press(gsp::kPadLeft);
     CHECK(p.quit_option() == pg::Page::kQuitStay);
-    press(gsp::kPadUp);
-    CHECK(p.quit_option() == pg::Page::kQuitNoSave);
-    // L / R don't switch tabs behind the question
-    press(gsp::kPadR);
-    CHECK(p.tab() == pg::kColorsTab && p.quitting());
-    // "Yes, don't save colors": back to the look the page was opened with
+    press(gsp::kPadUp), press(gsp::kPadR);
+    CHECK(p.quit_option() == pg::Page::kQuitStay && p.tab() == pg::kColorsTab && p.quitting());
+    // Save & Exit with none worn: the name is asked; cancelled: the popup again, nothing saved
+    CHECK(p.worn() < 0);
+    press(gsp::kPadRight);
     a = press(gsp::kPadA);
-    CHECK(a.closed && !a.keep && a.changed && p.look() == start && !p.is_open() && !p.quitting());
-    // "Yes, save colors": closes and keeps the colours
+    CHECK(a.ask_name && !a.closed && p.asking());
+    a = p.named(false, "");
+    CHECK(!a.closed && !a.outfits_changed && p.quitting() && !p.asking() && p.is_open() && p.look() == mixed);
+    // named: a new outfit, and out with the look kept
+    press(gsp::kPadA);
+    a = p.named(true, "Mixed");
+    CHECK(a.closed && a.keep && a.outfits_changed && !a.changed && !p.is_open() && !p.quitting());
+    CHECK(p.look() == mixed && p.outfits.back().name == "Mixed" && p.outfits.back().look == mixed);
+    // his outfit worn and changed: Save & Exit writes over it, no name asked
     p.open(mixed);
     in.buttons = 0, p.input(in);
-    press(gsp::kPadB), press(gsp::kPadUp), press(gsp::kPadUp);
-    CHECK(p.quit_option() == pg::Page::kQuitSave);
+    CHECK(p.worn() == int(p.outfits.size()) - 1);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
+    const Look again = p.look();
+    CHECK(again != mixed && p.asks_on_exit());
+    press(gsp::kPadB), press(gsp::kPadLeft);
     a = press(gsp::kPadA);
-    CHECK(a.closed && a.keep && p.look() == mixed && !p.is_open());
+    CHECK(a.closed && a.keep && a.outfits_changed && !a.ask_name && p.outfits.back().look == again && p.look() == again);
+    // nothing changed: B closes at once, the look kept
+    p.open(again);
+    in.buttons = 0, p.input(in);
+    a = press(gsp::kPadB);
+    CHECK(a.closed && a.keep && !a.changed && !p.quitting() && p.look() == again);
+    // out without saving: Reset, then B
+    p.open(again);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
+    CHECK(p.asks_on_exit());
+    press(gsp::kPadUp);
+    CHECK(p.button() == pg::kResetButton);
+    press(gsp::kPadA);
+    a = press(gsp::kPadB);
+    CHECK(a.closed && p.look() == again && p.outfits.back().look == again);
+    // a full list and none worn: nothing Save could do, so B closes at once and the colours stay on Link
+    p.outfits.clear();
+    while (int(p.outfits.size()) < pg::kMaxOutfits) p.outfits.push_back({"More", again});
+    p.open(start);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA);
+    const Look full = p.look();
+    CHECK(full != start);
+    a = press(gsp::kPadB);
+    CHECK(a.closed && a.keep && p.look() == full);
+    // touch: a tap on Save & Exit
+    p.outfits.clear();
+    p.open(start);
+    in.buttons = 0, p.input(in);
+    press(gsp::kPadA), press(gsp::kPadRight), press(gsp::kPadA), press(gsp::kPadB);
+    CHECK(p.quitting());
+    in.touch = true, in.x = pg::Page::quit_bx(0) + 20, in.y = pg::Page::quit_by() + 10;
+    p.input(in);
+    in.touch = false;
+    a = p.input(in);
+    CHECK(a.ask_name && p.quit_option() == pg::Page::kQuitSave);
+    p.named(false, "");
+    p.outfits.clear();
     // the question is gone when the page opens again
     p.open(start);
     CHECK(!p.quitting());
@@ -462,12 +521,12 @@ static void page() {
         CHECK(window && cursor && tabs == 2 && plates == 2 && colors && outfits_tab && done && !back_right);
         CHECK(texts >= unsigned(la::kSlots) * 2 + 6);
     }
-    // (Dec 9 2026, Custom Looks) no Back prompt to tap: B asks (Dec 13 2026), "Yes, don't save colors" puts back
+    // (Dec 9 2026, Custom Looks) no Back prompt to tap: B (Dec 21 2026: nothing changed, straight out)
+    p.open(Look{});
+    in.buttons = 0, p.input(in);
+    CHECK(!p.asks_on_exit());
     a = press(gsp::kPadB);
-    CHECK(!a.closed && p.quitting());
-    press(gsp::kPadUp);
-    a = press(gsp::kPadA);
-    CHECK(a.closed && !a.keep);
+    CHECK(a.closed && a.keep);
     // (this fork) outfits on their own tab: A wears one (refused when already worn), its plate lit; the tab opens on
     // the outfit worn; a changed area makes the look no outfit's
     pg::Outfit teal{"Teal", {}}, shadow{"Shadow", {}};
@@ -531,9 +590,8 @@ static void page() {
     in.touch = false;
     a = p.input(in);
     CHECK(a.changed && p.look() == teal.look && p.menu() == -1);
-    press(gsp::kPadB), press(gsp::kPadUp);  // the exit question: "Yes, don't save colors"
-    a = press(gsp::kPadA);
-    CHECK(a.closed && p.look().empty());
+    a = press(gsp::kPadB);  // (Dec 21 2026) an outfit put on is nothing unsaved: straight out, wearing it
+    CHECK(a.closed && a.keep && p.look() == teal.look);
     outfit_edits();
     // many outfits scroll: the 10th is reachable and drawn, the 1st no longer
     p.outfits.clear();
@@ -679,9 +737,9 @@ static void outfit_edits() {
     p.open(blue);
     in.buttons = 0, p.input(in);
     press(gsp::kPadR), press(gsp::kPadA), press(gsp::kPadLeft), press(gsp::kPadA);
-    CHECK(p.confirming());
+    CHECK(p.confirming() && p.b_word() == "Back");
     a = press(gsp::kPadB);
-    CHECK(!p.confirming() && p.menu() == 0 && !a.closed);
+    CHECK(!p.confirming() && p.menu() == 0 && !a.closed && p.a_word() == "Pick" && p.b_word() == "Back");
     a = press(gsp::kPadB);
     CHECK(p.menu() == -1 && !a.closed && p.is_open());
     // (Dec 20 2026) Hero's Clothes: its options too, only Wear enabled (Recolor, Rename and Delete disabled)
@@ -860,7 +918,7 @@ static void mixer() {
         q.input(in);
         auto qpress = [&](uint32_t b) { in.buttons = b; pg::Action r = q.input(in); in.buttons = 0; q.input(in); return r; };
         qpress(gsp::kPadA);
-        CHECK(q.mixing() && q.mix_value(2) == 2);
+        CHECK(q.mixing() && q.mix_value(2) == 2 && q.a_word() == "OK" && q.b_word() == "Back");
         CHECK(qpress(gsp::kPadLeft).sound == Sound::Change && q.mix_value(0) == 359);  // grey: the hue moves, the colour doesn't
         CHECK(q.look().colour(Slot::kHair) == 0x050505);
         qpress(gsp::kPadDown), qpress(gsp::kPadDown);
@@ -920,7 +978,7 @@ static void mixer() {
             hue |= c.kind == gsp::Command::Text && c.text.find("Hue") != std::string::npos;
             sat |= c.kind == gsp::Command::Text && c.text.find("Saturation") != std::string::npos;
             bri |= c.kind == gsp::Command::Text && c.text.find("Brightness") != std::string::npos;
-            ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos;
+            ok |= c.kind == gsp::Command::Text && c.text.find("OK") != std::string::npos && c.y < pg::layout().hint_a_y;  // (not A's hint)
             put_back |= c.kind == gsp::Command::Text && c.text.find("Put back") != std::string::npos;
             title |= c.kind == gsp::Command::Text && c.text.find("Custom Looks") != std::string::npos;
             mix_title |= c.kind == gsp::Command::Text && c.text.find("Mix color") != std::string::npos;
@@ -932,12 +990,12 @@ static void mixer() {
     names = hue && sat && bri;
     // (Dec 20 2026) no "Custom Looks" title any more
     CHECK(rects >= 3 * 36 && hexes == 2 && names && !title && !mix_title && !ok && !put_back && dim && area_after_dim);
-    // the popup on the Tunic row (row 3) opens below it, its pill centred on the row; Undershirt's (row 4) above it
+    // the popup on the Tunic row (row 3) opens above it (Dec 21 2026), clear of the A hint, its pill centred on the row
     {
         const auto pop = p.popup();
         const float row_cy = pg::list_y(int(Slot::kTunic)) + pg::kRowH / 2;
-        CHECK(!pop.above && std::fabs((pop.pill_t + pop.pill_b) / 2 - row_cy) < 0.01f && pop.panel_t > pop.pill_b);
-        CHECK(std::string(pop.box) == PP::kPopupBelow && p.bar_top(0) > pop.panel_t && p.bar_top(2) + p.bar_h() < pop.panel_b);
+        CHECK(pop.above && std::fabs((pop.pill_t + pop.pill_b) / 2 - row_cy) < 0.01f && pop.panel_b < pop.pill_t);
+        CHECK(std::string(pop.box) == PP::kPopupAbove && p.bar_top(0) > pop.panel_t && p.bar_top(2) + p.bar_h() < pop.panel_b);
     }
     // drawn bars: the hue bar round the rainbow (its first step a red), saturation from grey, brightness from black
     {
@@ -1334,7 +1392,7 @@ static void look_images() {
                                               "bar-hue", "bar-saturation", "bar-brightness", "bar-knob",
                                               // (Dec 20 2026) his tracks, and the port's fill pictures
                                               "bar-track-hue", "bar-track-sat", "bar-track-bright", "bar-gen-rainbow", "bar-gen-ramp",
-                                              "worn-row", "options-panel", "plate-disabled", "now-editing",
+                                              "worn-row", "options-panel", "plate-disabled", "now-editing", "exit-plate", "exit-plate-on",
                                               // (Dec 14 2026) the colour popup
                                               "darkness-overlay", "hex-panel-popup", "hex-panel-above-popup", "hex-box-popup",
                                               "hex-frame-popup"};
@@ -1406,6 +1464,18 @@ static void look_images() {
     CHECK(kept < look.boxes.size());
     in_page(p, gsp::kPadB);
     CHECK(run(10) == 0);
+    // (Dec 21 2026) the exit popup over the Colors list
+    in_page(p, gsp::kPadA), in_page(p, gsp::kPadUp), in_page(p, gsp::kPadLeft), in_page(p, gsp::kPadA), in_page(p, gsp::kPadB);  // (brightness: hue shows nothing on grey)
+    CHECK(p.quitting() && run(40) == 0);
+    in_page(p, gsp::kPadLeft);
+    CHECK(run(10) == 0);
+    {
+        int plate = 0, on = 0, panel = 0;
+        for (const auto& c : p.draw())
+            plate += c.text.rfind("nb:exit-plate@", 0) == 0, on += c.text.rfind("nb:exit-plate-on@", 0) == 0, panel += c.text.rfind("nb:options-panel@", 0) == 0;
+        CHECK(plate == 1 && on == 1 && panel == 1);
+    }
+    CHECK(ui_skin::skinnable("exit-plate") && ui_skin::whole("exit-plate-on"));
     // new menu art: the boxes' images go back to the store
     look.forget_boxes();
     CHECK(look.boxes.empty());
@@ -1544,7 +1614,7 @@ static void custom_model() {
         press(gsp::kPadA);
         const auto pop = p.popup();
         const float cy = pg::list_y(from_top) + pg::kRowH / 2;
-        CHECK(p.mixing() && pop.above == (from_top >= 4) && std::fabs((pop.pill_t + pop.pill_b) / 2 - cy) < 0.01f && std::string(pop.box) == (pop.above ? pg::Page::kPopupAbove : pg::Page::kPopupBelow));
+        CHECK(p.mixing() && pop.above == (from_top >= 3) && std::fabs((pop.pill_t + pop.pill_b) / 2 - cy) < 0.01f && std::string(pop.box) == (pop.above ? pg::Page::kPopupAbove : pg::Page::kPopupBelow));
         CHECK(pop.y > -1 && pop.y + pop.h < 721);
         press(gsp::kPadB);
         CHECK(!p.mixing());
@@ -1566,7 +1636,7 @@ static void custom_model() {
     for (int i = 0; i < 8; i++) press(gsp::kPadDown);  // row 14, rows 7.. shown
     for (int i = 0; i < 8; i++) press(gsp::kPadUp);    // back up to row 6: now the first shown
     side(0);
-    // drawn: 8 full rows; the next one faded, none solid past the list, long names smaller and clear of the box
+    // drawn: 8 full rows and nothing past the list (Dec 21 2026: the next one no longer peeks), long names smaller and clear of the box
     auto drawn = [&](const std::string& n) -> const gsp::Command* {
         static std::vector<gsp::Command> d;
         d = p.draw();
@@ -1575,12 +1645,20 @@ static void custom_model() {
         return nullptr;
     };
     CHECK(drawn("Part 6") && (drawn("Part 6")->rgba & 255) == 255 && (drawn("Part 13")->rgba & 255) == 255);
-    CHECK(drawn("Part 14") && (drawn("Part 14")->rgba & 255) > 20 && (drawn("Part 14")->rgba & 255) < 140 && !drawn("Part 15") && !drawn("Part 5"));
+    CHECK(!drawn("Part 14") && !drawn("Part 15") && !drawn("Part 5"));
+    // his design: nothing listed in the paper's shaded top (its first 128 of 772 pixels), at rest or scrolling
+    auto below_shade = [&] {
+        const float shade = pg::layout().panel_y + 128 / 1.5f;
+        for (const auto& c : p.draw())
+            if (c.kind == gsp::Command::Text && (c.text.find("Part ") != std::string::npos || c.text.find('#') != std::string::npos)) CHECK(c.y >= shade);
+        CHECK(pg::layout().list_y > shade && pg::layout().outfit_list_y > shade);
+    };
+    below_shade();
     const auto* wide = drawn("Belts and Pouches");
     CHECK(wide && wide->size < pg::layout().label_size && wide->x + 17 * wide->size * 0.45f < pg::kValueX);
-    // gliding: half way there both ends fade
+    // gliding: a row coming in at the top fades in, always below the shade
     in.buttons = gsp::kPadUp, p.input(in), in.buttons = 0, p.input(in);
-    p.tick(1 / 30.0f);
+    for (int i = 0; i < 12; i++) p.tick(1 / 120.0f), below_shade();
     CHECK(drawn("Part 5") && (drawn("Part 5")->rgba & 255) < 255);
     // a mixed colour goes to the row's own part, not the area with the row's number
     p.areas = {Slot(12), Slot(3)};

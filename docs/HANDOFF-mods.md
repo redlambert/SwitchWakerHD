@@ -27,6 +27,7 @@ game starts with them (after the crash fix). Next likely job: the spoiler-free d
 | Song instructions named the wrong stick | Fixed: LEFT stick right for 6 beats, notes on the right stick |
 | Dyer lamp | Sent 14:57, not confirmed. `export_dyer_props.py` v49: day glass texture (GLASS_DAY_TEXTURE), white PortLight now 600 510 90 (hue 49, was 35). He must re-run the export in Blender, then build.py again |
 | Full test of all mods | In progress on his side |
+| Menu for the mods (Dec 21, 18:50) | Not built. Recommended: the port's settings page (WWHD_GAME_SETTINGS=1 under [dev] in settings.ini shows it; the built-in mods aren't listed yet). He looks first, then gets a picture to approve |
 
 Rebuild the Valoo package: source from the zip, then
 `clang --target=powerpc-unknown-eabi -mcpu=750 -mstackrealign -O2 -ffreestanding -fno-builtin -nostdlib -fno-jump-tables -ffunction-sections -fdata-sections -I<upstream>/runtime/guest/include -Isrc -c src/mod.c -o mod.o && ld.lld -m elf32ppc -r mod.o -o mod.elf`,

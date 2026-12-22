@@ -632,10 +632,10 @@ const TextKey kTextKeys[] = {
     {"text-mix-hint", &page::Page::Texts::mix_hint}, {"text-ok", &page::Page::Texts::ok},
     {"text-put-back", &page::Page::Texts::put_back}, {"text-no-outfits", &page::Page::Texts::no_outfit},
     {"text-new-outfit", &page::Page::Texts::new_outfit},
-    // (Dec 13 2026) the exit question B asks
     {"text-heros-clothes", &page::Page::Texts::heros_clothes},
-    {"text-exit-ask", &page::Page::Texts::exit_ask},   {"text-exit-save", &page::Page::Texts::exit_save},
-    {"text-exit-no-save", &page::Page::Texts::exit_no_save}, {"text-exit-stay", &page::Page::Texts::exit_stay},
+    // (Dec 21 2026) the exit popup (names of their own: a layout.json may still hold the old question's words)
+    {"text-unsaved-ask", &page::Page::Texts::exit_unsaved}, {"text-save-and-exit", &page::Page::Texts::save_and_exit},
+    {"text-stay", &page::Page::Texts::exit_stay}, {"text-back", &page::Page::Texts::back},  // (back: B's word in a popup)
     // (Dec 20 2026) the Now Editing banner and the button hints
     {"text-now-editing", &page::Page::Texts::now_editing}, {"text-new-look", &page::Page::Texts::new_look},
     {"text-pick", &page::Page::Texts::pick},               {"text-exit", &page::Page::Texts::exit},
@@ -712,6 +712,7 @@ void read_layout() {
                 for (int i = 0; i < kSlots && !used; i++)
                     if (key == "area-" + std::string(slot_id(Slot(i))) && value.type == mods::json::Value::String && size_t(i) < g_page.area_names.size())
                         g_page.area_names[size_t(i)] = value.string(), used = true, words++;
+                if (key == "text-exit-ask" || key == "text-exit-save" || key == "text-exit-no-save" || key == "text-exit-stay") continue;  // (Dec 21 2026) the old exit question's
                 if (key == "popup-flip-row") continue;  // (Dec 21 2026) replaced: the popup's side follows the row's place in the list
                 if (!used) LOG("[appearance] layout.json: \"%s\" is not used (not a known name, or a number / text where the other is wanted)", key.c_str());
             }

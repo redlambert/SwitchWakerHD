@@ -34,6 +34,29 @@ author's mask PNGs (made by `tools/pc/link_model_masks.py <mod folder> <id> <nam
 - Default Link checked identical to before (random play on the page, all 14 textures). His dyer still recolors one part after
   another, so an edge block holding two recolored parts can come out wrong (fixed for models only; offered, not asked for)
 
+## The exit popup (Dec 21 2026, sent, not confirmed in game)
+His mockup Links_Look_UI_EXIT.png (1920 x 1080): replaces the three-answer exit question of build 43
+- The page stays drawn with its cursor, darkness-overlay over it, the button hints over the darkness, options-panel.png at
+  1281,126, exit-plate.png / exit-plate-on.png (244 x 58, the chosen one -on) at 1315,236 and 1583,236. "You have unsaved
+  changes!", "Save & Exit", "Stay"
+- B asks only when a color changed this visit and Save would keep it (Page::asks_on_exit); else B closes, the look kept
+- Save & Exit: what Save does (over the worn outfit; with Hero's Clothes or none worn the keyboard asks a name, cancel goes
+  back to the popup), then closes. Stay is chosen first; B is Stay. Left / Right choose. + is unchanged (closes, keeps)
+- "Don't save" is gone from the popup (his mockup has two buttons): Reset, then B
+- stick.png is bigger (78 x 74; the mockup has a 76 x 71 one, the knob kept in its place): hint-r-x 1052.67, hint-r-y
+  666.33, hint-r-text-x -1.67 (new), hint-r-text-y 11.47
+- His rule (18:56): the words under A and B always say what they do right now (Page::a_word / b_word): lists Pick / Exit, the
+  exit popup Pick / Stay, an outfit's options and Delete's question Pick / Back, the color popup OK / Back. Any new popup needs its own
+- layout.json: exit-* and text-unsaved-ask / text-save-and-exit / text-stay, added to his file once by build.py (the file
+  before: layout-before-exit.json); text-exit-ask / -save / -no-save / -stay are no longer read. exit-cursor 1 draws brackets
+  round the chosen button. build.py warns when one of the three pictures is missing
+- His rule (19:01): panel.png's top 128 pixels are shaded because they sit under the Now Editing / Now Wearing strip; every
+  listed item starts BELOW the shaded part (his Links_Look_UI_panel_no_nowwearstrip.png shows the page without the strip)
+- The Colors list moved down to his place: list-y 195.24 -> 219.9; Save / Reset too: button2 1153.33,110.67, button
+  1153.33,150.67. list-fade-top 34 -> 18: a row scrolling up is gone before the shade. list-fade 68 -> 34, so a custom model's scrolling list fades out before the paper ends: the next row no longer peeks at the
+  bottom, the scroll arrow shows there is more. The color popup opens above from Tunic on (was Undershirt), so it stays clear of A / B
+- The button hints are drawn over the darkness and on top of the color popup and the outfit options too
+
 ## Confirmed working (by Alec)
 - Build 37: Link no longer looks at the dyer from the moment her dialogue closes until the colour page closes
   (hook on daPy_lk_c::setNeckAngle 02400C4C in climb.cpp, link_appearance::neck_before / neck_after)

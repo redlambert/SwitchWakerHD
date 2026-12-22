@@ -209,6 +209,49 @@ def save_ui_export(wwhd):
                 f.write("\n")
             print("Your layout.json: the Outfits keys added%s (the file before: layout-before-outfits.json)"
                   % ((", and " + ", ".join(changed) + " updated") if changed else ""))
+    # (Dec 21 2026) his exit popup and bigger stick.png (Links_Look_UI_EXIT.png): once (a layout.json without
+    # "hint-r-text-x"), the R stick's, the Colors list's and Save / Reset's places still at an old build's values take the new ones, the exit popup's keys are added after
+    # option-step, and the old exit question's words (no longer read) come out. The file before is kept as
+    # layout-before-exit.json
+    EXIT_UPDATE = [("hint-r-x", (1048.33, 1051.33), 1052.67), ("hint-r-y", (662.33, 665), 666.33), ("hint-r-text-y", (21.87, 12.8), 11.47),
+                   ("list-y", (195.24,), 219.9), ("list-fade", (68,), 34), ("list-fade-top", (34,), 18),
+                   ("button-x", (1163.33,), 1153.33), ("button2-x", (1164.67,), 1153.33), ("button-y", (140,), 150.67), ("button2-y", (104,), 110.67)]
+    EXIT_NEW = [("exit-x", 854), ("exit-y", 84), ("exit-text-x", 23.33), ("exit-text-y", 32.2), ("exit-text-size", 21),
+                ("exit-button-x", 22.67), ("exit-button-y", 73.33), ("exit-button-w", 162.67), ("exit-button-h", 38.67),
+                ("exit-button-step", 178.67), ("exit-button-text-size", 16), ("exit-button-text-x", -1.33),
+                ("exit-button-text-y", 10.75), ("exit-cursor", 0), ("text-unsaved-ask", "You have unsaved changes!"),
+                ("text-save-and-exit", "Save & Exit"), ("text-stay", "Stay"), ("text-back", "Back"), ("hint-r-text-x", -1.67)]
+    EXIT_OLD = ("text-exit-ask", "text-exit-save", "text-exit-no-save", "text-exit-stay")
+    if os.path.isfile(layout):
+        try:
+            with open(layout, encoding="utf-8") as f:
+                have_layout = json.load(f)
+        except Exception:
+            have_layout = None
+        if isinstance(have_layout, dict) and "hint-r-text-x" not in have_layout:
+            shutil.copy2(layout, os.path.join(os.path.dirname(layout), "layout-before-exit.json"))
+            changed = []
+            for k, old, new in EXIT_UPDATE:
+                if k in have_layout and have_layout[k] in old:
+                    have_layout[k] = new
+                    changed.append(k)
+            out = {}
+            for k, v in have_layout.items():
+                if k in EXIT_OLD:
+                    continue
+                out[k] = v
+                if k == "option-step":
+                    out.update((n, x) for n, x in EXIT_NEW if n not in have_layout)
+            for k, v in EXIT_NEW:
+                out.setdefault(k, v)
+            with open(layout, "w", encoding="utf-8") as f:
+                json.dump(out, f, indent=2)
+                f.write("\n")
+            print("Your layout.json: the exit popup's keys added%s (the file before: layout-before-exit.json)"
+                  % ((", and " + ", ".join(changed) + " updated") if changed else ""))
+    for name in ("exit-plate.png", "exit-plate-on.png", "options-panel.png"):
+        if not os.path.isfile(os.path.join(g.EDIT, "assets", "ui", name)):
+            print("\nWARNING: %s is not in %s: the exit popup is drawn without it" % (name, os.path.join(g.EDIT, "assets", "ui")))
     # (Dec 20 2026) the overhaul's colours set in your colors.json (only the keys the new mockup sets; the rest of
     # yours stay), once: the file before is kept as colors-before-overhaul.json
     colors = os.path.join(g.EDIT, "assets", "ui", "colors.json")
