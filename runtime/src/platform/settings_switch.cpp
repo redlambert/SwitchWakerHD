@@ -28,11 +28,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
 
+#include "gfx/renderer.h"
 #include "gfx/switch_renderer.h"
 #include "input.h"
 #include "overlay/hostui.h"
@@ -177,6 +179,14 @@ void set_res_profile(int m, ResProfile p) {
     if (m == active_mode()) apply_res_profile("menu");
 }
 
+void set_dynamic_res(bool on, float lowest) {
+    gfxsw::set_dynamic_res_floor(lowest);
+    char b[16];
+    snprintf(b, sizeof b, "%.2f", double(gfxsw::dynamic_res_floor()));
+    hostui::set(kKeyDynamicResMin, b);
+    for (int m = 0; m < kModes; m++) set_res_profile(m, {res_profile(m).scale, on});
+}
+
 void save_picture() {
     const gfxsw::PictureGrade g = gfxsw::picture_grade_now();
     char b[32];
@@ -202,6 +212,17 @@ void set_capture_combo(bool on) {
 void set_gamepad_pip(bool on) {
     gfxsw::set_gamepad_pip(on);
     hostui::set(kKeyGamepadPip, on ? "1" : "0");
+}
+
+void set_bloom_strength(float v) {
+    render::set_bloom_strength(v);
+    gfxsw::set_bloom(render::bloom_strength() > 0.0f);
+}
+void save_bloom_strength() {
+    char b[16];
+    snprintf(b, sizeof b, "%.2f", double(render::bloom_strength()));
+    hostui::set(kKeyBloomStrength, b);
+    LOG("[settings] bloom strength %s saved", b);
 }
 
 int saved_aniso_level() {
@@ -260,6 +281,7 @@ void apply_at_start() {
             std::string v;
             if (hostui::get(mode_key(kKeyDynamicRes, m).c_str(), v) && !v.empty()) g_res[m].dynamic = v != "0";
         }
+        if (float lowest = 0.75f; saved_float(kKeyDynamicResMin, lowest, 0.5f, 1.0f)) gfxsw::set_dynamic_res_floor(lowest);
         apply_res_profile("start");
     }
     // picture adjustments and the counter: what the menu saved
@@ -308,7 +330,12 @@ void apply_at_start() {
         if (hostui::get(kKeyAmbientOcclusion, v) && !v.empty()) gfxsw::set_skip_ao(v == "0");
         if (hostui::get(kKeyFxaa, v) && !v.empty()) gfxsw::set_fxaa(v == "1");
         if (hostui::get(kKeyFsr, v) && !v.empty()) gfxsw::set_fsr(v == "1");
-        if (hostui::get(kKeyBloom, v) && !v.empty()) gfxsw::set_bloom(v == "1");
+        if (float haze = 1.0f; saved_float(kKeyHorizonHaze, haze, 0.0f, 1.0f)) render::set_horizon_haze(haze);
+        if (hostui::get(kKeyCloudShadows, v) && !v.empty()) render::set_cloud_shadows(v == "1");
+        if (hostui::get(kKeyCloudStyle, v) && !v.empty()) render::set_cloud_style(atoi(v.c_str()));
+        if (hostui::get(kKeyFullLight, v) && !v.empty()) render::set_full_light(v == "1");
+        if (hostui::get(kKeyBloomStrength, v) && !v.empty()) set_bloom_strength(float(atof(v.c_str())));
+        else if (hostui::get(kKeyBloom, v) && v == "0") set_bloom_strength(0.0f);
         if (hostui::get(kKeyDistanceBlur, v) && !v.empty()) gfxsw::set_distance_blur(v == "1");
         if (hostui::get(kKeyShaderWait, v) && !v.empty()) shader_wait::set_mode(atoi(v.c_str()));
     }

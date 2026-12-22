@@ -75,7 +75,7 @@ bool cloud_shadows() { return g_cloud_shadows.load(std::memory_order_relaxed); }
 // Full-size torchlight: on by default, off on Android like full-size occlusion depth, where the phone GPU is the
 // limit in heavy views (issue #56); a saved choice or WWHD_FULL_LIGHT wins
 std::atomic<bool> g_full_light{[] {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)  // (this fork: the Picture tab's choice on the Switch)
     constexpr bool kDefault = false;
 #else
     constexpr bool kDefault = true;

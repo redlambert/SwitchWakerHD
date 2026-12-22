@@ -169,9 +169,15 @@ void save_shader_cache();
 // render targets' internal resolution (uf_fragCoordScale, point size); texScale (null: all 1): per texture
 // unit, texture pixels per guest pixel (uf_texNScale, as gfx/gl's g_unitScale). aoNoise: the AO quirk fix's
 // mode 2 (gfx/gl draw.cpp ao_noise_constant): the first remapped constant's .w (the occlusion pass's noise
-// tiling) x1.5. Empty (gpu 0) when the shader has no ufBlock or the stream slice is full.
+// tiling) x1.5. bloom (Dec 21 2026): the bloom extract's intensity (remapped[2].z) times this, as gfx/vulkan's
+// render::scale_bloom_uniforms. Empty (gpu 0) when the shader has no ufBlock or the stream slice is full.
+// (Dec 21 2026) Full-size torchlight: this draw's pixel shader reads the enlarged light buffer: the uniform with its
+// grid scaled by `scale` (gfx/area_sample.h scale_gather_grid; w, h: the buffer's guest size). scale 1: nothing
+struct LightGrid { uint32_t w = 0, h = 0; float scale = 1.0f; };
+extern LightGrid g_lightGrid;  // (render thread; draw.cpp sets it for each draw)
 StreamSlice pack_uniforms(bool vertex, const Shader& sh, const uint32_t* regs, float scaleX = 1.0f,
-                          float scaleY = 1.0f, const float (*texScale)[2] = nullptr, bool aoNoise = false);
+                          float scaleY = 1.0f, const float (*texScale)[2] = nullptr, bool aoNoise = false,
+                          float bloom = 1.0f);
 
 // The same block with a copy kept per shader (P4 resources lane; WWHD_DK_UF_CACHE, draw.cpp chooses the mode).
 // The values come from a list of operations made once per shader (no walk of the decompiler's lists per draw)
@@ -182,7 +188,7 @@ StreamSlice pack_uniforms(bool vertex, const Shader& sh, const uint32_t* regs, f
 // result's size is the size to bind (mode 2: a multiple of 256, as dkCmdBufPushConstants requires). Empty when
 // the stream slice is full.
 StreamSlice pack_uniforms_cached(int mode, bool vertex, Shader& sh, const uint32_t* regs, float scaleX, float scaleY,
-                                 const float (*texScale)[2], bool aoNoise);
+                                 const float (*texScale)[2], bool aoNoise, float bloom = 1.0f);
 struct UniformPackStats {
     uint64_t blocks = 0;      // pack_uniforms_cached calls
     uint64_t unchanged = 0;   // ... whose values were all the same as the copy's (same frame)

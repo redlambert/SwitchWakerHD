@@ -17,6 +17,7 @@
 //   into a descriptor the GPU may be reading); commit_descriptors() before the draw that uses them makes
 //   them visible (a DkInvalidateFlags_Descriptors barrier when anything was written since the last one).
 #pragma once
+#include "../target_size.h"
 #include <deko3d.h>
 
 #include <algorithm>
@@ -159,6 +160,7 @@ struct Surface {
     float scale = 1.0f;
     bool renderTarget = false;  // created or used as a render target
     bool scalable = false;      // screen-shaped: takes res_scale() as a render target
+    gfx::SizeClaim sizeClaim;   // Light: the torchlight buffer or its depth copy (Full-size torchlight; draw.cpp claim_light)
     bool hudFull = false;       // the TV picture's buffer at full resolution for the HUD (draw.cpp)
     SurfaceImage twin;          // the TV picture's other image (scaled scene / full-resolution HUD)
     float twinScale = 0;

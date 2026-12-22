@@ -16,6 +16,7 @@
 
 #include "imgui.h"
 #include "guest_addr.h"
+#include "../gfx/renderer.h"
 #include "../gfx/switch_renderer.h"
 #include "../build_info.h"
 #include "../input.h"
@@ -263,11 +264,13 @@ void tab_picture() {
         help(tx.fxaaHelp);
     }
     {
-        bool v;
-        if (check(lbl(tx.bloom, "bloom").c_str(), gfxsw::bloom(), &v)) {
-            gfxsw::set_bloom(v);
-            hostui::post([v] { hostui::set(kKeyBloom, v ? "1" : "0"); });
-        }
+        // (Dec 21 2026) its strength, 0% (off) to 200% (was on / off); steps of 5
+        int v = int(std::lround(render::bloom_strength() * 100.0f));
+        ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.55f);
+        if (ImGui::SliderInt(lbl(tx.bloom, "bloom").c_str(), &v, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            set_bloom_strength(float((v + 2) / 5 * 5) / 100.0f);
+        if (ImGui::IsItemDeactivatedAfterEdit()) hostui::post([] { save_bloom_strength(); });
+        ImGui::PopItemWidth();
         help(tx.bloomHelp);
     }
     {

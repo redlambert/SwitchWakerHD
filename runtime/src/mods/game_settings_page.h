@@ -59,6 +59,7 @@ inline std::string bold(const std::string& s) { return kBold + s; }
 struct Row {
     std::string id, label, value, help;
     bool number = false, toggle = false, choice = false, action = false, on = false, enabled = true;
+    bool opens = false;  // (Dec 21 2026) A opens a page of its own rows (a mod's options); Left / Right still change it
     bool stepped() const { return number || choice; }  // Left / Right step it (chevrons on its plate)
 };
 
@@ -78,6 +79,8 @@ struct Action {
     std::string id;     // the row to change
     int direction = 0;  // -1 / +1, 0: toggle (A)
     bool closed = false;
+    bool open = false;  // (Dec 21 2026) A on a row that opens its own rows: the driver shows them (id)
+    bool back = false;  // B there: the tab's rows again
 };
 
 inline float ease_out(float t) { t = std::clamp(t, 0.0f, 1.0f); return 1 - (1 - t) * (1 - t) * (1 - t); }
@@ -107,7 +110,17 @@ public:
         open_ = true, tab_ = std::clamp(tab_, 0, std::max(0, tabs - 1)), held_ = ~0u;  // a button or stick direction held now acts only after its release
         touch_ = false;
     }
-    void hide() { open_ = false; }
+    void hide() { open_ = false; leave(); }
+    // (Dec 21 2026) a row's own rows (a mod's options) in the list's place: no tabs, B goes back to the row it came from
+    void enter() {
+        if (!sub_) kept_selected_ = selected_, kept_top_ = top_;
+        sub_ = true, selected_ = 0, top_ = 0, glide_ = 1, held_ = ~0u;
+    }
+    void leave() {
+        if (sub_) selected_ = kept_selected_, top_ = kept_top_, glide_ = 1;
+        sub_ = false;
+    }
+    bool in_sub() const { return sub_; }
     void set_tab(int tab) { tab_ = tab, selected_ = 0, top_ = 0; }
     // buttons and stick directions held now act only after their release (a page opened from a row closed with them)
     void hold_buttons() { held_ = ~0u; }
@@ -164,8 +177,12 @@ public:
             repeat_ = 0;
         }
         dirs_ = dirs;
+        if (sub_ && (pressed & kPadB)) {
+            leave(), act.back = true, act.sound = Sound::Cancel;
+            return act;
+        }
         if (pressed & (kPadB | kPadPlus)) return close(act);
-        if ((pressed & (kPadL | kPadR)) && tabs > 1) {
+        if ((pressed & (kPadL | kPadR)) && tabs > 1 && !sub_) {
             tab_ = (tab_ + ((pressed & kPadR) ? 1 : tabs - 1)) % tabs, selected_ = 0, top_ = 0, turn_ = 0;
             act.sound = Sound::Tab;
             return act;
@@ -205,7 +222,7 @@ public:
                 if (!was_selected) glide_from_ = row_y(selected_), glide_ = 0, selected_ = index, act.sound = Sound::Cursor;
                 if (on_value || was_selected) {
                     const Row& r = rows[index];
-                    change(act, r, r.stepped() ? (in_x_ < kValueX + kValueW / 2 ? -1 : +1) : 0);
+                    change(act, r, r.stepped() ? (in_x_ < kValueX + kValueW / 2 ? -1 : +1) : on_value && r.opens ? (r.on ? -1 : +1) : 0);
                 }
                 break;
             }
@@ -257,7 +274,10 @@ public:
             const bool sel = int(top_ + i) == selected_;
             if (i && !sel && int(top_ + i) != selected_ + 1) out.push_back(line(kRowX + 10, y, kRowX + kRowW - 10, y, kRule, 2));
             const uint32_t ink = r.enabled ? kInk : kInkDim;
-            out.push_back(text(kRowX + 20, y + 15, 28, ink, sel ? bold(r.label) : r.label));
+            // (a long name is drawn smaller, clear of its value)
+            const std::string label = sel ? bold(r.label) : r.label;
+            const float room = kValueX - kRowX - 36, lw = width(label, 28), ls = lw > room ? 28 * room / lw : 28;
+            out.push_back(text(kRowX + 20, y + 15 + (28 - ls) / 2, ls, ink, label));
             // the value: a plate (lit when on), with step marks on numbers
             // On: the game's strong green plate with white letters; Off and dimmed rows: the muted tab plate;
             // numbers and choices: the light plate
@@ -304,7 +324,9 @@ public:
     }
 
 private:
-    bool open_ = false;
+    bool open_ = false, sub_ = false;
+    int kept_selected_ = 0;
+    unsigned kept_top_ = 0;
     int tab_ = 0, selected_ = 0;
     unsigned top_ = 0;
     uint32_t prev_ = 0, held_ = 0, dirs_ = 0;
@@ -314,10 +336,15 @@ private:
     float down_x_ = 0, down_y_ = 0, in_x_ = 0, in_y_ = 0;
 
     Action& close(Action& act) {
+        leave();
         open_ = false, act.closed = true, act.sound = Sound::Close;
         return act;
     }
     void change(Action& act, const Row& r, int direction) {
+        if (r.opens && direction == 0) {
+            act.id = r.id, act.open = true, act.sound = Sound::Decide;
+            return;
+        }
         if (!r.enabled) { act.sound = Sound::Blocked; return; }
         act.id = r.id, act.direction = direction, act.sound = Sound::Change, bump_ = 0;
     }

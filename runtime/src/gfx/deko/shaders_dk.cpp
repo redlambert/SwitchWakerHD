@@ -46,6 +46,7 @@
 #include "platform/host.h"
 #include "ppc.h"
 #include "runtime.h"
+#include "gfx/area_sample.h"
 #include "shader_files.h"
 #include "uam_api.h"
 #include "util/helpers/StringBuf.h"
@@ -1769,8 +1770,10 @@ void save_shader_cache() {
 }
 
 // ---- uniforms (gfx/vulkan/shaders.cpp pack_uniforms_into, with the per-unit texture scale of gfx/gl)
+LightGrid g_lightGrid;
+static constexpr uint32_t kBloomIntensity = 2 * 16 + 8;  // remapped[2].z (pack_uniforms bloom)
 StreamSlice pack_uniforms(bool vertex, const Shader& sh, const uint32_t* regs, float scaleX, float scaleY,
-                          const float (*texScale)[2], bool aoNoise) {
+                          const float (*texScale)[2], bool aoNoise, float bloom) {
     if (sh.bindings.ufBlockSlot < 0 || !sh.dec) return {};
     ScopedTime timer{R.perf.uniformPackNs};
     const auto& offsets = sh.uniforms;
@@ -1803,6 +1806,17 @@ StreamSlice pack_uniforms(bool vertex, const Shader& sh, const uint32_t* regs, f
             memcpy(&w, data.data() + offsets.offset_remapped + 12, 4);
             w *= 1.5f;
             memcpy(data.data() + offsets.offset_remapped + 12, &w, 4);
+        }
+        if (!vertex && g_lightGrid.scale != 1.0f && size_t(offsets.offset_remapped) < data.size())
+            gfx::area_sample::scale_gather_grid(reinterpret_cast<float*>(data.data() + offsets.offset_remapped),
+                                                (data.size() - size_t(offsets.offset_remapped)) / 16,
+                                                g_lightGrid.w, g_lightGrid.h, g_lightGrid.scale, g_lightGrid.scale);
+        // (Dec 21 2026) the bloom's strength: the extract's cThresholdParam.z (renderer.cpp scale_bloom_uniforms)
+        if (bloom != 1.0f && size_t(offsets.offset_remapped) + kBloomIntensity + 4 <= data.size()) {
+            float v;
+            memcpy(&v, data.data() + offsets.offset_remapped + kBloomIntensity, 4);
+            v *= bloom;
+            memcpy(data.data() + offsets.offset_remapped + kBloomIntensity, &v, 4);
         }
     }
     if (offsets.offset_uniformRegister >= 0)
@@ -1893,7 +1907,7 @@ UniformCache* uniform_cache(bool vertex, Shader& sh) {
 }  // namespace
 
 StreamSlice pack_uniforms_cached(int mode, bool vertex, Shader& sh, const uint32_t* regs, float scaleX, float scaleY,
-                                 const float (*texScale)[2], bool aoNoise) {
+                                 const float (*texScale)[2], bool aoNoise, float bloom) {
     if (sh.bindings.ufBlockSlot < 0 || !sh.dec) return {};
     UniformCache& c = *uniform_cache(vertex, sh);
     g_ufStats.blocks++;
@@ -1935,6 +1949,19 @@ StreamSlice pack_uniforms_cached(int mode, bool vertex, Shader& sh, const uint32
             memcpy(&w, v + 12, 4);
             w *= 1.5f;
             memcpy(v + 12, &w, 4);
+            put16(op.dst, v);
+        } else if (bloom != 1.0f && c.aoDst >= 0 && op.dst == uint32_t(c.aoDst) + (kBloomIntensity & ~15u)) {
+            uint8_t v[16];  // (Dec 21 2026) the bloom's strength (pack_uniforms)
+            memcpy(v, src, 16);
+            float z;
+            memcpy(&z, v + (kBloomIntensity & 15), 4);
+            z *= bloom;
+            memcpy(v + (kBloomIntensity & 15), &z, 4);
+            put16(op.dst, v);
+        } else if (!vertex && g_lightGrid.scale != 1.0f) {  // (the light buffer's grid, dk_shaders.h LightGrid)
+            alignas(16) float v[4];
+            memcpy(v, src, 16);
+            gfx::area_sample::scale_gather_grid(v, 1, g_lightGrid.w, g_lightGrid.h, g_lightGrid.scale, g_lightGrid.scale);
             put16(op.dst, v);
         } else
             put16(op.dst, src);

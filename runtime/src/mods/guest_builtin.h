@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <span>
 #include <string>
 #include <vector>
@@ -33,6 +34,9 @@ struct Option {
     double minimum = 0, maximum = 1, step = 0;
     std::vector<std::string> choices;
     mods::json::Value value;
+    bool live = false;       // (Dec 21 2026) the manifest's "live": the running mod follows a change at once
+    bool hidden = false;     // the manifest's "menu": false
+    std::string section;     // the manifest's
 };
 struct Mod {
     std::string id, name, version, description;
@@ -43,7 +47,11 @@ struct Mod {
     // next start.
     bool enabled = true, loaded = false;
 };
-std::vector<Mod>& list();  // read on the first call (UI thread)
+std::vector<Mod>& list();  // read on the first call; its entries never move. Hold list_mutex() while using them
+// (Dec 21 2026) the Minus menu draws the list on one thread, the item menu's settings page reads it on the game's
+std::recursive_mutex& list_mutex();
+// told of every option set (guest_mods.cpp: a live one reaches the running mod)
+void set_option_observer(std::function<void(const std::string& id, const std::string& option, const mods::json::Value& value)> fn);
 // sets an option of a list() mod; save: also writes mods/<id>-options.json (a slider saves when it is let go)
 bool set_option(Mod& mod, Option& option, const mods::json::Value& value, bool save, std::string& error);
 // switches a list() mod on or off for the next start (mods/<id>-options.json)

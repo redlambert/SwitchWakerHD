@@ -1109,6 +1109,10 @@ void hook_skins() {
         const auto p = skin_for(ui_skin::flip_source(name, &left_right), w, h);
         if (!p) return nullptr;
         // (Dec 6 2026) the L shoulder button, the left arrow, the upper scroll arrow: the picture turned round here
+        if (const int q = ui_skin::quarter_turn(name)) {  // (Dec 21 2026) the scroll arrows
+            const auto turned = ui_skin::turn(p->rgba.data(), int(p->width), int(p->height), q > 0);
+            return ui_skin::scaled(turned.data(), int(p->height), int(p->width), w, h);
+        }
         if (ui_skin::flipped(name)) {
             const auto turned = ui_skin::flip(p->rgba.data(), int(p->width), int(p->height), left_right);
             return ui_skin::scaled(turned.data(), int(p->width), int(p->height), w, h);

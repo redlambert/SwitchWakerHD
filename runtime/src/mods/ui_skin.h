@@ -41,7 +41,7 @@ inline const std::vector<std::string>& names() {
                                                "color-label", "color-label-on", "outfit-colors", "outfit-colors-on",
                                                "row-line", "swatch-shape", "swatch-frame", "arrow", "scroll-arrow",
                                                "chip", "plus", "button", "shoulder",
-                                               "arrow-left", "scroll-arrow-up", "shoulder-left",
+                                               "arrow-left", "scroll-arrow-up", "scroll-arrow-down", "shoulder-left",
                                                // (Dec 9 2026, Custom Looks) each tab's own banner when it is the one
                                                // shown (and when not: drawn only if you have a picture for it), the
                                                // value box (tinted with the area's colour) and a frame over it, and
@@ -75,12 +75,15 @@ inline bool skinnable(const std::string& name) {
 // refused picture drops the whole page): its source picture's name, and whether it is mirrored left-right (else
 // upside down). Not one of them: the name itself
 inline std::string flip_source(const std::string& name, bool* left_right = nullptr) {
-    if (left_right) *left_right = name != "scroll-arrow-up";
+    if (left_right) *left_right = true;
     if (name == "arrow-left") return "arrow";
     if (name == "shoulder-left") return "shoulder";
-    if (name == "scroll-arrow-up") return "scroll-arrow";
+    if (name == "scroll-arrow-up" || name == "scroll-arrow-down") return "scroll-arrow";
     return name;
 }
+// (Dec 21 2026) the list's scroll arrows: his scroll-arrow picture points right, like the arrow next to it; the box
+// under the list has it turned a quarter to point down, the one over it to point up. 0: not one of them
+inline int quarter_turn(const std::string& name) { return name == "scroll-arrow-down" ? 1 : name == "scroll-arrow-up" ? -1 : 0; }
 inline bool flipped(const std::string& name) { return flip_source(name) != name; }
 // (Dec 14 2026) the colour popup's pictures (drawn at their own size)
 inline bool popup(const std::string& n) {
@@ -102,6 +105,16 @@ inline std::vector<uint8_t> flip(const uint8_t* src, int w, int h, bool left_rig
         for (int x = 0; x < w; x++) {
             const int sx = left_right ? w - 1 - x : x, sy = left_right ? y : h - 1 - y;
             std::copy_n(src + (size_t(sy) * w + sx) * 4, 4, &out[(size_t(y) * w + x) * 4]);
+        }
+    return out;
+}
+// a picture turned a quarter: clockwise (right becomes down) or the other way (right becomes up); h x w pixels
+inline std::vector<uint8_t> turn(const uint8_t* src, int w, int h, bool clockwise) {
+    std::vector<uint8_t> out(size_t(w) * h * 4);
+    for (int y = 0; y < w; y++)
+        for (int x = 0; x < h; x++) {
+            const int sx = clockwise ? y : w - 1 - y, sy = clockwise ? h - 1 - x : x;
+            std::copy_n(src + (size_t(sy) * w + sx) * 4, 4, &out[(size_t(y) * h + x) * 4]);
         }
     return out;
 }

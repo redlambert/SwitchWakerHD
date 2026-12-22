@@ -216,5 +216,41 @@ int main() {
             for (uint32_t lang = 2; lang <= 5; lang++) assert(game_settings_text::table().count(w) && !game_settings_text::tr(w, lang).empty());
         assert(game_settings_text::tr("Graphics", 3) == "Grafik");
     }
+    // (Dec 21 2026) a row with rows of its own (a mod's options): A asks for them, L / R stay in them, B goes back to it
+    {
+        std::vector<Row> list(3), own(2);
+        for (int i = 0; i < 3; i++) list[i].id = "m" + std::to_string(i), list[i].label = "Mod", list[i].toggle = list[i].opens = true;
+        list[2].opens = false;
+        for (int i = 0; i < 2; i++) own[i].id = "o" + std::to_string(i), own[i].label = "Option", own[i].toggle = true;
+        Page s;
+        s.show(3);
+        s.input(pad(0), list, 3);
+        s.input(pad(kPadDown), list, 3), s.input(pad(0), list, 3);
+        Action a = s.input(pad(kPadRight), list, 3);  // Left / Right still change the row
+        assert(a.id == "m1" && !a.open);
+        s.input(pad(0), list, 3);
+        a = s.input(pad(kPadA), list, 3);
+        assert(a.open && a.id == "m1");
+        s.enter();
+        assert(s.in_sub() && s.selected() == 0);
+        a = s.input(pad(kPadA), own, 3);  // the A that opened it, still held, does nothing
+        assert(a.id.empty() && !a.open);
+        s.input(pad(0), own, 3);
+        const int tab = s.tab();
+        s.input(pad(kPadR), own, 3), s.input(pad(0), own, 3);
+        assert(s.tab() == tab && s.in_sub());
+        assert(!s.draw(own, {"A", "B", "C"}).empty());
+        a = s.input(pad(kPadB), own, 3);
+        assert(a.back && !a.closed && !s.in_sub() && s.open() && s.selected() == 1);
+        s.input(pad(kPadB), list, 3);
+        assert(s.open());  // (the same B, held)
+        s.input(pad(0), list, 3);
+        s.input(pad(kPadDown), list, 3), s.input(pad(0), list, 3);
+        a = s.input(pad(kPadA), list, 3);  // no rows of its own: A changes it
+        assert(!a.open && a.id == "m2");
+        s.input(pad(0), list, 3);
+        a = s.input(pad(kPadB), list, 3);
+        assert(a.closed && !s.open());
+    }
     std::puts("game_settings_page_test: ok");
 }

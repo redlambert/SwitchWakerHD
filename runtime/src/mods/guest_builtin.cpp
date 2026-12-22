@@ -375,9 +375,21 @@ void load(const Install& install) {
             g_loaded.push_back(b->id);
         }
     }
+    list();  // (Dec 21 2026) read now, at the start: the settings page asks for it on the game's thread
+}
+
+std::recursive_mutex& list_mutex() {
+    static std::recursive_mutex m;
+    return m;
+}
+static std::function<void(const std::string&, const std::string&, const mods::json::Value&)> g_observer;
+void set_option_observer(std::function<void(const std::string&, const std::string&, const mods::json::Value&)> fn) {
+    std::lock_guard lock(list_mutex());
+    g_observer = std::move(fn);
 }
 
 std::vector<Mod>& list() {
+    std::lock_guard lock(list_mutex());
     static std::vector<Mod> mods_;
     static bool read = false;
     if (read) return mods_;
@@ -413,6 +425,11 @@ std::vector<Mod>& list() {
             if (hi.type == mods::json::Value::Number) op.maximum = hi.number;
             if (step.type == mods::json::Value::Number) op.step = step.number;
             for (const auto& c : o.get("choices").array) if (c.type == mods::json::Value::String) op.choices.push_back(c.text);
+            const auto& live = o.get("live");
+            const auto& menu = o.get("menu");
+            op.live = live.type == mods::json::Value::Bool && live.boolean;
+            op.hidden = menu.type == mods::json::Value::Bool && !menu.boolean;
+            op.section = o.get("section").string();
             op.value = values.get(op.id);
             if (op.value.type == mods::json::Value::Null) op.value = o.get("default");
             m.options.push_back(std::move(op));
@@ -422,6 +439,17 @@ std::vector<Mod>& list() {
     return mods_;
 }
 
+// (the file is written after the lock is let go: the SD card is slow and the settings page reads the list on the game's
+// thread)
+static Settings settings_now(const Mod& mod) {
+    Settings st;
+    st.enabled = mod.enabled;
+    if (const WWHDGuestBuiltin* b = find(mod.id)) st.build_enabled = build_enabled(*b);
+    st.options.type = mods::json::Value::Object;
+    for (const auto& o : mod.options)
+        if (o.value.type != mods::json::Value::Null) st.options[o.id] = o.value;
+    return st;
+}
 bool set_option(Mod& mod, Option& option, const mods::json::Value& value, bool save, std::string& error) {
     mods::json::Value v = value;
     if (option.type == "number" && v.type == mods::json::Value::Number) {
@@ -430,27 +458,27 @@ bool set_option(Mod& mod, Option& option, const mods::json::Value& value, bool s
                                             option.minimum, option.maximum);
         v.number = x;
     }
-    option.value = v;
-    if (!save) return true;
     Settings st;
-    st.enabled = mod.enabled;
-    if (const WWHDGuestBuiltin* b = find(mod.id)) st.build_enabled = build_enabled(*b);
-    st.options.type = mods::json::Value::Object;
-    for (const auto& o : mod.options)
-        if (o.value.type != mods::json::Value::Null) st.options[o.id] = o.value;
-    if (!write_settings(mod.id, st, error)) return false;
-    mod.changed = true;
-    return true;
+    {
+        std::lock_guard lock(list_mutex());
+        option.value = v;
+        if (option.live && mod.loaded && g_observer) g_observer(mod.id, option.id, v);
+        if (!save) return true;
+        if (!option.live || !mod.loaded) mod.changed = true;  // (a live one has applied)
+        st = settings_now(mod);
+    }
+    return write_settings(mod.id, st, error);
 }
 
 bool set_enabled(Mod& mod, bool on, std::string& error) {
     Settings st;
+    {
+        std::lock_guard lock(list_mutex());
+        st = settings_now(mod);
+    }
     st.enabled = on;
-    if (const WWHDGuestBuiltin* b = find(mod.id)) st.build_enabled = build_enabled(*b);
-    st.options.type = mods::json::Value::Object;
-    for (const auto& o : mod.options)
-        if (o.value.type != mods::json::Value::Null) st.options[o.id] = o.value;
     if (!write_settings(mod.id, st, error)) return false;
+    std::lock_guard lock(list_mutex());
     mod.enabled = on;
     return true;
 }

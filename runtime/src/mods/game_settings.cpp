@@ -41,7 +41,11 @@ std::vector<Item>& registry() {
 }
 std::map<std::string, float> g_pending;  // id -> value posted, not yet applied (g_mu)
 
+#ifdef __SWITCH__
+const char* const kTabOrder[] = {"graphics", "camera", "controls", "game", "mods"};
+#else
 const char* const kTabOrder[] = {"camera", "controls", "screen", "graphics", "game", "mods"};
+#endif
 
 // a built-in mod's switch (mods/manager.cpp: the same entry the Mods tab switches)
 Item builtin_toggle(const char* tab, const char* mod_id, const char* label, const char* help) {
@@ -94,13 +98,16 @@ std::vector<std::string> tabs() {
         for (const Item& it : registry())
             if (it.tab == t) { out.push_back(t); break; }
     for (const Item& it : registry())
-        if (std::find(out.begin(), out.end(), it.tab) == out.end()) out.push_back(it.tab);
+        if (it.tab.rfind("mod:", 0) != 0 && std::find(out.begin(), out.end(), it.tab) == out.end()) out.push_back(it.tab);
     return out;
 }
 std::string tab_label(const std::string& tab) {
     if (tab == "camera") return "Camera";
     if (tab == "controls") return "Controls";
     if (tab == "screen") return "Screen";
+#ifdef __SWITCH__
+    if (tab == "graphics") return "Picture";
+#endif
     if (tab == "graphics") return "Graphics";
     if (tab == "game") return "Game";
     if (tab == "mods") return "Mods";
@@ -381,15 +388,21 @@ void register_controls() {
     }
 #endif
 }
+#ifdef __SWITCH__
+constexpr const char* kScreenTab = "game";
+#else
+constexpr const char* kScreenTab = "screen";
+#endif
 void register_screen() {
     {
         Item it;
-        it.id = "screen.large-picto", it.tab = "screen", it.label = "Large Picto Box view", it.kind = Kind::Toggle;
+        it.id = "screen.large-picto", it.tab = kScreenTab, it.label = "Large Picto Box view", it.kind = Kind::Toggle;
         it.help = "The finder fills the screen; the photo is what the corner marks frame.";
         it.get = [] { return mods::large_picto_on() ? 1.0f : 0.0f; };
         it.set = [](float v) { mods::set_large_picto_on(v >= 0.5f); };
         add(std::move(it));
     }
+#ifndef __SWITCH__  // (in the Switch's Picture tab)
     {
         Item it;
         it.id = "screen.fov", it.tab = "screen", it.label = "Gameplay field of view", it.kind = Kind::Number;
@@ -400,9 +413,10 @@ void register_screen() {
         it.format = percent;
         add(std::move(it));
     }
+#endif
     {
         Item it;
-        it.id = "screen.boost-bar", it.tab = "screen", it.label = "Show boost bar", it.kind = Kind::Toggle;
+        it.id = "screen.boost-bar", it.tab = kScreenTab, it.label = "Show boost bar", it.kind = Kind::Toggle;
         it.help = "The run/swim speed boost's stamina bar.";
         it.get = [] { return mods::move_speed_bar() ? 1.0f : 0.0f; };
         it.set = [](float v) { set_move_speed_bar(v >= 0.5f); };
@@ -677,6 +691,9 @@ void register_mod_options() {
 }
 }  // namespace
 
+#ifdef __SWITCH__
+void register_screen_rows() { register_screen(); }  // game_settings_switch.cpp
+#endif
 void register_builtin() {
     static bool done = false;
     if (done) return;
@@ -705,6 +722,7 @@ void register_builtin() {
         it.enabled = [] { return mods::direct_camera(); };
         add(std::move(it));
     }
+#ifndef __SWITCH__  // (no mouse)
     add(builtin_toggle("camera", "mouse-camera", "Mouse camera",
                        "Click the game picture to look around with the mouse; Esc lets it go."));
     {
@@ -722,6 +740,7 @@ void register_builtin() {
         it.enabled = [] { return mods::mouse_camera(); };
         add(std::move(it));
     }
+#endif
     {
         Item it;
         it.id = "camera.walk-direction", it.tab = "camera", it.label = "Walking direction", it.kind = Kind::Choice;
@@ -744,6 +763,13 @@ void register_builtin() {
                        "R3 or the mouse wheel enters and leaves first person."));
     add(builtin_toggle("camera", "target-letterbox", "Letterbox while targeting",
                        "Black bars at the top and bottom while Link targets, as in the original."));
+#ifdef __SWITCH__
+    register_switch_controls();
+    register_switch_picture();
+    register_game();
+    register_switch_mods();
+    return;
+#endif
     register_controls();
     register_screen();
 #ifdef __ANDROID__

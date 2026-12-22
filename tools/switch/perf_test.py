@@ -669,7 +669,7 @@ def boot_clocks(con):
 # the settings that change the load or the clocks (platform/settings_switch.h); the rest is left out of the record
 LOAD_SETTINGS = ("switchGpuProfile", "switchResScale.handheld", "switchResScale.docked", "switchDynamicRes.handheld",
                  "switchDynamicRes.docked", "switchShadowScale", "switchAmbientOcclusion", "switchAnisoLevel",
-                 "switchAniso", "switchFxaa", "switchFsr", "switchBloom", "switchDistanceBlur", "switchGamepadPip",
+                 "switchAniso", "switchFxaa", "switchFsr", "switchBloom", "switchBloomStrength", "switchHorizonHaze", "switchCloudShadows", "switchCloudStyle", "switchFullLight", "switchDistanceBlur", "switchGamepadPip",
                  "switchFpsCounter")
 
 

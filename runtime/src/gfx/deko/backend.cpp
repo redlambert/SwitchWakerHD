@@ -54,6 +54,11 @@ extern "C" char* fake_heap_end;  // libnx: the end of the heap malloc grows into
 // the renderer's own shaders, compiled by uam at build time (CMakeLists.txt, gfx/deko/shaders)
 #include "depth_fsh_dksh.h"
 #include "fxaa_fsh_dksh.h"
+#include "haze_fsh_dksh.h"
+#include "cloud_shadow_fsh_dksh.h"
+#include "cloud_vsh_dksh.h"
+#include "cloud_fsh_dksh.h"
+#include "sky_dk.h"
 #include "imgui_fsh_dksh.h"
 #include "imgui_vsh_dksh.h"
 #include "present_fsh_dksh.h"
@@ -181,6 +186,8 @@ void load_shaders() {
         {text_vsh_dksh, text_vsh_dksh_size, "text_vsh"},          {text_fsh_dksh, text_fsh_dksh_size, "text_fsh"},
         {imgui_vsh_dksh, imgui_vsh_dksh_size, "imgui_vsh"},       {imgui_fsh_dksh, imgui_fsh_dksh_size, "imgui_fsh"},
         {depth_fsh_dksh, depth_fsh_dksh_size, "depth_fsh"},        {fxaa_fsh_dksh, fxaa_fsh_dksh_size, "fxaa_fsh"},
+        {haze_fsh_dksh, haze_fsh_dksh_size, "haze_fsh"},           {cloud_shadow_fsh_dksh, cloud_shadow_fsh_dksh_size, "cloud_shadow_fsh"},
+        {cloud_vsh_dksh, cloud_vsh_dksh_size, "cloud_vsh"},        {cloud_fsh_dksh, cloud_fsh_dksh_size, "cloud_fsh"},
     };
     size_t bytes = 0;
     int ok = 0;
@@ -639,6 +646,7 @@ bool dynamic_res_requested() {
 std::atomic<uint32_t> g_profileSeq{0};
 std::atomic<float> g_profileScale{1.0f};
 std::atomic<bool> g_profileDynamic{true};
+std::atomic<float> g_profileFloor{0.75f};  // (Dec 21 2026) gfxsw::set_dynamic_res_floor
 struct DynamicRes {
     bool on = false, ready = false;
     float lo = 0.75f, hi = 1.0f, scale = 1.0f, loAsked = 0.75f;
@@ -678,6 +686,7 @@ struct DynamicRes {
         profileSeen = seq;
         hi = std::clamp(g_profileScale.load(std::memory_order_relaxed), 0.5f, 2.0f);
         on = g_profileDynamic.load(std::memory_order_relaxed);
+        if (!getenv("WWHD_DYNAMIC_RES")) loAsked = g_profileFloor.load(std::memory_order_relaxed);
         lo = std::min(loAsked, hi);
         LOG("[dk] resolution profile: internal resolution %.2f, dynamic resolution %s (%.2f to %.2f)", hi,
             on ? "on" : "off", lo, hi);
@@ -1286,6 +1295,7 @@ void begin_commands() {
     surfaces_frame_start();
     shaders_frame_start();
     draw_frame_start();
+    sky_frame_start();
 }
 
 // The commands recorded so far go to the GPU (dk_draw.h): GX2Flush, GX2DrawDone and every few hundred draws
@@ -1719,6 +1729,7 @@ void run_main_loop() {
 }  // namespace
 
 const DkShader* shader(ShaderId id) { return g_shaderOk[id] ? &g_shaders[id] : nullptr; }
+const DkShader* present_vertex_shader() { return g_presentOk ? &g_presentShaders[0] : nullptr; }
 
 }  // namespace gfxdk
 
@@ -1783,6 +1794,11 @@ bool bloom() { return gfxdk::bloom_enabled(); }
 void set_bloom(bool on) { gfxdk::set_bloom(on); }
 bool distance_blur() { return gfxdk::blur_enabled(); }
 void set_distance_blur(bool on) { gfxdk::set_blur(on); }
+float dynamic_res_floor() { return gfxdk::g_profileFloor.load(std::memory_order_relaxed); }
+void set_dynamic_res_floor(float lowest) {
+    const float f = std::clamp(lowest, 0.5f, 1.0f);
+    if (gfxdk::g_profileFloor.exchange(f) != f) gfxdk::g_profileSeq.fetch_add(1, std::memory_order_release);
+}
 float dynamic_res_scale() { return gfxdk::res_scale_shown(); }  // the internal resolution in use (dynamic or not)
 bool draw_opt(int which) {
     using namespace gfxdk;
@@ -1961,6 +1977,7 @@ const Backend& deko3d_backend() {
         b.set_aniso = gfxdk::set_aniso;
         b.fxaa = gfxdk::fxaa_enabled;
         b.set_fxaa = gfxdk::set_fxaa;
+        b.sky_clouds_begin = gfxdk::sky_clouds_begin;  // (this fork) sky_dk.cpp
         b.hud_mark = [](const uint32_t* regs) { gfxdk::hud_mark(regs); };
         b.feature_available = [](int f) { return f == render::kFeatureAniso || f == render::kFeatureFXAA; };
         return b;

@@ -1323,7 +1323,7 @@ static void own_pictures() {
             int up = 0, down = 0;
             for (const auto& c : m.draw()) {
                 up += c.kind == Command::Picture && c.text.rfind("nb:scroll-arrow-up@", 0) == 0;
-                down += c.kind == Command::Picture && c.text.rfind("nb:scroll-arrow@", 0) == 0;
+                down += c.kind == Command::Picture && c.text.rfind("nb:scroll-arrow-down@", 0) == 0;
             }
             both = up == 1 && down == 1;
         }

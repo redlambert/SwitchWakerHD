@@ -1,4 +1,4 @@
-# Handoff: the catalogue mods on the Switch (Dec 21 2026, 16:50)
+# Handoff: the catalogue mods on the Switch (Dec 21 2026, evening)
 
 Goal (Alec): all 17 mods of ZeldaWWHDMods playable in this fork, tested together in one session. All 17 build in; the
 game starts with them (after the crash fix). Next likely job: the spoiler-free dialogue pass (last section).
@@ -27,7 +27,10 @@ game starts with them (after the crash fix). Next likely job: the spoiler-free d
 | Song instructions named the wrong stick | Fixed: LEFT stick right for 6 beats, notes on the right stick |
 | Dyer lamp | Sent 14:57, not confirmed. `export_dyer_props.py` v49: day glass texture (GLASS_DAY_TEXTURE), white PortLight now 600 510 90 (hue 49, was 35). He must re-run the export in Blender, then build.py again |
 | Full test of all mods | In progress on his side |
-| Menu for the mods (Dec 21, 18:50) | Not built. Recommended: the port's settings page (WWHD_GAME_SETTINGS=1 under [dev] in settings.ini shows it; the built-in mods aren't listed yet). He looks first, then gets a picture to approve |
+| Menu for the mods and the port's settings | Sent Dec 21, not confirmed. Section "The settings menu" below |
+| One-press spin on a button | Sent Dec 21, not confirmed. D-pad Right with the sword out. Same section |
+| Horizon haze, toon clouds, cloud shadows, full-size torchlight | Sent Dec 21, not confirmed, off by default. Section "The four extras" |
+| Color page's scroll arrows pointed right | Sent Dec 21, not confirmed. His picture points right; `ui_skin.h` turns it down / up |
 
 Rebuild the Valoo package: source from the zip, then
 `clang --target=powerpc-unknown-eabi -mcpu=750 -mstackrealign -O2 -ffreestanding -fno-builtin -nostdlib -fno-jump-tables -ffunction-sections -fdata-sections -I<upstream>/runtime/guest/include -Isrc -c src/mod.c -o mod.o && ld.lld -m elf32ppc -r mod.o -o mod.elf`,
@@ -44,7 +47,32 @@ HUD test; test_persistence's stub needs `wwhd_quest_known`)
   pages, HUD fading, packages, item ring, play context, saves, true60 and all Link's look files. Upstream's `kLetters` is U+E0F4
 - Sky Island's models, clips and levels are prepared on the PC (`tools/switch/mod_prepare.py`, ziglang), replayed on the
   Switch through `prebuilt_tools.h`; its package lives on the card (`mods/sky-island/package`)
-- Mods on/off in game: Minus > Mods > Built-in, after a restart. `build.py --mods-off` switches all but the notebook and Link's look off
+- Mods on/off in game: the settings menu's Mods tab, or Minus > Mods > Built-in (after a restart). `build.py --mods-off` switches all but the notebook and Link's look off
+
+## The settings menu (Dec 21 2026)
+He approved the layout from a sketch, in the game's green style for now: he will redesign this menu and the notebook himself.
++ opens the item menu, Left on the left column shows the arrow, Left again (or A) turns to it. On by default on the Switch
+(`WWHD_GAME_SETTINGS=0` turns it off).
+- Files: `mods/game_settings_switch.cpp` (the Switch's rows), `game_settings.*` (the list of rows), `game_settings_page.*` (page)
+- His rule: the finer version of every setting (bloom 0 to 200%, not on / off). Rows that did nothing on the Switch are gone
+- Mods tab: On / Off for each, A opens the options. SPOILERS: story mods show On / Off only, help texts are the page's own
+  (`kAbout`), never a manifest's. A new mod needs a line there. The Minus menu still shows every option of Sky Island
+- New keys in settings.ini: switchBloomStrength, switchDynamicResMin, switchHorizonHaze, switchCloudShadows, switchCloudStyle,
+  switchFullLight. The old switchBloom=0 is read as 0%
+- Bloom strength: `is_bloom_extract` in `gfx/deko/draw.cpp`, scaled in `pack_uniforms`
+- Spin: `tools/pc/mods/enhanced-controls-spin.zip` (1.0.2), option `spin-button` right / left / down / none. The press is
+  taken only while the sword is out and hidden from other mods then (`g_dpad_taken` in `guest_mods.cpp`; HD Minimap's size
+  is on Right too). Built with the command above, include path `runtime/guest/include`
+
+## The four extras (Dec 21 2026)
+All off (the original) by default, in the Picture tab. The PC version's effects, written for the Switch's renderer.
+- `gfx/deko/sky_dk.cpp`, `sky_dk.h`, shaders `haze_fsh`, `cloud_shadow_fsh`, `cloud_vsh`, `cloud_fsh`: hooks in `draw_impl`
+  before a draw's textures (`sky_before_draw`) and after it (`sky_after_draw`)
+- Torchlight: `claim_light` / `light_program` in `draw.cpp`, `wanted_scale` in `surfaces.cpp`, `LightGrid` in `shaders_dk.cpp`
+- Log lines: `[sky]`, `[clouds]`, `[dk] torchlight`. Each says once what it drew into and at what size; `[sky] the sky's
+  target: last drawn X, bound Y` means the haze may be in the wrong picture
+- Compile a shader on a PC: build `runtime/third_party/uam` (target `uam_tool`), then `uam -s frag -o out.dksh file.glsl`
+- Not measured: how much speed each costs
 
 ## Known, not from this work
 - `tools/recomp/test_coverage.py` failed already at build 49; `story_notebook_layout_test` line 551 (D_Body text) and the

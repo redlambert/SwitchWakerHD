@@ -132,6 +132,7 @@ bool g_scroll_top = false;
 }  // namespace
 
 void draw() {
+    std::lock_guard lock(guestbuiltin::list_mutex());
     auto& list = guestbuiltin::list();
     for (auto& m : list) {
         ImGui::PushID(m.id.c_str());
@@ -161,6 +162,7 @@ bool page(bool back, bool& back_used) {
     const int frame = ImGui::GetFrameCount();
     if (g_page_frame < frame - 1) g_open.clear();  // the tab or the area changed since: the list again
     if (g_open.empty()) return false;
+    std::lock_guard lock(guestbuiltin::list_mutex());
     auto& list = guestbuiltin::list();
     auto it = std::find_if(list.begin(), list.end(), [](const guestbuiltin::Mod& m) { return m.id == g_open; });
     if (it == list.end()) { g_open.clear(); return false; }

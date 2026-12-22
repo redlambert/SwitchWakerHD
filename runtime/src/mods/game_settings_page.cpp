@@ -370,6 +370,9 @@ float frame_seconds() {
 uint32_t language() { return console_language(); }
 std::string tr(const std::string& english) { return game_settings_text::tr(english, language()); }
 
+std::string g_sub;  // (Dec 21 2026) the tab whose items a row opened ("mod:<id>"), and its title
+std::string g_sub_title;
+
 std::vector<Row> rows_of(const std::string& tab) {
     std::vector<Row> rows;
     for (const game_settings::Item* it : game_settings::items(tab)) {
@@ -377,12 +380,14 @@ std::vector<Row> rows_of(const std::string& tab) {
         const std::string value = game_settings::value_text(*it);
         const bool port = it->owner == "port";  // (mods' texts are shown as their manifests write them)
         r.id = it->id, r.label = port ? tr(it->label) : it->label, r.help = port ? tr(it->help) : it->help;
+        if (it->next_start && !r.help.empty() && r.help.back() != '.') r.help += '.';
         if (it->next_start) r.help += " " + tr("(applies at the next start)");
         r.number = it->kind == game_settings::Kind::Number, r.toggle = it->kind == game_settings::Kind::Toggle;
         r.choice = it->kind == game_settings::Kind::Choice, r.action = it->kind == game_settings::Kind::Action;
         r.value = r.number || r.action || (!port && r.choice) ? value : tr(value);
         r.on = r.toggle && value == "On";
         r.enabled = !it->enabled || it->enabled();
+        r.opens = !it->opens.empty();
         rows.push_back(std::move(r));
     }
     return rows;
@@ -441,19 +446,26 @@ void mute(input::PadState& p) {
 }
 
 void pad(input::PadState& p, Cpu* c) {
-#ifdef __SWITCH__
-    // (this fork) off unless WWHD_GAME_SETTINGS=1: not tried on the console yet (the Switch has its own menu), and it
-    // reads the game's menu and allocates at every VPADRead
-    static bool disabled = !(getenv("WWHD_GAME_SETTINGS") && *getenv("WWHD_GAME_SETTINGS") == '1');
-#else
+    // (this fork) on since Dec 21 2026 (Alec opened it on his Switch); WWHD_GAME_SETTINGS=0 turns it off
     static bool disabled = getenv("WWHD_GAME_SETTINGS") && *getenv("WWHD_GAME_SETTINGS") == '0';
-#endif
     if (disabled) return;
     if (g_swallow_x.load(std::memory_order_relaxed)) {
         if (std::fabs(p.lx) <= 0.5f) g_swallow_x.store(false, std::memory_order_relaxed);
         else p.lx = 0;
     }
     game_settings::register_builtin();
+    // (this fork, Dec 21 2026) in play nothing below has anything to do: without the item menu, the page or anything of
+    // ours on the screen, two reads of the game's memory and out (it made its lists and texts at every controller read)
+    static bool clear = false;  // our pictures are gone and the game's pieces given back
+    if (!g_page.open() && !g_page.shown() && !g_page.swiping() && !g_has_controller.load(std::memory_order_relaxed) &&
+        !g_swallow.load(std::memory_order_relaxed)) {
+        const uint32_t ui = ld32(kIngameUi), now = object(ui, 0x24C) ? ld32(ui + kUiCurrentState) : 0;
+        const uint32_t state = object(now, 12) ? ld32(now + 8) : object(ui, 0x24C) ? ld32(ui + kUiPendingState) : 0;
+        if (state != kStateMenu && clear) return;
+        clear = state != kStateMenu;
+    } else {
+        clear = false;
+    }
     g_page.measure = g_look.font_ready() ? game_measure : nullptr;
     const float dt = frame_seconds();
     shot_after(0);
@@ -507,7 +519,12 @@ void pad(input::PadState& p, Cpu* c) {
     const std::vector<std::string> tabs = game_settings::tabs();
     std::vector<std::string> labels;
     for (const std::string& t : tabs) labels.push_back(tr(game_settings::tab_label(t)));
-    g_page.texts = {tr("Settings"), tr("Change"), tr("Back"), tr("L / R: tabs"), tr("More in Settings (Esc / hold Select)")};
+    g_page.texts = {tr("Settings"), tr("Change"), tr("Back"), tr("L / R: tabs"), 
+#ifdef __SWITCH__
+                    tr("Hold Minus: more settings")};
+#else
+                    tr("More in Settings (Esc / hold Select)")};
+#endif
     Input in;
     in.buttons = p.buttons, in.lx = p.lx, in.ly = p.ly, in.touch = p.touch, in.dt = dt;
     in.x = p.tx * 1280.0f, in.y = p.ty * 720.0f;  // the GamePad picture as the page's 1280 x 720
@@ -628,13 +645,22 @@ void pad(input::PadState& p, Cpu* c) {
     } else {
         hide_game_pieces(m, true);
     }
-    auto tab_name = [&] { return tabs.empty() ? std::string() : tabs[size_t(std::min<int>(g_page.tab(), int(tabs.size()) - 1))]; };
+    auto tab_name = [&] { return g_page.in_sub() ? g_sub : tabs.empty() ? std::string() : tabs[size_t(std::min<int>(g_page.tab(), int(tabs.size()) - 1))]; };
     std::string tab = tab_name();
     std::vector<Row> rows = rows_of(tab);
-    const Action act = g_page.input(in, rows, int(tabs.size()));
+    Action act = g_page.input(in, rows, int(tabs.size()));
     g_page.tick(dt);
     if (tab_name() != tab) rows = rows_of(tab = tab_name());  // L / R: the new tab's rows at once (not the old tab's for a read)
-    if (!act.id.empty())
+    if (act.open) {
+        if (const game_settings::Item* it = game_settings::find(act.id); it && !game_settings::items(it->opens).empty()) {
+            g_sub = it->opens, g_sub_title = it->label;
+            g_page.enter();
+            rows = rows_of(tab = g_sub);
+            LOG("[game-settings] %s: its options", g_sub_title.c_str());
+        } else {
+            act.sound = Sound::Blocked;
+        }
+    } else if (!act.id.empty())
         if (const game_settings::Item* it = game_settings::find(act.id)) {
             const float v = game_settings::apply(*it, act.direction);
             LOG("[game-settings] %s -> %g", act.id.c_str(), double(v));
@@ -645,6 +671,16 @@ void pad(input::PadState& p, Cpu* c) {
     if (act.closed) {
         g_swallow.store(p.buttons, std::memory_order_relaxed);  // the B that closed it doesn't reach the game
         LOG("[game-settings] page closed");
+    }
+    // (Dec 21 2026) the words for what the buttons do on the row the cursor is on
+    if (g_page.in_sub()) g_page.texts.title = g_sub_title, labels.clear();
+    const Row* row = g_page.selected() < int(rows.size()) ? &rows[size_t(g_page.selected())] : nullptr;
+    if (row && row->opens) {
+        const game_settings::Item* it = game_settings::find(row->id);
+        const bool has = it && !game_settings::items(it->opens).empty();
+        g_page.texts.change = tr(has ? "Options" : "No options"), g_page.texts.more = tr("Left / Right: on or off");
+    } else if (row && row->action) {
+        g_page.texts.change = tr("Choose");
     }
     publish(g_page.draw(rows, labels), c);
     p = input::PadState{};

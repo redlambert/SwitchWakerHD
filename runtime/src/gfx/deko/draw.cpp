@@ -31,6 +31,10 @@
 #include "dk_shaders.h"
 #include "dk_surfaces.h"
 #include "dk_sync.h"
+#include "sky_dk.h"
+#include "gfx/shader_identity.h"
+#include "gfx/area_sample.h"
+#include "gfx/renderer.h"
 #include "gfx/switch_renderer.h"
 #include "runtime.h"
 
@@ -414,6 +418,49 @@ bool is_occlusion(const uint32_t* r, bool vertex) {
     return match;
 }
 
+// (Dec 21 2026) the bloom extract's pixel program, by its contents as the other renderers' passes are told apart
+// (gfx/area_sample.h): the one pass whose intensity the bloom strength scales. Only asked with a strength other than
+// 100%; each program of its size is read once (by the content hash the draw path keeps per frame anyway)
+bool is_bloom_extract(const uint32_t* r) {
+    const uint32_t addr = r[mmSQ_PGM_START_PS] << 8, size = r[mmSQ_PGM_START_PS + 1] << 3;
+    if (size != 656 || !addr) return false;
+    const uint64_t h = program_hash_of(program_hash_ref(addr, size), addr, size, R.frame + 1);
+    static std::vector<std::pair<uint64_t, bool>> known;  // (render thread; a handful of programs have this size)
+    for (const auto& [hash, is] : known)
+        if (hash == h) return is;
+    const bool is = gfx::area_sample::program_hash(ppc_ptr(addr), size) == 0x3a8d0f3808f1501bull;
+    known.push_back({h, is});
+    if (is) LOG("[dk] bloom: its extract pass is at %08X, strength %.0f%%", addr, render::bloom_strength() * 100);
+    return is;
+}
+
+// (Dec 21 2026) Full-size torchlight: which of the light passes a pixel program is (gfx/shader_identity.h), asked only
+// with the setting on; the light buffer and its depth copy claim twice the size, taken at their next use as a target
+gfx::ProgramKind light_program(const uint32_t* r) {
+    const uint32_t addr = r[mmSQ_PGM_START_PS] << 8, size = r[mmSQ_PGM_START_PS + 1] << 3;
+    if ((size != 416 && size != 560 && size != 688) || !addr) return gfx::ProgramKind::Other;
+    const uint64_t h = program_hash_of(program_hash_ref(addr, size), addr, size, R.frame + 1);
+    static std::unordered_map<uint64_t, gfx::ProgramKind> known;  // (render thread)
+    if (auto it = known.find(h ^ size); it != known.end()) return it->second;
+    gfx::ProgramKind k = gfx::program_kind(ppc_ptr(addr), size, false);
+    if (k != gfx::ProgramKind::PointLight && k != gfx::ProgramKind::DepthDownsample) k = gfx::ProgramKind::Other;
+    known.emplace(h ^ size, k);
+    if (k != gfx::ProgramKind::Other)
+        LOG("[dk] torchlight: the %s pass is at %08X", k == gfx::ProgramKind::PointLight ? "light" : "depth copy", addr);
+    return k;
+}
+gfx::ProgramKind g_lightKind = gfx::ProgramKind::Other;  // the draw's
+void claim_light(Surface* s, gfx::ProgramKind kind) {
+    if (!s || !s->scalable) return;
+    const auto before = s->sizeClaim.size;
+    if (kind == gfx::ProgramKind::Other && before == gfx::TargetSize::Internal) return;
+    s->sizeClaim.request(gfx::size_request(kind), R.frame);
+    if (s->sizeClaim.size == before) return;
+    R.surfaceEpoch++;
+    static int logged = 0;
+    if (logged++ < 8) LOG("[dk] torchlight: %08X %ux%u %s", s->addr, s->width, s->height, before == gfx::TargetSize::Internal ? "at full size" : "back at its own size");
+}
+
 // (Dec 8 2026, Link's look build 35, 35c) The agl shadow prepass: the full-screen pass that turns the scene's depth and
 // the sun's shadow maps into the screen-space shadow buffer (F415B800, 640x360 RGBA8 in Windfall). Its programs are
 // agl_technique_shdw.sharcfb's (in the game's agl_resource_cafe.sarc): every one of its 512 pixel programs that samples a
@@ -737,6 +784,12 @@ bool prepare_stage(const uint32_t* r, Shader* sh, const std::array<Surface*, 8>&
             if (lap.on) g_res.textureMissNs += (now_ns() - missStart) * kDrawTimeSample;
         }
         s->useFrame = R.frame + 1;  // (texture eviction: in use)
+        if (!sh->vertex) {  // Full-size torchlight
+            // the light passes read the buffer's depth copy on unit 0: it gets the light buffer's size
+            if (unit == 0 && s->gpuWritten && g_lightKind == gfx::ProgramKind::PointLight) claim_light(s, g_lightKind);
+            if (s->sizeClaim.size == gfx::TargetSize::Light && s->scale != 1.0f && render::full_light())
+                g_lightGrid = {s->width, s->height, s->scale};
+        }
         if (s->isDepth && s->format == 5 && s->width == 1024 && s->height == 1024) g_drawSamplesShadowMap = true;
         if (g_gamepadDrawing) {  // a texture of the GamePad picture
             if (!s->gamepadSource) s->gamepadSourceSince = R.frame;
@@ -1985,6 +2038,15 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
                                                                                                 : nullptr;
     const bool depthOnly = depthOnlyFs != nullptr;
     g_res.depthOnlyDraws += depthOnly;
+    // (Dec 21 2026) the Picture tab's sky extras (sky_dk.cpp): their passes go before this draw, and the game's own
+    // cloud cards are left out while toon clouds replace them
+    if (g_skyOn && sky_before_draw(r, depthOnly ? nullptr : ps, colors[0], slices[0], srgbViews[0], depth, depthSlice)) return;
+    const bool fullLight = render::full_light();
+    g_lightKind = fullLight && !depthOnly ? light_program(r) : gfx::ProgramKind::Other;
+    if (fullLight) {
+        for (auto* c : colors) claim_light(c, g_lightKind);
+        claim_light(depth, g_lightKind);
+    }
     if (target == depth && ps->fragmentEffects) {
         g_res.keptAlphaTest += (ps->fragmentWhy & 1) != 0;
         g_res.keptDiscard += (ps->fragmentWhy & 2) != 0;
@@ -2010,6 +2072,7 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
     g_traceVertices.clear();
     if (g_capture) capture_draw_begin();
     lap.sub(g_res.targetNs);  // (the scissor)
+    g_lightGrid.scale = 1.0f;
     if (depthOnly) stages[kPixelStage].texMask = stages[kPixelStage].uboMask = 0;
     if (!prepare_stage(r, vs, colors, depth, stages[kVertexStage], lap) ||
         (!depthOnly && !prepare_stage(r, ps, colors, depth, stages[kPixelStage], lap))) {
@@ -2063,9 +2126,11 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
         if (slot < 0) continue;
         const bool aoNoise = g_aoMode == 2 && sh->vertex && is_occlusion(r, true);
         const float(*texScale)[2] = g_unitScale[sh->vertex ? kVertexStage : kPixelStage];
+        float bloom = sh->vertex ? 1.0f : render::bloom_strength();
+        if (bloom != 1.0f && !is_bloom_extract(r)) bloom = 1.0f;
         const StreamSlice u =
-            g_ufMode ? pack_uniforms_cached(g_ufMode, sh->vertex, *sh, r, g_drawScale, g_drawScale, texScale, aoNoise)
-                     : pack_uniforms(sh->vertex, *sh, r, g_drawScale, g_drawScale, texScale, aoNoise);
+            g_ufMode ? pack_uniforms_cached(g_ufMode, sh->vertex, *sh, r, g_drawScale, g_drawScale, texScale, aoNoise, bloom)
+                     : pack_uniforms(sh->vertex, *sh, r, g_drawScale, g_drawScale, texScale, aoNoise, bloom);
         if (!u) {
             R.perf.streamFullSkips++;
             skip(g_drawSkips.streamFull);
@@ -2573,6 +2638,7 @@ void draw_impl(const uint32_t* r, uint32_t prim, uint32_t count, uint32_t indexT
     } else
         dkCmdBufDraw(R.cmd, mode, count, instances, baseVertex - trim, 0);
     lap(R.perf.submitNs);
+    if (g_skyOn) sky_after_draw(colors[0], slices[0], srgbViews[0], depth, depthSlice);  // (sky_dk.cpp)
     // (Dec 8 2026, Link's look build 35) the shadows faded with the colour page's camera swing (shadow_switch.h lift):
     // right after the shadow prepass's draw, its green (the shadow) lifted to at least `lift` in place
     if (g_drawSamplesShadowMap && colors[0]) {

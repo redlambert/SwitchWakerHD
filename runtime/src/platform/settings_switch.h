@@ -50,7 +50,8 @@ constexpr const char* kKeyAnisoLevel = "switchAnisoLevel";  // anisotropic filte
 constexpr const char* kKeyAniso = "switchAniso";  // the old on/off key: read only when switchAnisoLevel is absent ("1" = 16x), never written
 constexpr const char* kKeyFxaa = "switchFxaa";                   // gfxsw::fxaa (issue #21), off by default
 constexpr const char* kKeyFsr = "switchFsr";  // FSR 1 in the present pass (gfxsw::fsr), a developer option, off by default
-constexpr const char* kKeyBloom = "switchBloom";                 // gfxsw::bloom
+constexpr const char* kKeyBloom = "switchBloom";                 // the old on/off key: read only when switchBloomStrength is absent, never written
+constexpr const char* kKeyBloomStrength = "switchBloomStrength";  // (Dec 21 2026) 0 (off) .. 1 (100%, the original, the default) .. 2
 constexpr const char* kKeyDistanceBlur = "switchDistanceBlur";  // gfxsw::distance_blur
 // which Wii U controller the Switch controller is (Debug section): single (the GamePad, single screen; the default),
 // gamepad, pro; single <-> the others from the next start (screen_mode::single_screen)
@@ -67,9 +68,24 @@ constexpr const char* kKeyShaderWait = "switchShaderWait";
 // per mode: <key>.handheld / <key>.docked
 constexpr const char* kKeyResScale = "switchResScale";
 constexpr const char* kKeyDynamicRes = "switchDynamicRes";
+constexpr const char* kKeyDynamicResMin = "switchDynamicResMin";  // (Dec 21 2026) both modes: "0.75" (the default) or "0.50"
 // the saved anisotropic level: switchAnisoLevel, else the old switchAniso ("1" meant 16x, "0" off), else 1 (off)
 int saved_aniso_level();
 const char* aniso_level_setting(int level);  // "1", "2", "4", "8" or "16": what switchAnisoLevel holds
+// (Dec 21 2026) dynamic resolution in both modes: off, or on down to `lowest` of the resolution (0.75, 0.5); saved
+void set_dynamic_res(bool on, float lowest);  // main thread
+// (Dec 21 2026) the sky and light extras of the item menu's Picture tab, all as the original by default (gfx/renderer.h
+// horizon_haze, cloud_shadows, cloud_style, full_light): haze 1.00 (the original) down to 0, the others 0 / 1 (clouds
+// 0 the original, 1 toon Lite, 2 toon High)
+constexpr const char* kKeyHorizonHaze = "switchHorizonHaze";
+constexpr const char* kKeyCloudShadows = "switchCloudShadows";
+constexpr const char* kKeyCloudStyle = "switchCloudStyle";
+constexpr const char* kKeyFullLight = "switchFullLight";
+
+// (Dec 21 2026) the bloom's strength, 0 to 2, shared by the Minus menu and the settings page in the item menu: applies
+// from the next frame; 0 also skips the bloom's levels (gfxsw::set_bloom)
+void set_bloom_strength(float v);  // any thread
+void save_bloom_strength();        // main thread
 void save_picture();       // the current picture adjustments into settings.ini
 // debug: both sticks clicked capture the next frame (PNGs on the SD card, a few seconds' freeze); off by
 // default so it cannot happen by accident (Switch tab; saved)

@@ -33,10 +33,12 @@ struct Item {
     std::function<std::string()> text;  // Action: what its plate shows (as it is, not translated)
     std::function<bool()> enabled;     // false: shown dimmed (it depends on another item); empty: always
     std::string owner = "port";
+    std::string opens;  // (Dec 21 2026) A opens this tab's items in the list's place (a mod's options, "mod:<id>")
     bool next_start = false;  // a change applies at the next start (the page says so after the help)
 };
 
-// The tabs that have items, in their order (camera, controls, hud, mods, then others)
+// The tabs that have items, in their order (camera, controls, hud, mods, then others; not the "mod:<id>" ones, which
+// an item opens)
 std::vector<std::string> tabs();
 std::string tab_label(const std::string& tab);
 // The items of a tab, in registration order
@@ -46,6 +48,14 @@ const Item* find(const std::string& id);
 void add(Item item);
 // The built-in items (the camera tab of the prototype); once, at start-up
 void register_builtin();
+
+#ifdef __SWITCH__
+// (this fork, Dec 21 2026; game_settings_switch.cpp) the Switch's own picture and controller settings in place of the
+// desktop ones, and the mods built into the NRO. register_builtin() calls them
+void register_switch_picture();
+void register_switch_controls();
+void register_switch_mods();
+#endif
 
 // The item's value as the page shows it ("On", "Off", "1.25x", a choice name)
 std::string value_text(const Item& item);

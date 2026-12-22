@@ -917,9 +917,13 @@ void svc_file_read(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32
 void svc_file_write(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}c->r[3]=uint32_t(owner(c).files->write(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
 // wwhd_asset_read(path, offset, buffer, size): the calling mod's own package, assets/<flat name> (guest_assets.h)
 void svc_asset_read(Cpu* c) {if(!guest_buffer_ok(c->r[5],c->r[6])){c->r[3]=UINT32_MAX;return;}auto& mod=owner(c);c->r[3]=mod.assets?uint32_t(mod.assets->read(cstr(c->r[3]),c->r[4],mem::ptr(c->r[5]),c->r[6])):UINT32_MAX;}
+// (Dec 21 2026) D-pad presses a mod's input filter took for itself (the one-press spin): the other mods don't see them
+std::atomic<uint32_t> g_dpad_taken{0};
+constexpr uint32_t kDpadBits=0x0F00;
 void svc_input(Cpu* c) {
     if(!c->r[3])return;
-    const auto p=input::read();uint32_t a=c->r[3];
+    auto p=input::read();uint32_t a=c->r[3];
+    p.buttons&=~g_dpad_taken.load(std::memory_order_relaxed);
     st32(a,p.buttons);stf32(a+4,p.lx);stf32(a+8,p.ly);stf32(a+12,p.rx);stf32(a+16,p.ry);
     st32(a+20,p.touch);stf32(a+24,p.tx);stf32(a+28,p.ty);
 }
@@ -1835,6 +1839,15 @@ void init() {
         }
         return ids;
     });
+    // (this fork, Dec 21 2026) a live option of a mod built into the NRO reaches it as an installed mod's does (above)
+    guestbuiltin::set_option_observer([](const std::string& id,const std::string& option,const mods::json::Value& value) {
+        std::lock_guard lock(g_options_mutex);
+        for(auto& mod:g_loaded)
+            if(mod.id==id&&g_revisions.bump(id,option)){
+                mod.options[option]=value;
+                LOG("[guestmod:%s] live option %s changed (revision %llu)",id.c_str(),option.c_str(),(unsigned long long)g_revisions.revision(id,option));
+            }
+    });
     // (this fork) the guest mods built into the NRO, before the mod manager's
     guestbuiltin::load([](const packages::GuestPackage& pkg,uint32_t base,uint32_t reserved,WWHDGuestInitV1 init,std::string& error) {
         return load_one(pkg.id+" (built into the NRO)",error,pkg,base,reserved,init);
@@ -2543,6 +2556,7 @@ void pad_filter(Cpu* c,input::PadState& p,bool repeat) {
         try{guest_call(c,mod.touch_callback,{mod.scratch});}catch(...){LOG("[guestmod:%s] touch callback failed",mod.id.c_str());}
         *c=saved;
     }
+    uint32_t taken=0;
     for(auto& mod:g_loaded) {  // in load order
         if(!mod.input_filter||!mod.scratch)continue;
         const uint32_t a=mod.scratch;
@@ -2552,8 +2566,10 @@ void pad_filter(Cpu* c,input::PadState& p,bool repeat) {
         try{guest_call(c,mod.input_filter,{a});}catch(...){LOG("[guestmod:%s] input filter failed",mod.id.c_str());*c=saved;continue;}
         *c=saved;
         auto stick=[](float v){return std::isfinite(v)?std::clamp(v,-1.0f,1.0f):0.0f;};
+        taken|=p.buttons&~ld32(a)&kDpadBits;
         p.buttons=ld32(a);p.lx=stick(float(ldf32(a+4)));p.ly=stick(float(ldf32(a+8)));p.rx=stick(float(ldf32(a+12)));p.ry=stick(float(ldf32(a+16)));
     }
+    g_dpad_taken.store(taken,std::memory_order_relaxed);
 }
 
 void frame(uint64_t step) {g_logic_step.store(step,std::memory_order_relaxed);hud::store().set_step(step);story_notebook::logic_step(step);}

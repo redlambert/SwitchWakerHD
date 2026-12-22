@@ -80,9 +80,8 @@
       "id": "enhanced-controls",
       "name": "Enhanced Controls",
       "on": true,
-      "version": "1.0.1",
-      "url": "https://github.com/ZeldaWWHDRecomp/ZeldaWWHDMods/releases/download/main-d0284ff1d9b110095c7d8a8f4fea8f9bfaf2abb8/enhanced-controls.zip",
-      "sha256": "a5eba1b72f3d44aad3a1e09c18b52c5b83664f51912c080bb33aab16896a6306"
+      "version": "1.0.2",
+      "repo": "tools/pc/mods/enhanced-controls-spin.zip"
     },
     {
       "id": "qol",

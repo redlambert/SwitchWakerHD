@@ -1685,11 +1685,11 @@ private:
         out.push_back(gsp::Page::line(cx - d * s * 0.5f, cy - s, cx + d * s * 0.5f, cy, ink, 3.5f));
         out.push_back(gsp::Page::line(cx + d * s * 0.5f, cy, cx - d * s * 0.5f, cy + s, ink, 3.5f));
     }
-    // the list's scroll arrows: the player's scroll-arrow picture (it points down; the top one is it flipped)
+    // the list's scroll arrows: the player's scroll-arrow picture (it points right; turned down and up)
     void chevron_up(std::vector<Command>& out, float cx, float cy, bool down) const {
         const float d = down ? 1.0f : -1.0f, s = 7;
         if (picture("nb:scroll-arrow")) {
-            out.push_back(gsp::Page::box(down ? "nb:scroll-arrow" : "nb:scroll-arrow-up", cx - s, cy - s, 2 * s, 2 * s));
+            out.push_back(gsp::Page::box(down ? "nb:scroll-arrow-down" : "nb:scroll-arrow-up", cx - s, cy - s, 2 * s, 2 * s));
             return;
         }
         out.push_back(gsp::Page::line(cx - s, cy - d * s * 0.5f, cx, cy + d * s * 0.5f, colors.arrows, 3.5f));

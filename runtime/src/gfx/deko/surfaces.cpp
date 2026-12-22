@@ -33,6 +33,7 @@
 #include "dk_surfaces.h"
 #include "dk_sync.h"
 #include "gx2/gx2.h"
+#include "gfx/renderer.h"
 #include "gfx/switch_renderer.h"
 #include "gx2_texture_regs.h"
 #include "runtime.h"
@@ -767,6 +768,7 @@ std::atomic<float> g_shadowRequested{[] {
 float g_shadowFrame = g_shadowRequested.load();  // latched at a frame's start with the resolution
 float g_resFrame = g_resRequested.load();
 std::atomic<float> g_resShown{g_resFrame};
+bool g_lightFrame = false;  // Full-size torchlight, latched at a frame's start (render::full_light)
 bool screen_shaped(const Surface* s) {
     if (s->fmt.compressed || s->mips > 1 || s->slices > 1 || s->width < 32 || s->img.type != DkImageType_2D) return false;
     if (!format_can_2d(s->fmt.image)) return false;  // (its contents could not be resampled: kept at the guest size)
@@ -788,6 +790,9 @@ bool is_shadow_map(const Surface* s) {
 }
 float wanted_scale(const Surface* s) {
     if (is_shadow_map(s)) return g_shadowFrame;
+    // (Dec 21 2026) Full-size torchlight: the half-size light buffer and its depth copy with as many pixels as the
+    // screen (gfx/target_size.h, as the other renderers' target_scale)
+    if (g_lightFrame && s->img.valid && s->scalable && !s->hudFull && s->sizeClaim.size == gfx::TargetSize::Light) return g_resFrame * 2.0f;
     if (s->img.valid) return s->hudFull ? 1.0f : s->scalable ? g_resFrame : 1.0f;
     if (g_resFrame == 1.0f) return 1.0f;
     // before its image exists: a 2D one unless the description says otherwise
@@ -926,6 +931,11 @@ void latch_res_scale() {
     if (const float sw = g_shadowRequested.load(std::memory_order_relaxed); sw != g_shadowFrame) {
         g_shadowFrame = sw;
         R.surfaceEpoch++;  // the shadow maps take the new scale at their next use
+    }
+    if (const bool light = render::full_light(); light != g_lightFrame) {
+        g_lightFrame = light;
+        R.surfaceEpoch++;
+        LOG("[dk] full-size torchlight %s", light ? "on" : "off");
     }
     const float want = g_resRequested.load(std::memory_order_relaxed);
     if (want == g_resFrame) return;
