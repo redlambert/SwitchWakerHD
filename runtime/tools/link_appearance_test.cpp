@@ -1698,8 +1698,35 @@ static void custom_model() {
     for (size_t n = 0; n < packed.size(); n++) CHECK(!lm::unpack_labels({packed.begin(), packed.begin() + long(n)}, un));
 }
 
+// (Dec 21 2026) pieces only the casual clothes show: parts.json's "casual_only", put into and taken out of a shape's list
+static void casual_only() {
+    namespace lm = link_model;
+    const std::string start = R"({"id": "m", "name": "M", "clothes": {"hero": [{"name": "Tunic", "color": "102030"}], "casual": [{"name": "Tunic", "color": "102030"}]},
+        "masks": {"linktexS3TC": [{"part": "Tunic", "file": "a.png"}]})";
+    const std::string head(128, 'a');
+    lm::Model m;
+    std::string why;
+    CHECK(lm::parse(start + "}", m, why) && m.casual_only.empty() && m.file_head.empty());
+    auto with = [&](const std::string& h, const std::string& at, const std::string& list) {
+        return start + R"(, "casual_only": {"head": ")" + h + R"(", "shapes": [{"shape": "ear", "offset": )" + at + R"(, "vertices": 300, "indices": [)" + list + "]}]}}";
+    };
+    CHECK(lm::parse(with(head, "4096", "1, 2, 259"), m, why) && m.casual_only.size() == 1 && m.casual_only[0].offset == 4096 && m.file_head.size() == 64 && m.file_head[0] == 0xAA);
+    const std::vector<uint8_t> list = {0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 1, 3};
+    CHECK(m.casual_only[0].list == list);
+    std::vector<uint8_t> mem = list;
+    CHECK(!lm::set_casual_only(mem.data(), m.casual_only[0], true) && mem == list);
+    CHECK(lm::set_casual_only(mem.data(), m.casual_only[0], false) && mem == std::vector<uint8_t>(12, 0));
+    CHECK(!lm::set_casual_only(mem.data(), m.casual_only[0], false));
+    CHECK(lm::set_casual_only(mem.data(), m.casual_only[0], true) && mem == list);
+    CHECK(!lm::parse(with("aa", "4096", "1, 2, 3"), m, why));      // no head to find the model by
+    CHECK(!lm::parse(with(head, "4097", "1, 2, 3"), m, why));     // not on a whole index
+    CHECK(!lm::parse(with(head, "4096", "1, 2"), m, why));        // not whole triangles
+    CHECK(!lm::parse(with(head, "4096", "1, 2, 300"), m, why));   // past the shape's points
+}
+
 int main() {
     record();
+    casual_only();
     presets();
     areas();
     save_files();

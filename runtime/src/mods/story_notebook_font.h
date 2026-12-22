@@ -20,10 +20,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -453,27 +456,59 @@ private:
     static void coverage(const game_glyph::Bitmap& b, float x, int w, int h, bool bold, std::vector<float>& fill, std::vector<float>& edge,
                          int stride, int margin, bool letters_only = false) {
         if (b.width <= 0 || b.height <= 0 || w <= 0 || h <= 0) return;
+        // (Dec 21 2026) on quarters of a pixel, and each letter kept once worked out: a new help text of the settings menu
+        // froze the Switch for a tenth of a second and more, all of it here
+        x = std::floor(x * 4.0f + 0.5f) / 4.0f;
         const int x0 = int(std::floor(x));
+        const std::shared_ptr<const Drawn> d = drawn(b, x - float(x0), w, h, bold, letters_only);
+        for (int ty = 0; ty < h; ty++)
+            for (int tx = 0; tx <= w; tx++) {
+                const int col = x0 + tx + margin;
+                if (col < 0 || col >= stride) continue;
+                const size_t at = size_t(ty) * stride + col, from = size_t(ty) * (w + 1) + tx;
+                fill[at] = std::max(fill[at], d->fill[from]), edge[at] = std::max(edge[at], d->edge[from]);
+            }
+    }
+    struct Drawn { std::vector<float> fill, edge; };  // (w + 1) x h
+    static std::shared_ptr<const Drawn> drawn(const game_glyph::Bitmap& b, float x, int w, int h, bool bold, bool letters_only) {
+        // by the picture's own bytes: a font read again may have other letters at the same address
+        uint64_t hash = 0xcbf29ce484222325ull;
+        for (size_t i = 0; i + 8 <= b.rgba.size(); i += 8) {
+            uint64_t v;
+            std::memcpy(&v, &b.rgba[i], 8);
+            hash = (hash ^ v) * 0x100000001b3ull, hash ^= hash >> 29;
+        }
+        const std::tuple<uint64_t, int, int, int, int, int> key{hash, b.width << 16 | b.height, w, h, int(x * 4.0f + 0.5f), int(bold) | int(letters_only) << 1};
+        static std::mutex mu;
+        static std::map<std::tuple<uint64_t, int, int, int, int, int>, std::shared_ptr<const Drawn>> kept;
+        static size_t bytes = 0;
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            if (const auto it = kept.find(key); it != kept.end()) return it->second;
+        }
+        auto made = std::make_shared<Drawn>();
+        made->fill.resize(size_t(w + 1) * h), made->edge.resize(made->fill.size());
         const int nx = std::clamp(int(std::ceil(float(b.width) / float(w) - 0.01f)), 1, 8);
         const int ny = std::clamp(int(std::ceil(float(b.height) / float(h) - 0.01f)), 1, 8);
         const float inv = 1.0f / float(nx * ny);
         for (int ty = 0; ty < h; ty++)
             for (int tx = 0; tx <= w; tx++) {
-                const int ax = x0 + tx, col = ax + margin;
-                if (col < 0 || col >= stride) continue;
                 float f = 0, e = 0;
                 for (int j = 0; j < ny; j++)
                     for (int i = 0; i < nx; i++) {
-                        const float px = float(ax) + (float(i) + 0.5f) / float(nx), py = float(ty) + (float(j) + 0.5f) / float(ny);
+                        const float px = float(tx) + (float(i) + 0.5f) / float(nx), py = float(ty) + (float(j) + 0.5f) / float(ny);
                         const float sx = (px - x) * float(b.width) / float(w) - 0.5f, sy = py * float(b.height) / float(h) - 0.5f;
                         if (sx < -1 || sx > b.width) continue;
                         const float t = alpha_at(b, sx, sy);
                         if (bold) f += ramp(t, 0.62f, 0.9f), e += ramp(t, 0.05f, 0.4f);
                         else f += letters_only ? ramp(t, 0.62f, 0.9f) : ramp(t, 0.42f, 0.85f);
                     }
-                const size_t at = size_t(ty) * stride + col;
-                fill[at] = std::max(fill[at], f * inv), edge[at] = std::max(edge[at], e * inv);
+                made->fill[size_t(ty) * (w + 1) + tx] = f * inv, made->edge[size_t(ty) * (w + 1) + tx] = e * inv;
             }
+        std::lock_guard<std::mutex> lk(mu);
+        if (bytes > (12u << 20)) kept.clear(), bytes = 0;
+        bytes += made->fill.size() * 8;
+        return kept[key] = made;
     }
     // one line in its colour (0xRRGGBB), w x h pixels at (x, y), with `room` pixels on either side for its border
     static void compose(guestmods::hud::Image& img, std::string text, uint32_t rgb, const Face& main, const Face* fallback, const Face* icons,
@@ -552,6 +587,11 @@ private:
     }
     // straight RGBA `src` (0..255 floats) over the pixel `d`
     static void over(uint8_t* d, const float* src) {
+        if (!d[3]) {  // (nothing there yet: the colour as it is)
+            for (int c = 0; c < 3; c++) d[c] = uint8_t(std::clamp(src[c], 0.0f, 255.0f));
+            d[3] = uint8_t(std::clamp(src[3] + 0.5f, 0.0f, 255.0f));
+            return;
+        }
         const float da = d[3] / 255.0f, sa = src[3] / 255.0f, oa = sa + da * (1 - sa);
         for (int c = 0; c < 3; c++) d[c] = uint8_t(std::clamp((src[c] * sa + d[c] * da * (1 - sa)) / std::max(oa, 1e-4f), 0.0f, 255.0f));
         d[3] = uint8_t(std::clamp(oa * 255.0f + 0.5f, 0.0f, 255.0f));

@@ -35,8 +35,14 @@ using Outfit = link_appearance::page::Outfit;
 struct Row { Slot slot; std::string label; uint32_t rgb = 0; };
 struct MaskFile { Slot slot; std::string file; uint32_t base = 0; };
 struct Texture { std::string name; std::vector<MaskFile> masks; };
+// Pieces of the model that only the casual clothes show (parts.json "casual_only"): the last triangles of a shape's list in
+// Link.bfres. The mods made for the GameCube hide them with see-through texels in the hero's clothes' texture; the HD game's
+// shaders for Link never read that texture's alpha, so they came out black over the tunic (TP Link, Dec 21 2026)
+struct CasualOnly { std::string shape; uint32_t offset = 0; std::vector<uint8_t> list; };  // offset in Link.bfres; big-endian u32 indices
 struct Model {
     std::string id, name;
+    std::vector<uint8_t> file_head;        // Link.bfres's first 64 bytes, to find it in memory (empty: nothing to hide)
+    std::vector<CasualOnly> casual_only;
     std::vector<std::string> extra_ids;    // slot kSlots + i
     std::array<std::vector<Row>, 2> rows;  // 0 the hero's clothes, 1 the casual ones: the default areas' first, then the author's order
     std::vector<Texture> textures;
@@ -48,6 +54,8 @@ std::string part_key(const std::string& name);  // "Belts and Pouches" -> "belt 
 bool default_slot(const std::string& name, Slot& out);
 std::string part_id(const std::string& name);   // "Belts and Pouches" -> "belts-and-pouches"
 bool parse(const std::string& json, Model& out, std::string& why);
+// a shape's casual-only list as memory should hold it: its triangles, or none (every corner the same point). False: it did
+bool set_casual_only(uint8_t* list, const CasualOnly& piece, bool shown);
 
 // A texture's BC endpoints by slot (0 none, slot + 1), over the image then the mips
 struct Labels {
@@ -80,6 +88,9 @@ const Model* active();
 // Its textures' labels, null until the worker made them (or if they can't be made: a line in the log). Starts it.
 const std::vector<Labels>* labels();
 bool labels_failed();
+// Every logic frame: shows the casual-only pieces in the casual clothes and takes them off in the hero's (in every pass,
+// shadows too). worn: 1 casual, 0 the hero's, -1 no Link now (as it was)
+void clothes(int worn);
 std::array<Look, 3> read_looks(const Model& m);
 void save_look(int file, const Look& l);  // the active model's; an empty look removes its file
 void clear_looks(int file);               // every model's look of a save file (a new game saved over it)

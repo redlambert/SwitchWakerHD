@@ -771,10 +771,12 @@ void texts(bool casual) {
 }
 // (Dec 21 2026) whether Link wears the casual clothes: daPyFlg1_CASUAL_CLOTHES, bit 0x8 of Link + 0x3BC (the QoL mod's
 // "Link's clothes" option flips the same bit)
-bool casual_clothes(Cpu* c) {
+int worn_clothes(Cpu* c) {  // 1 the casual ones, 0 the hero's, -1 no Link now
     const uint32_t play = call(c, kPlayFn), link = play ? ld32(play + kPlayer) : 0;
-    return link >= mem::kMem2Start && link < mem::kMem2End - 0x400 && !(link & 3) && (ld32(link + 0x3BC) & 8);
+    if (link < mem::kMem2Start || link >= mem::kMem2End - 0x400 || (link & 3)) return -1;
+    return ld32(link + 0x3BC) & 8 ? 1 : 0;
 }
+bool casual_clothes(Cpu* c) { return worn_clothes(c) == 1; }
 
 void sound(Cpu* c, Sound s) {
     const char* label = nullptr;
@@ -3162,6 +3164,7 @@ void logic_service(Cpu* c, bool logic_pass) {
         }
     }
     if (!logic_pass) return;
+    if (const link_model::Model* m = link_model::active(); m && !m->casual_only.empty()) link_model::clothes(worn_clothes(c));  // (Dec 21 2026)
     night_light_service(c);  // (build 36) the night light's fade, page open or closing
     if (g_stage.on || g_page.is_open()) look_guard(c, call(c, kPlayFn));  // (build 36b) from the dyer's talk's end
     else look_guard_finish("the page closed");

@@ -57,6 +57,8 @@ He approved the layout from a sketch, in the game's green style for now: he will
 - His rule: the finer version of every setting (bloom 0 to 200%, not on / off). Rows that did nothing on the Switch are gone
 - Mods tab: On / Off for each, A opens the options. SPOILERS: story mods show On / Off only, help texts are the page's own
   (`kAbout`), never a manifest's. A new mod needs a line there. The Minus menu still shows every option of Sky Island
+- Stutter between rows (log Dec 21 21:47, 0.06 to 0.3 s a new help text): `story_notebook_font.h` keeps each drawn letter now.
+  Sent, not confirmed
 - New keys in settings.ini: switchBloomStrength, switchDynamicResMin, switchHorizonHaze, switchCloudShadows, switchCloudStyle,
   switchFullLight. The old switchBloom=0 is read as 0%
 - Bloom strength: `is_bloom_extract` in `gfx/deko/draw.cpp`, scaled in `pack_uniforms`

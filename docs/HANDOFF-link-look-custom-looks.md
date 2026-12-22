@@ -34,6 +34,20 @@ author's mask PNGs (made by `tools/pc/link_model_masks.py <mod folder> <id> <nam
 - Default Link checked identical to before (random play on the page, all 14 textures). His dyer still recolors one part after
   another, so an edge block holding two recolored parts can come out wrong (fixed for models only; offered, not asked for)
 
+### TP Link's black pieces (Dec 21 2026, 23:40, sent, not confirmed in game)
+His capture (21:48): Ordon-only pieces solid black on the tunic, and the tunic's buckles, second strap, collar and sleeves missing
+- The see-through trick of the GameCube mods can't work in HD: the pixel shaders of Link's clothes (cl.sharcfb, decompiled) export
+  alpha 1 and read only the texture's rgb, so a material's alpha test does nothing. TP Link 004 / 005 relied on it
+- Now: `parts.json` "casual_only" lists those triangles (last in each shape's list); `link_model::clothes` (each logic frame) blanks
+  them in the hero's clothes and restores them in the casual ones (Link + 0x3BC bit 0x8). Every pass, shadows too. Log line:
+  `[appearance] TP Link: hero's clothes, 374 casual-only triangles hidden`
+- The buckle set (`ear_8_`): each material has its own program with a fixed vtx_skin_count; `ear_8_`'s is 0 (Shp / cShpMtx), so
+  the bending geometry was placed by cl_back's matrix. Now its material uses `ear_4_`'s program (3 bones, MdlMtx), and the
+  program named `ear_8_` in cl.sharcfb is a copy of it. Its culling box covers the whole body
+- Model builder: `tools/pc/link_model_build.py` and `sharc.py` (no game data in them). They run in /home/claude/s beside the other
+  scripts of Handoff_LinkModels_Dyer_dec21.zip (build_tp.py there is the old one). Use them for Malon and the other TP Link
+- Package 006 needs this nro; an older nro shows the black pieces as before. The pack is a game file: SD zip only, never here
+
 ## The exit popup (Dec 21 2026, sent, not confirmed in game)
 His mockup Links_Look_UI_EXIT.png (1920 x 1080): replaces the three-answer exit question of build 43
 - The page stays drawn with its cursor, darkness-overlay over it, the button hints over the darkness, options-panel.png at

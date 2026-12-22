@@ -122,7 +122,38 @@ bool parse(const std::string& json, Model& out, std::string& why) {
         if (!t.masks.empty()) m.textures.push_back(t);
     }
     if (m.textures.empty()) return why = "no masks", false;
+    const auto& hidden = v.get("casual_only");
+    const std::string head = hidden.get("head").string();
+    if (!hidden.get("shapes").array.empty()) {
+        if (head.size() != 128 || head.find_first_not_of("0123456789abcdef") != std::string::npos) return why = "casual_only without Link.bfres's head", false;
+        for (size_t i = 0; i < 64; i++) m.file_head.push_back(uint8_t(strtoul(head.substr(2 * i, 2).c_str(), nullptr, 16)));
+        for (const auto& s : hidden.get("shapes").array) {
+            CasualOnly p;
+            p.shape = s.get("shape").string();
+            const double at = s.get("offset").number, corners = s.get("vertices").number;
+            const auto& list = s.get("indices").array;
+            if (at < 64 || at > double(0x4000000) || uint32_t(at) % 4 || list.empty() || list.size() % 3 || list.size() > 30000) return why = "a bad casual_only shape (" + p.shape + ")", false;
+            p.offset = uint32_t(at);
+            for (const auto& n : list) {
+                if (n.type != mods::json::Value::Number || n.number < 0 || n.number >= corners) return why = "a bad casual_only list (" + p.shape + ")", false;
+                const uint32_t x = uint32_t(n.number);
+                for (int k = 24; k >= 0; k -= 8) p.list.push_back(uint8_t(x >> k));
+            }
+            m.casual_only.push_back(std::move(p));
+        }
+    }
     return out = std::move(m), true;
+}
+
+bool set_casual_only(uint8_t* list, const CasualOnly& piece, bool shown) {
+    if (shown) {
+        if (!memcmp(list, piece.list.data(), piece.list.size())) return false;
+        memcpy(list, piece.list.data(), piece.list.size());
+        return true;
+    }
+    if (std::all_of(list, list + piece.list.size(), [](uint8_t b) { return b == 0; })) return false;
+    memset(list, 0, piece.list.size());
+    return true;
 }
 
 MaskPixels mask_of(uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba) {
