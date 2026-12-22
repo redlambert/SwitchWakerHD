@@ -3,6 +3,7 @@
 #include "link_model.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -122,6 +123,21 @@ bool parse(const std::string& json, Model& out, std::string& why) {
         if (!t.masks.empty()) m.textures.push_back(t);
     }
     if (m.textures.empty()) return why = "no masks", false;
+    for (const auto& s : v.get("shades").array) {
+        const std::string part = s.get("part").string(), texture = s.get("texture").string();
+        const auto t = std::find_if(m.textures.begin(), m.textures.end(), [&](const Texture& x) { return x.name == texture; });
+        const auto &size = s.get("size").array, &area = s.get("area").array;
+        Shade k;
+        bool ok = t != m.textures.end() && t->shades.size() < 8 && size.size() == 2 && area.size() == 4 && hex_rgb(s.get("color").string(), k.rgb) &&
+                  default_slot(part, k.slot) && std::any_of(t->masks.begin(), t->masks.end(), [&](const MaskFile& f) { return f.slot == k.slot; });
+        for (size_t i = 0; ok && i < 4; i++) {
+            const double whole = size[i % 2].number, at = area[i].number;
+            ok = whole >= 1 && at >= 0 && at <= whole && (i < 2 || at > area[i - 2].number);
+            if (ok) k.area[i] = uint32_t(std::lround(at / whole * 65536));
+        }
+        if (!ok) return why = "a bad shade (" + part + ")", false;
+        t->shades.push_back(k);
+    }
     const auto& hidden = v.get("casual_only");
     const std::string head = hidden.get("head").string();
     if (!hidden.get("shapes").array.empty()) {
@@ -182,7 +198,26 @@ Labels label(const link_masks::RawTexture& t, const Texture& what, const std::ve
         out.base[size_t(what.masks[k].slot)] = what.masks[k].base;
         out.slots |= 1u << int(what.masks[k].slot);
     }
-    out.endpoints = link_masks::label_by_place(t, level0, kMaxSlots + 1, &out.mixed);
+    for (size_t k = 0; k < what.shades.size(); k++) {  // (over the masks: the author's mask of the part covers the spot too)
+        const Shade& s = what.shades[k];
+        for (uint32_t y = 0; y < t.height; y++) {
+            const uint64_t v = uint64_t(2 * y + 1) * 65536 / (2 * uint64_t(t.height));
+            for (uint32_t x = 0; v >= s.area[1] && v < s.area[3] && x < t.width; x++) {
+                const uint64_t u = uint64_t(2 * x + 1) * 65536 / (2 * uint64_t(t.width));
+                if (u >= s.area[0] && u < s.area[2]) level0[size_t(y) * t.width + x] = uint8_t(kMaxSlots + 1 + int(k));
+            }
+        }
+        out.shades.push_back({uint32_t(s.slot), s.rgb});
+    }
+    out.endpoints = link_masks::label_by_place(t, level0, kMaxSlots + 1 + int(out.shades.size()), &out.mixed);
+    return out;
+}
+
+uint32_t shade_of(uint32_t want, uint32_t part_base, uint32_t shade_base) {
+    auto top = [](uint32_t c) { return std::max({c >> 16 & 255, c >> 8 & 255, c & 255}); };
+    const double k = std::min(1.0, double(top(shade_base)) / std::max(1u, top(part_base)));
+    uint32_t out = 0;
+    for (int i = 16; i >= 0; i -= 8) out |= uint32_t(std::lround((want >> i & 255) * k)) << i;
     return out;
 }
 
@@ -191,6 +226,11 @@ std::vector<link_masks::Move> moves_of(const Look& look, const Model& m, const L
     if (parts) {
         for (int i = 0; i < kMaxSlots; i++)
             if (look.has(Slot(i)) && (parts->slots >> i & 1)) v[size_t(i) + 1] = {true, parts->base[size_t(i)], look.colour(Slot(i))};
+        for (const LabelShade& s : parts->shades) {
+            const Slot slot = Slot(s.slot);
+            const bool on = s.slot < uint32_t(kMaxSlots) && look.has(slot);
+            v.push_back(on ? link_masks::Move{true, s.rgb, shade_of(look.colour(slot), parts->base[s.slot], s.rgb)} : link_masks::Move{});
+        }
         return v;
     }
     for (int i = 0; i < kSlots; i++)
@@ -204,7 +244,7 @@ std::vector<link_masks::Move> moves_of(const Look& look, const Model& m, const L
 }
 
 namespace {
-constexpr uint32_t kLabelsVersion = 1;
+constexpr uint32_t kLabelsVersion = 2;  // 2: the shades
 void put32(std::vector<uint8_t>& b, uint32_t v) { for (int i = 0; i < 4; i++) b.push_back(uint8_t(v >> (8 * i))); }
 }  // namespace
 std::vector<uint8_t> pack_labels(const std::vector<Labels>& all) {
@@ -217,6 +257,8 @@ std::vector<uint8_t> pack_labels(const std::vector<Labels>& all) {
         put32(b, uint32_t(l.endpoints.size())), b.insert(b.end(), l.endpoints.begin(), l.endpoints.end());
         put32(b, uint32_t(l.mixed.size()));
         for (const link_masks::Mixed& x : l.mixed) put32(b, x.block), b.insert(b.end(), x.codes.begin(), x.codes.end());
+        put32(b, uint32_t(l.shades.size()));
+        for (const LabelShade& s : l.shades) put32(b, s.slot), put32(b, s.rgb);
     }
     put32(b, uint32_t(link_masks::hash_bytes(b.data(), b.size())));  // a file cut short is made again
     return b;
@@ -255,6 +297,10 @@ bool unpack_labels(const std::vector<uint8_t>& b, std::vector<Labels>& out) {
             if (2 * size_t(x.block) + 1 >= l.endpoints.size()) return false;
             memcpy(x.codes.data(), &b[at], 16), at += 16;
         }
+        k = u32();
+        if (!ok || k > 8) return false;
+        l.shades.resize(k);
+        for (LabelShade& s : l.shades) s.slot = u32(), s.rgb = u32();
         out.push_back(std::move(l));
     }
     return ok && at == end;

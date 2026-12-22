@@ -1724,9 +1724,53 @@ static void casual_only() {
     CHECK(!lm::parse(with(head, "4096", "1, 2, 300"), m, why));   // past the shape's points
 }
 
+// (Dec 22 2026) a spot always a darker shade of a part (parts.json "shades"): its own colour, then the part's darkened
+static void shades() {
+    namespace lm = link_model;
+    auto text = [](const std::string& s) {
+        return R"({"id": "m", "name": "M", "clothes": {"hero": [{"name": "Hair", "color": "AD9442"}, {"name": "Tunic", "color": "102030"}], "casual": [{"name": "Hair", "color": "AD9442"}]},
+            "masks": {"linktexS3TC": [{"part": "Hair", "file": "a.png"}]}, "shades": [{)" + s + "}]}";
+    };
+    const std::string good = R"("part": "Hair", "texture": "linktexS3TC", "color": "6B5231", "size": [8, 4], "area": [4, 0, 8, 4])";
+    lm::Model m;
+    std::string why;
+    CHECK(lm::parse(text(good), m, why) && m.textures.size() == 1 && m.textures[0].shades.size() == 1 && m.textures[0].shades[0].slot == Slot::kHair);
+    CHECK(m.rows[0].size() == 2 && m.extra_ids.empty());  // no row of its own
+    for (const char* bad : {R"("part": "Tunic", "texture": "linktexS3TC", "color": "6B5231", "size": [8, 4], "area": [4, 0, 8, 4])",
+                            R"("part": "Hair", "texture": "other", "color": "6B5231", "size": [8, 4], "area": [4, 0, 8, 4])",
+                            R"("part": "Hair", "texture": "linktexS3TC", "color": "6B5231", "size": [8, 4], "area": [4, 0, 4, 4])",
+                            R"("part": "Hair", "texture": "linktexS3TC", "color": "6B5231", "size": [8, 4], "area": [4, 0, 9, 4])",
+                            R"("part": "Hair", "texture": "linktexS3TC", "color": "no", "size": [8, 4], "area": [4, 0, 8, 4])"}) {
+        lm::Model none;
+        CHECK(!lm::parse(text(bad), none, why));
+    }
+    CHECK(lm::parse(text(good), m, why));
+    CHECK(lm::shade_of(0xAD9442, 0xAD9442, 0x6B5231) == 0x6B5C29 && lm::shade_of(0, 0xAD9442, 0x6B5231) == 0 && lm::shade_of(0xFFFFFF, 0xAD9442, 0x6B5231) == 0x9E9E9E);
+    // two blocks of the hair's mask: the first the hair, the second its shade
+    link_masks::RawTexture t;
+    t.width = 8, t.height = 4, t.kind = 1;
+    t.image = {0xA8, 0xAC, 0xA7, 0xAC, 0, 0, 0, 0, 0x86, 0x6A, 0x85, 0x6A, 0, 0, 0, 0};
+    t.places = {{0, 0}, {0, 1}};
+    const std::vector<lm::MaskPixels> masks = {lm::MaskPixels{8, 4, std::vector<uint8_t>(32, 1)}};
+    const lm::Labels made = lm::label(t, m.textures[0], masks);
+    CHECK(made.shades.size() == 1 && made.endpoints.size() == 4 && made.endpoints[0] == 1 && made.endpoints[2] == lm::kMaxSlots + 1);
+    std::vector<lm::Labels> back;
+    CHECK(lm::unpack_labels(lm::pack_labels({made}), back) && back.size() == 1 && back[0].shades.size() == 1 && back[0].shades[0].rgb == 0x6B5231);
+    const link_masks::Mask none;
+    lm::Look look;
+    CHECK(!lm::moves_of(look, m, &back[0], none).back().on);  // no colour chosen: left as it is
+    look.put(Slot::kHair, 0x3050D0);
+    const auto mv = lm::moves_of(look, m, &back[0], none);
+    auto img = t.image;
+    link_masks::tint_labels(0x431, 16, 0, back[0].endpoints, back[0].mixed, mv, img.data(), nullptr);
+    const auto px = link_masks::decode(1, img.data(), 8, 4);
+    CHECK(px[2] > 190 && px[16 + 2] > 115 && px[16 + 2] < 140 && px[16] < px[16 + 1] && px[16 + 1] < px[16 + 2]);  // blue, and a darker blue
+}
+
 int main() {
     record();
     casual_only();
+    shades();
     presets();
     areas();
     save_files();

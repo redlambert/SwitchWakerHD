@@ -1,7 +1,8 @@
 # builds a custom Link model for the HD game from a GameCube Link.arc (docs/HANDOFF-link-look-custom-looks.md). Runs in /home/claude/s
 # usage: python3 link_model_build.py <Link.arc> <out folder>  -> permanent_3d.pack, Link.bfres, island.json (parts.json "casual_only")
+# a third argument, the model's parts.json, paints its "shades" (a spot always a darker shade of a part, link_model.h)
 import sys,os
-MODARC=sys.argv[1];OUT=sys.argv[2];os.makedirs(OUT,exist_ok=True)
+MODARC=sys.argv[1];OUT=sys.argv[2];PARTS=sys.argv[3] if len(sys.argv)>3 else None;os.makedirs(OUT,exist_ok=True)
 import sys;sys.path.insert(0,'/home/claude/s')
 import gc_ as G,glob,cv2,etcpak,subprocess
 src=open('/home/claude/s/d.py').read().split("if __name__")[0];exec(src)
@@ -234,6 +235,9 @@ def shrink(im):
 def write(n,im,kind):
     w,h,B,L=layout(n);im=im.astype(np.float32);a=im[...,3:];
     big=np.clip(cv2.resize(im,(w,h),interpolation=cv2.INTER_CUBIC if im.shape[0]>8 else cv2.INTER_NEAREST),0,255);cur=big.astype(float)
+    for z_ in SHADES.get(n,[]):   # parts.json "shades": the spot in its one color, whole 4x4 blocks so BC1 keeps it
+        x0,y0,x1,y1=[round(v*(w,h)[i%2]/z_['size'][i%2]) for i,v in enumerate(z_['area'])];assert not any(v%4 for v in(x0,y0,x1,y1)),z_
+        cur[y0:y1,x0:x1,:3]=[int(z_['color'][i:i+2],16) for i in(0,2,4)];print(' shade',n,(x0,y0,x1,y1),z_['color'])
     pre=np.concatenate([cur[...,:3]*cur[...,3:],cur[...,3:]],2);pl=cur
     for l,(bw,bh,mac,pt,base) in enumerate(L):
         if l:
@@ -244,6 +248,10 @@ def write(n,im,kind):
         for y in range(bh):
             for X in range(bw):
                 q=base+ad(X,y,B*8,mac,pt);i=(y*bw+X)*B;b[q:q+B]=d[i:i+B]
+SHADES={}
+if PARTS:
+    import json
+    for z_ in json.load(open(PARTS)).get('shades',[]):SHADES.setdefault(z_['texture'],[]).append(z_)
 def fill(im):
     im=im.copy();al=im[...,3]<128
     if al.any():

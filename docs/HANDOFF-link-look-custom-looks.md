@@ -54,6 +54,14 @@ His capture (21:48): Ordon-only pieces solid black on the tunic, and the tunic's
   (`plain` shows the crash). The model is also not written to before Link is in the game (it may still be being unpacked)
 - Package 006 needs this nro; an older nro shows the black pieces as before. The pack is a game file: SD zip only, never here
 
+### TP Link's shadow hair (Dec 22 2026, sent, not confirmed in game)
+The hair under his bangs was near black on the tunic (the mod's own texture has 392908 there, 6B5231 on Ordon Link)
+- Alec's pick: 6B5231 in both outfits. With Hair recolored: the chosen color at 62% (6B against AD), no row of its own
+- `parts.json` "shades": part, texture, its own color, and the spot (size, area; whole 4x4 blocks). `link_model.h` Shade /
+  LabelShade: an extra label code after the slots, `shade_of` darkens, labels cache version 2
+- `tools/pc/link_model_build.py <Link.arc> <out> <parts.json>` paints the spot. Package 007 (1.3.0); only that spot differs from 006
+- An older nro ignores "shades" (the spot then follows Hair a little warmer)
+
 ## The exit popup (Dec 21 2026, sent, not confirmed in game)
 His mockup Links_Look_UI_EXIT.png (1920 x 1080): replaces the three-answer exit question of build 43
 - The page stays drawn with its cursor, darkness-overlay over it, the button hints over the darkness, options-panel.png at

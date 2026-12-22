@@ -34,7 +34,11 @@ using Outfit = link_appearance::page::Outfit;
 
 struct Row { Slot slot; std::string label; uint32_t rgb = 0; };
 struct MaskFile { Slot slot; std::string file; uint32_t base = 0; };
-struct Texture { std::string name; std::vector<MaskFile> masks; };
+// (Dec 22 2026) A spot of a texture that is always a darker shade of a part and has no row of its own (parts.json "shades":
+// the hair under TP Link's bangs). `rgb` is its own colour; with the part recoloured it is the part's new colour, darkened
+// as much as `rgb` is darker than the part's own one. The spot is in 1/65536 of the texture: from (incl.), to (excl.)
+struct Shade { Slot slot; uint32_t rgb = 0; std::array<uint32_t, 4> area{}; };
+struct Texture { std::string name; std::vector<MaskFile> masks; std::vector<Shade> shades; };
 // Pieces of the model that only the casual clothes show (parts.json "casual_only"): the last triangles of a shape's list in
 // Link.bfres. The mods made for the GameCube hide them with see-through texels in the hero's clothes' texture; the HD game's
 // shaders for Link never read that texture's alpha, so they came out black over the tunic (TP Link, Dec 21 2026)
@@ -57,14 +61,17 @@ bool parse(const std::string& json, Model& out, std::string& why);
 // a shape's casual-only list as memory should hold it: its triangles, or none (every corner the same point). False: it did
 bool set_casual_only(uint8_t* list, const CasualOnly& piece, bool shown);
 
-// A texture's BC endpoints by slot (0 none, slot + 1), over the image then the mips
+// A texture's BC endpoints by slot (0 none, slot + 1, then kMaxSlots + 1 on: its shades), over the image then the mips
+struct LabelShade { uint32_t slot = 0, rgb = 0; };
 struct Labels {
     std::string texture;
     std::vector<uint8_t> endpoints;
     std::array<uint32_t, kMaxSlots> base{};
     uint32_t slots = 0;  // bit per slot
     std::vector<link_masks::Mixed> mixed;
+    std::vector<LabelShade> shades;
 };
+uint32_t shade_of(uint32_t want, uint32_t part_base, uint32_t shade_base);  // `want` darkened as the shade is
 struct MaskPixels { uint32_t width = 0, height = 0; std::vector<uint8_t> on; };  // on: nonzero, the part
 MaskPixels mask_of(uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba);
 Labels label(const link_masks::RawTexture& t, const Texture& what, const std::vector<MaskPixels>& masks);
