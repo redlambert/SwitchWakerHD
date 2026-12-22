@@ -42,7 +42,7 @@
 //   on the chosen row: its pill sits on the row (the row's colour circle and name drawn on it, his hex-box-popup tinted
 //   with the colour and hex-frame-popup over it at the pill's right end, the hex code on them) and the three bars sit
 //   on its panel. Rows from popup-flip-row on (Undershirt and below) use hex-panel-above-popup.png, the panel above
-//   the row. Every popup picture is drawn at its own size (1.5 picture pixels a page unit), placed by its pill, which
+//   the row. (Dec 21 2026: by the row's place in the list as shown, not a fixed row.) Every popup picture is drawn at its own size (1.5 picture pixels a page unit), placed by its pill, which
 //   is found from the picture itself (the narrow stem splits it into the pill and the panel). B, A and + close the
 //   popup keeping the colour (Alec, Dec 14: B saves); Up / Down wrap round the three bars (no Put back / OK buttons,
 //   no swatch). Reset still puts back the look the page was opened with.
@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -140,8 +141,12 @@ struct Layout {
     float mix_knob_w = 12, mix_knob_h = 36;  // (Dec 10 2026) bar-knob.png's size on the page, centred on the bar's value
     // (Dec 14 2026) the colour popup, measured from Alec's mockups (After_HEX_overlay_normal / _above, 1920 x 1080 / 1.5,
     // with list-x 845): popup-x: the pill's left edge from list-x; popup-y: the pill's centre from the row's centre;
-    // popup-flip-row: the first row (0 = Hair) whose popup opens above it (4 = Undershirt)
-    float popup_x = 9.67f, popup_y = 0, popup_flip_row = 4;
+    // (Dec 21 2026) which side the popup opens on follows the row's place in the list as shown: below in its top half,
+    // above in its bottom half (popup-flip-row is gone)
+    float popup_x = 9.67f, popup_y = 0;
+    // (Dec 21 2026) a Colors list longer than its rows (a custom Link model's) scrolls: a row past the list's bottom /
+    // top fades to nothing over list-fade / list-fade-top; list-scroll: how fast it glides (higher: faster)
+    float list_fade = 68, list_fade_top = 34, list_scroll = 18;
     // the hex badge: its right edge on the pill's right edge, its top on the pill's top, moved by popup-hex-x / -y; the
     // hex code where the row's own hex code is (the row's box centre, value-text-y), moved by popup-hex-text-x / -y;
     // popup-hex-text-size 0: value-text-size
@@ -229,7 +234,8 @@ inline const std::vector<LayoutKey>& layout_keys() {
         {"mix-bar-h", &Layout::mix_bar_h}, {"mix-track-x", &Layout::mix_track_x}, {"mix-track-right", &Layout::mix_track_right},
         {"mix-track-h", &Layout::mix_track_h}, {"mix-art-track-h", &Layout::mix_art_track_h}, {"mix-text-size", &Layout::mix_text_size},
         {"mix-hex-size", &Layout::mix_hex_size}, {"mix-knob-w", &Layout::mix_knob_w}, {"mix-knob-h", &Layout::mix_knob_h},
-        {"popup-x", &Layout::popup_x}, {"popup-y", &Layout::popup_y}, {"popup-flip-row", &Layout::popup_flip_row},
+        {"popup-x", &Layout::popup_x}, {"popup-y", &Layout::popup_y},
+        {"list-fade", &Layout::list_fade}, {"list-fade-top", &Layout::list_fade_top}, {"list-scroll", &Layout::list_scroll},
         {"popup-hex-x", &Layout::popup_hex_x}, {"popup-hex-y", &Layout::popup_hex_y}, {"popup-hex-text-x", &Layout::popup_hex_text_x},
         {"popup-hex-text-y", &Layout::popup_hex_text_y}, {"popup-hex-text-size", &Layout::popup_hex_text_size},
         {"popup-bars-y", &Layout::popup_bars_y}, {"popup-above-bars-y", &Layout::popup_above_bars_y}, {"popup-bar-step", &Layout::popup_bar_step}, {"popup-bar-x", &Layout::popup_bar_x},
@@ -309,6 +315,8 @@ struct Outfit {
     std::string name;
     Look look;
     bool fixed = false;  // (Dec 13 2026) Hero's Clothes: always first, never changed, never saved
+    // (Dec 21 2026) each custom Link model's other parts as my-outfits.json has them, by the model's id (link_model.h)
+    std::map<std::string, std::map<std::string, uint32_t>> models;
 };
 
 struct Action {
@@ -372,17 +380,26 @@ public:
     // (link_masks: each part's commonest texel colour, the colour tint() starts from). An area left as the game's own
     // shows it in its colour circle, and the mixer starts from it
     static constexpr uint32_t kUnknown = 0xFFFFFFFF;
-    std::array<uint32_t, kSlots> originals = [] {
-        std::array<uint32_t, kSlots> a;
+    std::array<uint32_t, kMaxSlots> originals = [] {
+        std::array<uint32_t, kMaxSlots> a;
         a.fill(kUnknown);
         return a;
     }();
+    // (Dec 21 2026) the Colors tab's rows: the 8 areas, or a custom Link model's own parts in the clothes he wears
+    std::vector<Slot> areas = default_areas();
+    bool model_areas = false;  // the rows are a model's: a long part name is drawn smaller, to stay clear of its box
+    static std::vector<Slot> default_areas() {
+        std::vector<Slot> a;
+        for (int i = 0; i < kSlots; i++) a.push_back(Slot(i));
+        return a;
+    }
+    Slot area(int row) const { return row >= 0 && size_t(row) < areas.size() ? areas[size_t(row)] : Slot::kHair; }
     // the area names and colour names (translated by the driver); empty: the English ones
     std::vector<std::string> area_names;
     std::vector<std::vector<std::string>> colour_names;
 
     void open(const Look& now) {
-        before_ = look_ = now, open_ = true, tab_ = kColorsTab, row_ = 0, button_ = kDoneButton, top_ = 0;
+        before_ = look_ = now, open_ = true, tab_ = kColorsTab, row_ = 0, button_ = kDoneButton, top_ = 0, glide_ = 0;
         held_ = ~0u, prev_ = 0, touch_ = false, time_ = 0;
         mixing_ = false, mix_bar_ = 0, mix_button_ = kOkButton, accel_ = 0;
         menu_ = -1, option_ = 0, confirm_ = false, asking_ = kAskNone, ask_index_ = -1;
@@ -413,7 +430,7 @@ public:
         const int w = worn();
         if (w < 0) return 0;
         int n = 0;
-        for (int k = 0; k < kSlots; k++) n += shown_colour(look_, Slot(k)) != shown_colour(outfits[size_t(w)].look, Slot(k));
+        for (int k = 0; k < kMaxSlots; k++) n += shown_colour(look_, Slot(k)) != shown_colour(outfits[size_t(w)].look, Slot(k));
         return n;
     }
     // (Dec 13 2026) the exit question (B on the list): shown, and which answer the cursor is on
@@ -436,7 +453,7 @@ public:
     int button() const { return button_; }
     // (for the driver's log) one number: the list row, or 100 + the button
     int selected() const { return row_ == kButtonsRow ? 100 + button_ : row_; }
-    int rows() const { return tab_ == kColorsTab ? kSlots : std::max(1, int(outfits.size()) + (can_add() ? 1 : 0)); }
+    int rows() const { return tab_ == kColorsTab ? int(areas.size()) : std::max(1, int(outfits.size()) + (can_add() ? 1 : 0)); }
     // (Dec 6 2026) the outfit whose options show (-1: the list), the option chosen, the delete question, a name asked for
     int menu() const { return menu_; }
     int option() const { return option_; }
@@ -468,7 +485,9 @@ public:
         }
         if (asked == kAskNew) {
             if (!can_add() || look_.empty()) { act.sound = Sound::Blocked; return act; }
-            outfits.push_back({name, look_});
+            Outfit made;
+            made.name = name, made.look = look_;
+            outfits.push_back(std::move(made));
             worn_ = int(outfits.size()) - 1;  // (Dec 20 2026) the look is now this outfit, worn
             // (Dec 20 2026) from Save: the page stays as it is (the banner now shows the name); from the Outfits
             // tab's "Add new outfit": the cursor on the new outfit
@@ -482,7 +501,13 @@ public:
         return act;
     }
 
-    void tick(float dt) { time_ += dt; }
+    void tick(float dt) {
+        time_ += dt;
+        // the Colors list glides to its place
+        const float to = float(top_), step = 1 - std::exp(-dt * std::max(1.0f, layout().list_scroll));
+        glide_ += (to - glide_) * step;
+        if (std::fabs(to - glide_) < 0.01f) glide_ = to;
+    }
 
     Action input(const Input& in) {
         Action act;
@@ -609,8 +634,12 @@ public:
             const float cx = b.x + b.w / 2 + L.tab_text_x * b.scale;
             out.push_back(P::text(cx - width(text, size) / 2, b.y + L.tab_text_y * b.scale + (want - size) / 2, size, ink, text));
         }
+        // a scrolling Colors list is drawn first: its rows slide under the banner
+        const bool scrolls = !quitting_ && tab_ == kColorsTab && rows() > shown_rows();
+        if (scrolls) draw_colors(out, mixing_);
         editing_banner(out);
-        if (quitting_) draw_quit(out);
+        if (scrolls) {}
+        else if (quitting_) draw_quit(out);
         else if (tab_ == kColorsTab) draw_colors(out, mixing_);
         else draw_outfits(out);
         button_hints(out);
@@ -671,7 +700,7 @@ public:
     Popup popup() const {
         const Layout& L = layout();
         Popup p;
-        p.above = row_ >= int(std::lround(L.popup_flip_row));
+        p.above = 2 * (row_ - top_) >= std::min(shown_rows(), rows());
         p.box = p.above ? kPopupAbove : kPopupBelow;
         p.art = picture(p.box);
         // the defaults: Alec's hex-panel-popup.png (611 x 455) at 1.5
@@ -790,6 +819,7 @@ private:
     // left on Link, to know at the next opening whether it is still worn
     int worn_ = -1, open_worn_ = -1;
     std::string worn_name_;
+    float glide_ = 0;  // (Dec 21 2026) the row at the Colors list's top as drawn, on its way to top_
     Look left_look_;
 
     // (Dec 13 2026) B on the list: the exit question, the cursor on "No, keep customizing"
@@ -967,7 +997,7 @@ private:
 
     void switch_tab(Action& act, int t) {
         if (t == tab_) { act.sound = Sound::Blocked; return; }
-        tab_ = t, top_ = 0, act.sound = Sound::Cursor;
+        tab_ = t, top_ = 0, glide_ = 0, act.sound = Sound::Cursor;
         if (row_ != kButtonsRow) row_ = t == kOutfitsTab ? std::max(0, worn()) : 0;
         scroll();
     }
@@ -1034,27 +1064,46 @@ private:
     void draw_colors(std::vector<Command>& out, bool under_popup = false) const {
         using P = gsp::Page;
         const Layout& L = layout();
-        for (int r = 0; r < kSlots; r++) {
-            const float y = list_y(r);
+        const int n = rows(), shown = shown_rows();
+        const float top = list_y(0), bottom = list_y(std::min(n, shown));
+        for (int r = 0; r < n; r++) {
+            const float y = n > shown ? kListY + kRowH * (float(r) - glide_) : list_y(r);
+            // past the list's edges a row fades out
+            float alpha = 1;
+            if (y < top - 0.1f) alpha = 1 - (top - y) / std::max(1.0f, L.list_fade_top);
+            else if (y + kRowH > bottom + 0.1f) alpha = 1 - (y + kRowH - bottom) / std::max(1.0f, L.list_fade);
+            if (alpha <= 0.02f) continue;
+            const size_t first = out.size();
             const bool sel = r == row_ && !under_popup;
             if (L.row_lines > 0.5f && r && !sel && r != row_ + 1) rule(out, y);
-            const Slot s = Slot(r);
+            const Slot s = area(r);
             const bool set = look_.has(s);
             const uint32_t rgb = set ? look_.colour(s) : originals[size_t(s)];
             // the area's colour circle, its name, and a box in its colour with its hex code (Dec 9 2026, Custom Looks)
             chip(out, kRowX + L.chip_x, y + kRowH / 2, L.chip_r, s, set ? look_.colour(s) : kUnknown);
-            label(out, kRowX + L.label_x, y, area_name(s), sel);
+            label(out, kRowX + L.label_x, y, area_name(s), sel, 0, model_areas ? area_room() : 0);
             value_box(out, y, rgb);
+            if (alpha < 1)
+                for (size_t i = first; i < out.size(); i++) out[i].rgba = (out[i].rgba & 0xFFFFFF00) | uint32_t(std::lround(float(out[i].rgba & 0xFF) * alpha));
+        }
+        if (n > shown) {  // (between the names and the boxes)
+            const float x = kRowX + L.value_x - 10;
+            if (top_ > 0) chevron_up(out, x, top + 2, false);
+            if (top_ + shown < n) chevron_up(out, x, bottom - 2, true);
         }
     }
     // (Dec 9 2026) a row's name, in the label's size and colour (bold when chosen if label-bold-selected is 1)
-    void label(std::vector<Command>& out, float x, float y, const std::string& name, bool sel, uint32_t ink = 0) const {
+    // room: the most width it may take (0: any), drawn smaller to fit
+    void label(std::vector<Command>& out, float x, float y, const std::string& name, bool sel, uint32_t ink = 0, float room = 0) const {
         const Layout& L = layout();
         const bool b = sel && L.label_bold_selected > 0.5f;
-        out.push_back(gsp::Page::text(x, y + L.label_y, L.label_size, ink ? ink : colors.text, face(b ? gsp::bold(name) : name, L.label_font)));
+        const std::string text = face(b ? gsp::bold(name) : name, L.label_font);
+        const float size = room > 0 ? fit(text, L.label_size, room) : L.label_size;
+        out.push_back(gsp::Page::text(x, y + L.label_y + (L.label_size - size) / 2, size, ink ? ink : colors.text, text));
     }
     // (Dec 9 2026) the value box of a Colors row at y: the player's hex-box picture tinted with the colour (white where
     // the colour goes) and hex-frame over it, else a box in the colour with a darker border; the hex code on it
+    static float area_room() { return layout().value_x - layout().label_x - 20; }
     void value_box(std::vector<Command>& out, float y, uint32_t rgb) const {
         using P = gsp::Page;
         const Layout& L = layout();
@@ -1103,9 +1152,12 @@ private:
         }
         label(out, kRowX + L.outfit_name_x, y, o.fixed ? texts.heros_clothes : o.name, bold, worn ? colors.worn_name : 0);
         if (!dots) return;
-        for (int k = 0; k < kSlots; k++)
-            chip(out, kRowX + L.outfit_dot_x + L.outfit_dot_step * float(k), y + L.outfit_dot_y, L.outfit_dot_r, Slot(k),
-                 o.look.has(Slot(k)) ? o.look.colour(Slot(k)) : kUnknown);
+        // (Dec 21 2026) the first 8 rows of the Colors tab: the 8 areas, or a custom model's first 8 parts
+        for (int k = 0; k < kSlots && size_t(k) < areas.size(); k++) {
+            const Slot s = area(k);
+            chip(out, kRowX + L.outfit_dot_x + L.outfit_dot_step * float(k), y + L.outfit_dot_y, L.outfit_dot_r, s,
+                 o.look.has(s) ? o.look.colour(s) : kUnknown);
+        }
     }
     void draw_outfits(std::vector<Command>& out) const {
         using P = gsp::Page;
@@ -1177,7 +1229,7 @@ private:
         cursor(out, option_bx(option_) - k, option_by() - k, L.option_w + 2 * k, L.option_h + 2 * k);
     }
 
-    Slot mix_slot() const { return Slot(row_); }
+    Slot mix_slot() const { return area(row_); }
     // (Dec 10 2026) where a bar's value runs, as parts of the track's width: its picture's span, else the whole width
     void span(int b, float& from, float& to) const {
         from = 0, to = 1;
@@ -1289,7 +1341,7 @@ private:
         // the row on the pill: its colour circle and its name, at the row's own places, centred on the pill
         const float pill_cy = (pop.pill_t + pop.pill_b) / 2;
         chip(out, kRowX + L.chip_x, pill_cy, L.chip_r, s, rgb);
-        label(out, kRowX + L.label_x, pill_cy - kRowH / 2, area_name(s), true);
+        label(out, kRowX + L.label_x, pill_cy - kRowH / 2, area_name(s), true, 0, model_areas ? area_room() : 0);
         // the hex badge: hex-box-popup tinted with the colour, hex-frame-popup over it (their own sizes), the hex code
         {
             float bw = 174, bh = 48;  // his 261 x 72 at 1.5
@@ -1381,7 +1433,7 @@ private:
         return act;
     }
     void step(Action& act, int d) {
-        const Slot s = Slot(row_);
+        const Slot s = area(row_);
         const auto& p = presets(s);
         int i = preset_index(look_, s);
         if (i < 0) i = 0;  // a custom colour: the next step goes from "Original"

@@ -15,6 +15,7 @@
 #include "ui_skin.h"
 #include "game_look.h"
 #include "link_masks.h"
+#include "link_model.h"
 #include "story_block.h"
 #include "story_mail_book.h"
 
@@ -1416,6 +1417,209 @@ static void look_images() {
     CHECK(store.image_limit(look.owner) == hud::kMaxPortImages && store.image_limit("test:other") == hud::kMaxImages);
 }
 
+// (Dec 21 2026) a custom Link model's own parts (link_model.h)
+static const char* kModelJson = R"({"format":1,"id":"tp-link","name":"TP Link","clothes":{
+ "hero":[{"name":"Skin","color":"F7DE9C"},{"name":"Eyes","color":"08467D"},{"name":"Eye White","color":"FFFFFF"},{"name":"Hair","color":"AD9442"},
+  {"name":"Tunic","color":"4A5A39"},{"name":"Boots","color":"523100"},{"name":"Buckles","color":"DEB56B"},{"name":"Gloves","color":"6B4A21"},
+  {"name":"Arm Guard","color":"422900"},{"name":"Earrings","color":"214A7B"}],
+ "casual":[{"name":"Skin","color":"F7DE9C"},{"name":"Hair","color":"AD9442"},{"name":"Neck Stitch","color":"000000"},{"name":"Gloves","color":"6B4A21"},{"name":"Upper Tunic","color":"FFF7CE"}]},
+ "masks":{"linktexS3TC":[{"part":"Tunic","file":"hero_Tunic.png"},{"part":"Gloves","file":"hero_Gloves.png"}],
+  "linktexbci4":[{"part":"Neck Stitch","file":"casual_Neck Stitch.png"}]}})";
+static std::vector<std::string> g_calls;
+
+static void custom_model() {
+    namespace lm = link_model;
+    namespace pg = link_appearance::page;
+    namespace gsp = game_settings_page;
+    // names: case, a plural s, "Belt Buckle"; look-alikes stay their own
+    Slot s;
+    for (const char* n : {"Buckles", "Belt Buckle", "belt buckles", "BUCKLE"}) CHECK(lm::default_slot(n, s) && s == Slot::kBuckle);
+    CHECK(lm::default_slot("Boots", s) && s == Slot::kBoots && lm::default_slot("Pants", s) && s == Slot::kPants && lm::default_slot("Eyes", s) && s == Slot::kEyes);
+    for (const char* n : {"Eye White", "Upper Tunic", "Belt", "Boot Cuffs", "Waist Belt", "Gloves", ""}) CHECK(!lm::default_slot(n, s));
+    lm::Model m;
+    std::string why;
+    CHECK(lm::parse(kModelJson, m, why) && m.id == "tp-link");
+    CHECK(m.rows[0].size() == 10 && m.rows[1].size() == 5);
+    // the default areas first in their order, then the author's order; the same name in both clothes is one slot
+    const char* order[] = {"Hair", "Skin", "Eyes", "Tunic", "Boots", "Buckles", "Eye White", "Gloves", "Arm Guard", "Earrings"};
+    for (size_t i = 0; i < 10; i++) CHECK(m.rows[0][i].label == order[i]);
+    CHECK(m.rows[0][7].slot == m.rows[1][3].slot && m.rows[1][3].label == "Gloves" && int(m.rows[0][7].slot) >= la::kSlots);
+    uint32_t rgb = 1;
+    CHECK(m.original(m.rows[1][2].slot, true, rgb) && rgb == 0 && !m.original(Slot::kPants, false, rgb));
+    for (const char* bad : {"{", "{}", R"({"id":"x","clothes":{"hero":[{"name":"A","color":"zz"}]}})", R"({"id":"x","clothes":{"hero":[{"name":"A","color":"000000"}],"casual":[{"name":"A","color":"000000"}]},"masks":{"t":[{"part":"B","file":"b.png"}]}})",
+                            R"({"id":"x","clothes":{"hero":[{"name":"A","color":"000000"}],"casual":[{"name":"A","color":"000000"}]},"masks":{"t":[{"part":"A","file":"../b.png"}]}})"}) {
+        lm::Model none;
+        CHECK(!lm::parse(bad, none, why) && !why.empty());
+    }
+    la::set_extra_ids(m.extra_ids);
+    const Slot gloves = m.rows[0][7].slot, stitch = m.rows[1][2].slot;
+    CHECK(std::string(la::slot_id(gloves)) == "gloves");
+
+    // the save's record holds the 8 areas only
+    Look mixed;
+    mixed.put(Slot::kTunic, 0xE52B36), mixed.put(gloves, 0x3C6E32);
+    {
+        const auto r = la::encode(mixed);
+        Look back;
+        CHECK(r.size() == 6 && la::decode(r.data(), r.size(), back) && back.colour(Slot::kTunic) == 0xE52B36 && !back.has(gloves));
+    }
+    // outfits: made on default Link, read on the model, colored there, read on default Link again
+    const std::string old = R"({"outfits": [{"name": "Shadow Link", "colours": {"hair": "111111", "tunic": "222222", "pants": "333333"}}, {"name": "Teal", "colours": {"tunic": "4A8C6E"}}]})";
+    auto on = lm::parse_outfits(old, "test", &m);
+    CHECK(on.size() == 2 && on[0].look.colour(Slot::kPants) == 0x333333 && !on[0].look.has(gloves));
+    on[0].look.put(gloves, 0xABCDEF), on[0].look.put(Slot::kTunic, 0x777777);
+    std::string text = lm::outfits_text(on, &m);
+    auto off = lm::parse_outfits(text, "test", nullptr);
+    CHECK(off.size() == 2 && off[0].look.colour(Slot::kTunic) == 0x777777 && off[0].look.colour(Slot::kPants) == 0x333333 && !off[0].look.has(gloves));
+    CHECK(off[1].look == on[1].look && off[1].models.empty());
+    // default Link and another model write the list without losing this model's parts
+    off[0].look.put(Slot::kHair, 0x123456);
+    lm::Model other = m;
+    other.id = "young-link";
+    auto third = lm::parse_outfits(lm::outfits_text(off, nullptr), "test", &other);
+    CHECK(!third[0].look.has(gloves));
+    third[0].look.put(gloves, 0x010101);
+    auto again = lm::parse_outfits(lm::outfits_text(third, &other), "test", &m);
+    CHECK(again[0].look.colour(gloves) == 0xABCDEF && again[0].look.colour(Slot::kHair) == 0x123456 && again[0].models["young-link"]["gloves"] == 0x010101);
+    // a list of default Link's alone is written as before the models
+    CHECK(lm::outfits_text(lm::parse_outfits(old, "test", nullptr), nullptr) ==
+          "{\n  \"outfits\": [\n    {\"name\": \"Shadow Link\", \"colours\": {\"hair\": \"111111\", \"tunic\": \"222222\", \"pants\": \"333333\"}},\n    {\"name\": \"Teal\", \"colours\": {\"tunic\": \"4A8C6E\"}}\n  ]\n}\n");
+    // an outfit of a model's own parts alone stays on default Link
+    std::vector<lm::Outfit> only(1);
+    only[0].name = "Gloves", only[0].look.put(gloves, 0x445566);
+    CHECK(lm::parse_outfits(lm::outfits_text(only, &m), "test", nullptr).size() == 1);
+    // a save file's look on the model
+    Look l2;
+    CHECK(lm::parse_look(lm::look_text(mixed, m, 1), m, l2) && l2 == mixed && !lm::parse_look(lm::look_text(mixed, m, 1), other, l2) && !lm::parse_look("{", m, l2));
+
+    // the store with a model in use: its own looks, saved at once; default Link's untouched
+    std::vector<uint8_t> payload(story_block::kPayloadSize, 0);
+    Look plain;
+    plain.put(Slot::kHair, 0x6E4626);
+    CHECK(la::write_area(payload.data(), plain));
+    la::loaded(payload.data());
+    g_calls.clear();
+    la::store::model_files({[](int f, const Look& l) { g_calls.push_back("save " + std::to_string(f) + " " + la::to_text(l)); }, [](int f) { g_calls.push_back("clear " + std::to_string(f)); }});
+    std::array<Look, 3> looks;
+    looks[0] = mixed;
+    la::store::use_model(looks);
+    CHECK(la::store::frame(0, false) == mixed && la::current() == mixed);
+    Look red;
+    red.put(gloves, 0xFF0000);
+    CHECK(la::set_current(red, why) && g_calls.size() == 1 && g_calls[0] == "save 0 gloves=FF0000");
+    CHECK(la::set_current(red, why) && g_calls.size() == 1);  // (the same again: not written)
+    std::vector<uint8_t> areas(story_block::kPayloadSize, 0);
+    la::written(areas.data());
+    CHECK(la::read_area(areas.data()) == plain && g_calls.size() == 1);  // default Link's look as it was, nothing cleared
+    // a new game over the file: nothing cleared until it is saved; left for the title screen, the looks are back
+    CHECK(la::store::frame(0, true).empty() && g_calls.size() == 1);
+    for (int i = 0; i < 40; i++) la::store::frame(-1, false);
+    CHECK(la::store::frame(0, false) == red && g_calls.size() == 1);
+    CHECK(la::store::frame(0, true).empty());
+    la::store::frame(0, false);  // (its first event done)
+    la::written(areas.data());
+    CHECK(g_calls.size() == 2 && g_calls[1] == "clear 0" && la::current().empty());
+    la::written(areas.data());
+    CHECK(g_calls.size() == 2);
+
+    // the page: 18 rows, 8 shown
+    pg::Page p;
+    p.areas.clear(), p.model_areas = true, p.area_names.assign(la::kMaxSlots, "");
+    for (int i = 0; i < 18; i++) p.areas.push_back(Slot(i)), p.area_names[size_t(i)] = i == 9 ? "Belts and Pouches" : "Part " + std::to_string(i), p.originals[size_t(i)] = 0x101010u * uint32_t(i % 15);
+    p.outfits = {pg::Page::heros_clothes()};
+    p.open({});
+    gsp::Input in;
+    in.dt = 1 / 30.0f;
+    p.input(in);
+    auto press = [&](uint32_t b) {
+        in.buttons = b;
+        const auto a = p.input(in);
+        in.buttons = 0, p.input(in);
+        for (int i = 0; i < 60; i++) p.tick(1 / 30.0f);
+        return a;
+    };
+    CHECK(p.rows() == 18 && p.row() == 0);
+    // which side the popup opens on: by the row's place among those shown, at every scroll position, both ways
+    auto side = [&](int from_top) {
+        press(gsp::kPadA);
+        const auto pop = p.popup();
+        const float cy = pg::list_y(from_top) + pg::kRowH / 2;
+        CHECK(p.mixing() && pop.above == (from_top >= 4) && std::fabs((pop.pill_t + pop.pill_b) / 2 - cy) < 0.01f && std::string(pop.box) == (pop.above ? pg::Page::kPopupAbove : pg::Page::kPopupBelow));
+        CHECK(pop.y > -1 && pop.y + pop.h < 721);
+        press(gsp::kPadB);
+        CHECK(!p.mixing());
+    };
+    int top = 0;
+    for (int r = 0; r < 18; r++) {
+        while (p.row() < r) press(gsp::kPadDown);
+        if (r >= top + 8) top = r - 7;
+        side(r - top);
+    }
+    for (int r = 17; r >= 0; r--) {
+        while (p.row() > r) press(gsp::kPadUp);
+        if (r < top) top = r;
+        side(r - top);
+    }
+    // his example: "Boots" (row 6) at the default scroll opens above; scrolled so it is on top, below
+    for (int i = 0; i < 6; i++) press(gsp::kPadDown);
+    side(6);
+    for (int i = 0; i < 8; i++) press(gsp::kPadDown);  // row 14, rows 7.. shown
+    for (int i = 0; i < 8; i++) press(gsp::kPadUp);    // back up to row 6: now the first shown
+    side(0);
+    // drawn: 8 full rows; the next one faded, none solid past the list, long names smaller and clear of the box
+    auto drawn = [&](const std::string& n) -> const gsp::Command* {
+        static std::vector<gsp::Command> d;
+        d = p.draw();
+        for (const auto& c : d)
+            if (c.kind == gsp::Command::Text && c.text.find(n) != std::string::npos && (c.text.size() < n.size() + 1 || c.text[c.text.find(n) + n.size()] < '0' || c.text[c.text.find(n) + n.size()] > '9')) return &c;
+        return nullptr;
+    };
+    CHECK(drawn("Part 6") && (drawn("Part 6")->rgba & 255) == 255 && (drawn("Part 13")->rgba & 255) == 255);
+    CHECK(drawn("Part 14") && (drawn("Part 14")->rgba & 255) > 20 && (drawn("Part 14")->rgba & 255) < 140 && !drawn("Part 15") && !drawn("Part 5"));
+    const auto* wide = drawn("Belts and Pouches");
+    CHECK(wide && wide->size < pg::layout().label_size && wide->x + 17 * wide->size * 0.45f < pg::kValueX);
+    // gliding: half way there both ends fade
+    in.buttons = gsp::kPadUp, p.input(in), in.buttons = 0, p.input(in);
+    p.tick(1 / 30.0f);
+    CHECK(drawn("Part 5") && (drawn("Part 5")->rgba & 255) < 255);
+    // a mixed colour goes to the row's own part, not the area with the row's number
+    p.areas = {Slot(12), Slot(3)};
+    p.open({});
+    p.input(in);
+    press(gsp::kPadA);
+    press(gsp::kPadDown), press(gsp::kPadDown), press(gsp::kPadLeft);
+    CHECK(p.look().has(Slot(12)) && !p.look().has(Slot(0)));
+
+    // recoloring: the shading's ratios, a black part, two parts in one block
+    auto r565 = [](uint32_t c) { return uint16_t(((c >> 16 & 255) * 31 + 127) / 255 << 11 | ((c >> 8 & 255) * 63 + 127) / 255 << 5 | ((c & 255) * 31 + 127) / 255); };
+    CHECK(link_masks::exchange_painted(0, 0x08467D, 0xE02020) == 0);               // the pupil stays black
+    CHECK(link_masks::exchange_painted(r565(0x4A5A39), 0x4A5A39, 0xE52B36) >> 11 >= 27);
+    CHECK(link_masks::exchange_painted(0, 0x000000, 0xFFFFFF) == 0xFFFF);           // a black part can be white
+    link_masks::RawTexture t;
+    t.width = 8, t.height = 4, t.kind = 1;
+    t.image = {0x00, 0xF8, 0x1F, 0x00, 0x05, 0x05, 0x05, 0x05,   // red | blue: texels 1 1 0 0 a row
+               0xE0, 0x07, 0x1F, 0x00, 0xA0, 0xA0, 0xA0, 0xA0};  // half of its texels lean on both endpoints
+    t.places = {{0, 0}, {0, 1}};
+    std::vector<uint8_t> codes(32);
+    for (size_t i = 0; i < 32; i++) codes[i] = (i % 8) < 2 ? 1 : (i % 8) < 4 ? 2 : (i % 8) < 6 ? 1 : 2;
+    std::vector<link_masks::Mixed> mix;
+    const auto e = link_masks::label_by_place(t, codes, 33, &mix);
+    CHECK(e.size() == 4 && e[0] == 2 && e[1] == 1 && mix.size() == 1 && mix[0].block == 1 && mix[0].codes[0] == 1 && mix[0].codes[3] == 2);
+    std::vector<link_masks::Move> mv(33);
+    mv[1] = {true, 0x0000FF, 0xFFFF00}, mv[2] = {true, 0xFF0000, 0x00FF00};
+    auto img = t.image;
+    link_masks::tint_labels(0x431, 16, 0, e, mix, mv, img.data(), nullptr);
+    const auto px = link_masks::decode(1, img.data(), 8, 4);
+    CHECK(px[0] == 255 && px[1] == 255 && px[2] == 0 && px[8] == 0 && px[9] == 255 && px[10] == 0);  // both parts right although the block's ends swapped
+    // the cache: whole, or refused
+    lm::Labels lb;
+    lb.texture = "linktexS3TC", lb.endpoints = e, lb.mixed = mix, lb.slots = 6, lb.base[1] = 0x112233;
+    auto packed = lm::pack_labels({lb});
+    std::vector<lm::Labels> un;
+    CHECK(lm::unpack_labels(packed, un) && un.size() == 1 && un[0].endpoints == e && un[0].mixed.size() == 1 && un[0].mixed[0].codes == mix[0].codes && un[0].base[1] == 0x112233);
+    for (size_t n = 0; n < packed.size(); n++) CHECK(!lm::unpack_labels({packed.begin(), packed.begin() + long(n)}, un));
+}
+
 int main() {
     record();
     presets();
@@ -1425,6 +1629,7 @@ int main() {
     hint_shift();
     heros_clothes();
     look_images();
+    custom_model();
     irises();
     printf("link_appearance_test: %d checks passed\n", g_checks);
     return 0;

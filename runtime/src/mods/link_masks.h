@@ -35,6 +35,7 @@
 // place found by untiling an index surface); on the mip levels (no texel places needed) the part of the
 // nearest level-0 endpoint colour.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -116,6 +117,34 @@ std::vector<uint8_t> label_endpoints_by_colour(int kind, const uint8_t* image, u
 // One RGB565 colour as tint() moves it (base, want: 0xRRGGBB).
 uint16_t exchange(uint16_t cur, uint32_t base_rgb, uint32_t want_rgb);
 
+// ---- (this fork, Dec 21 2026) custom Link models: parts by the author's masks (link_model.h) ----
+// exchange() for a model's painted textures: brightening keeps the shading's ratios (black stays black, the base goes
+// to the wanted colour, white stays white). exchange() lifts everything towards white, which flattens a dark texture's
+// painted shading and would fill the eyes' black pupils.
+uint16_t exchange_painted(uint16_t cur, uint32_t base_rgb, uint32_t want_rgb);
+// tint() by any endpoint labels (2 a block over image + mips), every part in one pass: endpoints labelled c move from
+// moves[c].base to moves[c].want where moves[c].on. (One part after another goes wrong where a block holds two: the
+// first may swap the block's endpoints, and the second then moves the other part's.)
+struct Move { bool on = false; uint32_t base = 0, want = 0; };
+// A block whose texels lean on another part's endpoint: made again texel by texel instead (few: at the parts' edges)
+struct Mixed { uint32_t block = 0; std::array<uint8_t, 16> codes{}; };
+void tint_labels(uint32_t format, uint32_t image_size, uint32_t mip_size, const std::vector<uint8_t>& endpoints,
+                 const std::vector<Mixed>& mixed, const std::vector<Move>& moves, uint8_t* image, uint8_t* mips);
+// A texture of Link.bfres as the file has it, and where each raw block is: its level (0 the image, 1.. the mips, 255
+// padding) and its row-major place there.
+struct RawTexture {
+    uint32_t width = 0, height = 0;
+    int kind = 0;  // 1 BC1, 3 BC3
+    Bytes image, mips;
+    struct Place { uint8_t level = 255; uint32_t block = 0; };
+    std::vector<Place> places;
+};
+bool raw_texture(const Bytes& link_bfres, const std::string& name, RawTexture& out);
+// 2 labels per raw block: the code (0 none, below `codes`) of the texels drawing on the endpoint, on the mips too. By
+// place, never by colour: a model's parts can share one colour.
+std::vector<uint8_t> label_by_place(const RawTexture& t, const std::vector<uint8_t>& level0, int codes, std::vector<Mixed>* mixed = nullptr);
+Bytes bfres_of_szs(const Bytes& link_szs);
+
 // The masks of Link's textures from Link.bfres's bytes (the 3D pack's Link.szs > Link.bfres). Throws
 // std::runtime_error on a file it can't read; a texture it doesn't know is left out.
 std::vector<Mask> compute(const Bytes& link_bfres);
@@ -132,6 +161,7 @@ bool deserialize(const Bytes& data, std::vector<Mask>& out);
 // ---- the port (link_masks_port.cpp) ----
 // The game opened a file (hle/fs.cpp): remember the host path of its 3D pack.
 void note_open(const std::string& guest_path, const std::string& host_path);
+std::string pack_path();  // (this fork) that path, empty before the game opened it
 // Start making the masks (read from the cache, or computed and cached) on a worker thread; does nothing once
 // started or before the game opened its 3D pack. get() and find() call it.
 void prepare();

@@ -803,7 +803,7 @@ target_link_libraries(link_masks_test PRIVATE ZLIB::ZLIB)
 add_test(NAME link_masks COMMAND link_masks_test)
 # Link's appearance (runtime/src/mods/link_appearance.h): the record, presets, the save's story block records, each
 # save file's look (load, change, save, new game, preview), the colour page's input, the irises' endpoint labels
-add_executable(link_appearance_test runtime/tools/link_appearance_test.cpp runtime/src/mods/link_appearance.cpp
+add_executable(link_appearance_test runtime/tools/link_appearance_test.cpp runtime/src/mods/link_appearance.cpp runtime/src/mods/link_model.cpp
                runtime/src/mods/link_appearance_store.cpp runtime/src/mods/link_masks.cpp runtime/src/mods/game_layouts.cpp runtime/src/mods/game_layouts_fork.cpp
                runtime/src/mods/item_icons.cpp runtime/src/mods/lyt_build.cpp runtime/src/mods/guest_png.cpp runtime/src/mods/mod_archive.cpp)
 target_include_directories(link_appearance_test PRIVATE runtime/include runtime/src runtime/src/mods)

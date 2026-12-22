@@ -17,6 +17,23 @@ Repo: redlambert/SwitchWakerHD (public; read it from GitHub, no need to ask for 
 - Every build a real attempt at his goal; batch as much as possible per build; fixes that add stutter are not fixes
 - Log lines saying skipped / not written / didn't match are leads: explain them before the next build
 
+## Custom Link models (Dec 21 2026, sent, not confirmed in game)
+A model mod (content package `tp-link`, `young-link`) can carry `content/Common/Pack/link-masks/`: `parts.json` and the
+author's mask PNGs (made by `tools/pc/link_model_masks.py <mod folder> <id> <name> <out folder>`). With one on:
+- Colors tab: the model's own parts for the clothes worn (Link + 0x3BC bit 0x8 = casual), read when the page opens. Parts
+  named like one of the 8 areas come first and take its slot (stay linked in every outfit); the rest take slots 8 to 31
+- `link_model.h/.cpp` (pure: parts.json, names, labels, outfit and look files), `link_model_port.cpp` (files, worker, cache in
+  `link_masks/*-parts.bin`). `link_masks`: `raw_texture`, `label_by_place` (mips by place, not color: parts share colors),
+  `tint_labels` (all parts in one pass, `exchange_painted` keeps dark shading and black pupils, `Mixed` blocks texel by texel)
+- `my-outfits.json`: `colours` as before, plus `models: {"tp-link": {"gloves": "RRGGBB"}}`. Default Link never drops them
+- Looks per save file: `switch/wwhd/mods/link-appearance/looks/<model>-file<N>.json`, written at once; cleared when a new game is
+  SAVED over the file. Default Link's look stays in cking.sav, untouched. build.py backs up both (`card-link-looks`)
+- Scrolling: `list-fade`, `list-fade-top`, `list-scroll` in layout.json. `popup-flip-row` is gone: the popup's side follows the
+  row's place among the rows shown
+- Alec's decisions: no Young Link color presets as outfits; eyebrows not dyed (on any Link); quick Left / Right colors stay off
+- Default Link checked identical to before (random play on the page, all 14 textures). His dyer still recolors one part after
+  another, so an edge block holding two recolored parts can come out wrong (fixed for models only; offered, not asked for)
+
 ## Confirmed working (by Alec)
 - Build 37: Link no longer looks at the dyer from the moment her dialogue closes until the colour page closes
   (hook on daPy_lk_c::setNeckAngle 02400C4C in climb.cpp, link_appearance::neck_before / neck_after)

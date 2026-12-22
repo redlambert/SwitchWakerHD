@@ -414,14 +414,15 @@ uint16_t exchange(uint16_t cur, uint32_t base_rgb, uint32_t want_rgb) {
     return uint16_t(std::lround(rr * 31) << 11 | std::lround(gg * 63) << 5 | std::lround(bb * 31));
 }
 
-void tint(const Mask& m, Part part, uint32_t want_rgb, uint8_t* image, uint8_t* mips) {
-    const uint32_t base = m.base_rgb[size_t(part)];
-    if (!base || part == Part::kNone) return;
-    const bool bc1 = (m.format & 0xFF) == 0x31;
-    const uint32_t bs = bc1 ? 8 : 16, n0 = m.image_size / bs, n = n0 + m.mip_size / bs;
-    std::unordered_map<uint16_t, uint16_t> memo;
-    for (uint32_t i = 0; i < n && 2 * size_t(i) + 1 < m.endpoints.size(); i++) {
-        const bool e0 = m.endpoints[2 * size_t(i)] == uint8_t(part), e1 = m.endpoints[2 * size_t(i) + 1] == uint8_t(part);
+namespace {
+void tint_blocks(uint32_t format, uint32_t image_size, uint32_t mip_size, const std::vector<uint8_t>& endpoints,
+                 const std::vector<Move>& moves, uint8_t* image, uint8_t* mips, uint16_t (*move)(uint16_t, uint32_t, uint32_t)) {
+    const bool bc1 = (format & 0xFF) == 0x31;
+    const uint32_t bs = bc1 ? 8 : 16, n0 = image_size / bs, n = n0 + mip_size / bs;
+    std::unordered_map<uint32_t, uint16_t> memo;
+    for (uint32_t i = 0; i < n && 2 * size_t(i) + 1 < endpoints.size(); i++) {
+        const uint8_t code[2] = {endpoints[2 * size_t(i)], endpoints[2 * size_t(i) + 1]};
+        const bool e0 = code[0] < moves.size() && moves[code[0]].on, e1 = code[1] < moves.size() && moves[code[1]].on;
         if (!e0 && !e1) continue;
         if (!(i < n0 ? image : mips)) continue;
         uint8_t* b = (i < n0 ? image + size_t(i) * bs : mips + size_t(i - n0) * bs) + (bs - 8);
@@ -429,8 +430,9 @@ void tint(const Mask& m, Part part, uint32_t want_rgb, uint8_t* image, uint8_t* 
         const bool four = c[0] > c[1];
         for (int e = 0; e < 2; e++) {
             if (!(e ? e1 : e0)) continue;
-            auto it = memo.find(c[e]);
-            c[e] = it != memo.end() ? it->second : (memo[c[e]] = exchange(c[e], base, want_rgb));
+            const uint32_t key = uint32_t(code[e]) << 16 | c[e];
+            const auto it = memo.find(key);
+            c[e] = it != memo.end() ? it->second : (memo[key] = move(c[e], moves[code[e]].base, moves[code[e]].want));
         }
         uint32_t idx = uint32_t(b[4] | b[5] << 8 | b[6] << 16) | uint32_t(b[7]) << 24;
         if (bc1) {
@@ -452,6 +454,116 @@ void tint(const Mask& m, Part part, uint32_t want_rgb, uint8_t* image, uint8_t* 
         b[0] = uint8_t(c[0]), b[1] = uint8_t(c[0] >> 8), b[2] = uint8_t(c[1]), b[3] = uint8_t(c[1] >> 8);
         b[4] = uint8_t(idx), b[5] = uint8_t(idx >> 8), b[6] = uint8_t(idx >> 16), b[7] = uint8_t(idx >> 24);
     }
+}
+}  // namespace
+
+void tint(const Mask& m, Part part, uint32_t want_rgb, uint8_t* image, uint8_t* mips) {
+    const uint32_t base = m.base_rgb[size_t(part)];
+    if (!base || part == Part::kNone) return;
+    std::vector<Move> moves(size_t(part) + 1);
+    moves[size_t(part)] = {true, base, want_rgb};
+    tint_blocks(m.format, m.image_size, m.mip_size, m.endpoints, moves, image, mips, exchange);
+}
+
+namespace {
+// a colour block with each texel moved by its own part, and the block's four colours chosen again: the two of its new
+// colours furthest apart (each kept exactly) and those between them
+std::array<uint8_t, 8> recolour_block(const std::array<uint8_t, 8>& b, bool force_four, const std::array<uint8_t, 16>& codes,
+                                      const std::vector<Move>& moves, std::unordered_map<uint32_t, uint16_t>& memo) {
+    uint8_t col[4][4];
+    palette4(b.data(), force_four, col);
+    const uint32_t idx = uint32_t(b[4] | b[5] << 8 | b[6] << 16) | uint32_t(b[7]) << 24;
+    uint16_t kinds[16];
+    int n = 0, of[16];
+    bool clear = false;
+    for (int k = 0; k < 16; k++) {
+        const uint8_t* c = col[idx >> (2 * k) & 3];
+        of[k] = -1;
+        if (!c[3]) { clear = true; continue; }
+        uint16_t v = uint16_t((c[0] * 31 + 127) / 255 << 11 | (c[1] * 63 + 127) / 255 << 5 | (c[2] * 31 + 127) / 255);
+        if (codes[size_t(k)] < moves.size() && moves[codes[size_t(k)]].on) {
+            const uint32_t key = uint32_t(codes[size_t(k)]) << 16 | v;
+            const auto it = memo.find(key);
+            v = it != memo.end() ? it->second : (memo[key] = exchange_painted(v, moves[codes[size_t(k)]].base, moves[codes[size_t(k)]].want));
+        }
+        int j = 0;
+        while (j < n && kinds[j] != v) j++;
+        if (j == n) kinds[n++] = v;
+        of[k] = j;
+    }
+    if (!n) return b;
+    int rgb[16][3];
+    for (int j = 0; j < n; j++) rgb565_to8(kinds[j], rgb[j][0], rgb[j][1], rgb[j][2]);
+    auto dist = [](const int* p, const int* q) { return (p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]); };
+    int a = 0, z = 0, far = -1;
+    for (int i = 0; i < n; i++)
+        for (int j = i + 1; j < n; j++)
+            if (const int d = dist(rgb[i], rgb[j]); d > far) far = d, a = i, z = j;
+    uint16_t c0 = kinds[a], c1 = kinds[z];
+    // 4 colours needs c0 > c1; 3 colours and see-through c0 <= c1
+    if (clear && !force_four ? c0 > c1 : c0 < c1) std::swap(c0, c1);
+    std::array<uint8_t, 8> out = {uint8_t(c0), uint8_t(c0 >> 8), uint8_t(c1), uint8_t(c1 >> 8), 0, 0, 0, 0};
+    uint8_t pal[4][4];
+    palette4(out.data(), force_four, pal);
+    int best[16];
+    for (int j = 0; j < n; j++) {
+        int bd = 1 << 30;
+        for (int p = 0; p < 4; p++) {
+            if (!pal[p][3]) continue;
+            const int q[3] = {pal[p][0], pal[p][1], pal[p][2]};
+            if (const int d = dist(rgb[j], q); d < bd) bd = d, best[j] = p;
+        }
+    }
+    uint32_t bits = 0;
+    for (int k = 0; k < 16; k++) bits |= uint32_t(of[k] < 0 ? 3 : best[of[k]]) << (2 * k);
+    for (int i = 0; i < 4; i++) out[size_t(4 + i)] = uint8_t(bits >> (8 * i));
+    return out;
+}
+}  // namespace
+
+void tint_labels(uint32_t format, uint32_t image_size, uint32_t mip_size, const std::vector<uint8_t>& endpoints,
+                 const std::vector<Mixed>& mixed, const std::vector<Move>& moves, uint8_t* image, uint8_t* mips) {
+    // the mixed blocks first, from the texture's own bytes, kept aside while the others are moved
+    const uint32_t bs = (format & 0xFF) == 0x31 ? 8 : 16, n0 = image_size / bs;
+    std::vector<std::pair<uint8_t*, std::array<uint8_t, 8>>> made;
+    made.reserve(mixed.size());
+    std::unordered_map<uint32_t, uint16_t> memo;
+    for (const Mixed& x : mixed) {
+        uint8_t* const b = (x.block < n0 ? image + size_t(x.block) * bs : mips ? mips + size_t(x.block - n0) * bs : nullptr);
+        if (!b) continue;
+        bool any = false;
+        for (uint8_t c : x.codes) any |= c < moves.size() && moves[c].on;
+        std::array<uint8_t, 8> now;
+        memcpy(now.data(), b + (bs - 8), 8);
+        if (any) now = recolour_block(now, bs != 8, x.codes, moves, memo);
+        made.push_back({b + (bs - 8), now});
+    }
+    tint_blocks(format, image_size, mip_size, endpoints, moves, image, mips, exchange_painted);
+    for (const auto& [at, bytes] : made) memcpy(at, bytes.data(), 8);
+}
+
+uint16_t exchange_painted(uint16_t cur, uint32_t base_rgb, uint32_t want_rgb) {
+    int r, g, b;
+    rgb565_to8(cur, r, g, b);
+    auto of = [](uint32_t c) { return hsv((c >> 16 & 255) / 255.0, (c >> 8 & 255) / 255.0, (c & 255) / 255.0); };
+    const Hsv c = hsv(r / 255.0, g / 255.0, b / 255.0), base = of(base_rgb), want = of(want_rgb);
+    // 0 stays 0, the base goes to the wanted, 1 stays 1; from a base near 0 (a black part, a grey one's saturation)
+    // there is no ratio to keep: everything is lifted, as exchange() does
+    auto move = [](double v, double from, double to) {
+        if (to <= from) return from > 1e-6 ? v * to / from : to;
+        const double lifted = from < 1 - 1e-6 ? 1 - (1 - v) * (1 - to) / (1 - from) : to;
+        if (v >= from) return lifted;
+        const double kept = v * to / std::max(from, 1e-6), k = std::clamp(from / 0.15, 0.0, 1.0);
+        return lifted + (kept - lifted) * k;
+    };
+    Hsv o;
+    const bool grey_base = base.s < 0.05;
+    o.h = grey_base || c.s < 0.02 ? want.h : c.h + (want.h - base.h);
+    o.s = std::clamp(move(c.s, base.s, want.s), 0.0, 1.0);
+    o.v = std::clamp(move(c.v, base.v, want.v), 0.0, 1.0);
+    double rr, gg, bb;
+    rgb_of(o, rr, gg, bb);
+    return uint16_t(std::lround(rr * 31) << 11 | std::lround(gg * 63) << 5 | std::lround(bb * 31));
 }
 
 // ---- Link.bfres ----
@@ -696,6 +808,124 @@ std::vector<Mask> compute(const Bytes& bfres) {
         out.push_back(std::move(m));
     }
     return out;
+}
+
+// ---- (this fork) custom Link models ----
+namespace {
+// a block's place in a tiled level: its byte offset (GX2 tile modes 4, macro, and 2, micro; pipe and bank swizzle 0)
+size_t tiled(uint32_t x, uint32_t y, uint32_t bs, bool macro, uint32_t pitch) {
+    const uint32_t x0 = x & 1, x1 = x >> 1 & 1, x2 = x >> 2 & 1, y0 = y & 1, y1 = y >> 1 & 1, y2 = y >> 2 & 1;
+    const uint32_t e = (bs == 16 ? y0 | x0 << 1 | x1 << 2 | x2 << 3 | y1 << 4 | y2 << 5 : x0 | y0 << 1 | x1 << 2 | x2 << 3 | y1 << 4 | y2 << 5) * bs;
+    if (!macro) return size_t(x / 8 + size_t(pitch / 8) * (y / 8)) * 64 * bs + e;
+    const size_t pipe = (y >> 3 ^ x >> 3) & 1, bank = ((y >> 5 ^ x >> 3) & 1) | 2 * ((y >> 4 ^ x >> 4) & 1);
+    const size_t t = e + (size_t(x / 32 + size_t(pitch / 32) * (y / 16)) * 32 * 16 * bs >> 3);
+    return bank << 9 | pipe << 8 | (t & 255) | (t & ~size_t(255)) << 3;
+}
+uint32_t power2(uint32_t v) {
+    uint32_t p = 1;
+    while (p < v) p <<= 1;
+    return p;
+}
+}  // namespace
+
+bool raw_texture(const Bytes& bfres, const std::string& name, RawTexture& out) {
+    wc::Reader r{bfres};
+    if (!wc::fres(r)) return false;
+    const uint64_t ftex = wc::find(r.group(0x24), name);
+    if (!ftex || !r.in(ftex, 0xC0) || memcmp(&bfres[ftex], "FTEX", 4)) return false;
+    const uint64_t s = ftex + 4;
+    out = RawTexture{};
+    out.width = r.u32(s + 4), out.height = r.u32(s + 8);
+    const uint32_t levels = r.u32(s + 0x10), format = r.u32(s + 0x14), image_size = r.u32(s + 0x20), mip_size = r.u32(s + 0x28),
+                   mode = r.u32(s + 0x30), swizzle = r.u32(s + 0x34), pitch = r.u32(s + 0x3C);
+    out.kind = (format & 0xFF) == 0x31 ? 1 : (format & 0xFF) == 0x33 ? 3 : 0;
+    const uint64_t data = r.rel(ftex + 0xB0), mipdata = mip_size ? r.rel(ftex + 0xB4) : 0;
+    if (!out.kind || !out.width || !out.height || out.width > 2048 || out.height > 2048 || !data || !r.in(data, image_size) ||
+        (mip_size && (!mipdata || !r.in(mipdata, mip_size))) || mode != 4 || (swizzle & 0xFFFF) || levels > 14)
+        return false;
+    out.image.assign(bfres.begin() + long(data), bfres.begin() + long(data + image_size));
+    if (mip_size) out.mips.assign(bfres.begin() + long(mipdata), bfres.begin() + long(mipdata + mip_size));
+    const uint32_t bs = out.kind == 1 ? 8 : 16, n0 = image_size / bs;
+    out.places.resize(size_t(n0) + mip_size / bs);
+    for (uint32_t l = 0; l < std::max(1u, levels); l++) {
+        const uint32_t bw = (std::max(1u, out.width >> l) + 3) / 4, bh = (std::max(1u, out.height >> l) + 3) / 4;
+        const bool macro = l == 0 || l < (swizzle >> 16);
+        const uint32_t pt = l == 0 ? pitch : macro ? (power2(bw) + 31) / 32 * 32 : std::max(8u, power2(bw));
+        const size_t base = l < 2 ? 0 : r.u32(s + 0x40 + 4 * (l - 1)), first = l ? n0 : 0, count = l ? mip_size / bs : n0;
+        for (uint32_t y = 0; y < bh; y++)
+            for (uint32_t x = 0; x < bw; x++) {
+                const size_t i = (base + tiled(x, y, bs, macro, pt)) / bs;
+                if (i >= count) return false;  // (another layout than Link's own textures have)
+                out.places[first + i] = {uint8_t(l), y * bw + x};
+            }
+    }
+    return true;
+}
+
+std::vector<uint8_t> label_by_place(const RawTexture& t, const std::vector<uint8_t>& level0, int codes, std::vector<Mixed>* mixed) {
+    const uint32_t bs = t.kind == 1 ? 8 : 16;
+    const size_t n0 = t.image.size() / bs;
+    std::vector<uint8_t> out(2 * t.places.size(), 0);
+    if (level0.size() < size_t(t.width) * t.height) return out;
+    std::vector<float> sum(2 * size_t(codes)), here(static_cast<size_t>(codes));
+    for (size_t i = 0; i < t.places.size(); i++) {
+        const RawTexture::Place& p = t.places[i];
+        if (p.level == 255) continue;
+        const uint8_t* b = (i < n0 ? &t.image[i * bs] : &t.mips[(i - n0) * bs]) + (bs - 8);
+        const uint32_t w = std::max(1u, t.width >> p.level), h = std::max(1u, t.height >> p.level), bw = (w + 3) / 4;
+        const bool four = t.kind != 1 || uint16_t(b[0] | b[1] << 8) > uint16_t(b[2] | b[3] << 8);
+        const uint32_t idx = uint32_t(b[4] | b[5] << 8 | b[6] << 16) | uint32_t(b[7]) << 24;
+        std::fill(sum.begin(), sum.end(), 0.0f);
+        Mixed mx;
+        mx.block = uint32_t(i);
+        mx.codes.fill(255);  // (outside the texture)
+        for (uint32_t k = 0; k < 16; k++) {
+            const uint32_t x = p.block % bw * 4 + k % 4, y = p.block / bw * 4 + k / 4;
+            if (x >= w || y >= h) continue;
+            float w0, w1;
+            index_weights(idx >> (2 * k) & 3, four, w0, w1);
+            // the image's texels this one stands for (one on level 0, 2 x 2 on the first mip...)
+            const uint32_t x0 = x * t.width / w, x1 = std::max(x0 + 1, (x + 1) * t.width / w), y0 = y * t.height / h, y1 = std::max(y0 + 1, (y + 1) * t.height / h);
+            const float part = 1.0f / float((x1 - x0) * (y1 - y0));
+            for (uint32_t yy = y0; yy < y1; yy++)
+                for (uint32_t xx = x0; xx < x1; xx++) {
+                    const uint8_t c = level0[size_t(yy) * t.width + xx];
+                    if (c < codes) sum[c] += w0 * part, sum[size_t(codes) + c] += w1 * part, here[c] += part;
+                }
+            // the part most of it is
+            const auto top = std::max_element(here.begin(), here.end());
+            mx.codes[k] = *top > 0 ? uint8_t(top - here.begin()) : uint8_t(0);
+            std::fill(here.begin(), here.end(), 0.0f);
+        }
+        for (int e = 0; e < 2; e++) {
+            const float* s = &sum[size_t(e) * size_t(codes)];
+            int best = int(std::max_element(s, s + codes) - s);
+            if (s[best] <= 0) {  // an endpoint no texel uses: the other's
+                s = &sum[size_t(1 - e) * size_t(codes)];
+                best = int(std::max_element(s, s + codes) - s);
+                if (s[best] <= 0) best = 0;
+            }
+            out[2 * i + size_t(e)] = uint8_t(best);
+        }
+        if (mixed) {
+            bool leans = false;
+            for (uint32_t k = 0; k < 16 && !leans; k++) {
+                if (mx.codes[k] == 255) continue;
+                float w0, w1;
+                index_weights(idx >> (2 * k) & 3, four, w0, w1);
+                leans = (w0 > 0 && out[2 * i] != mx.codes[k]) || (w1 > 0 && out[2 * i + 1] != mx.codes[k]);
+            }
+            if (leans) mixed->push_back(mx);
+        }
+    }
+    return out;
+}
+
+Bytes bfres_of_szs(const Bytes& link_szs) {
+    auto sarc = item_icons::read_sarc(item_icons::yaz0_decode(link_szs));
+    const auto f = sarc.find("Link.bfres");
+    if (f == sarc.end()) throw std::runtime_error("Link.bfres not in Link.szs");
+    return f->second;
 }
 
 std::vector<Mask> compute_from_szs(const Bytes& link_szs) {

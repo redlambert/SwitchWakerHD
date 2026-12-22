@@ -112,6 +112,11 @@ void note_open(const std::string& guest_path, const std::string& host_path) {
     g_pack3d = host_path;
 }
 
+std::string pack_path() {
+    std::lock_guard<std::mutex> lk(g_mu);
+    return g_pack3d;
+}
+
 void prepare() {
     std::string pack;
     {

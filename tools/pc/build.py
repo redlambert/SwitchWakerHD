@@ -343,6 +343,17 @@ def save_card_saves(wwhd):
     dst = os.path.join(g.ROOT, "backups", STAMP, "card-save")
     shutil.copytree(src, dst)
     print("Your saves backed up: %s" % dst)
+    # (Dec 21 2026) your outfits, and each save file's colors on a custom Link model
+    mine = os.path.join(wwhd, "mods", "link-appearance")
+    dst = os.path.join(g.ROOT, "backups", STAMP, "card-link-looks")
+    outfits, looks = os.path.join(mine, "my-outfits.json"), os.path.join(mine, "looks")
+    if os.path.isfile(outfits):
+        os.makedirs(dst, exist_ok=True)
+        shutil.copy2(outfits, dst)
+    if os.path.isdir(looks):
+        shutil.copytree(looks, os.path.join(dst, "looks"))
+    if os.path.isdir(dst):
+        print("Your outfits and Link model colors backed up: %s" % dst)
 
 
 def mod_list():

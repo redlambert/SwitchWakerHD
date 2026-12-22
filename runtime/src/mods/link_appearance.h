@@ -33,14 +33,19 @@ const char* slot_id(Slot s);     // "hair", "skin", "eyes", "tunic", "undershirt
 const char* slot_label(Slot s);  // "Hair", "Skin", "Eyes", "Tunic and hat", ...
 bool slot_of(const std::string& id, Slot& out);
 
+// (Dec 21 2026) a custom Link model's own parts besides these (link_model.h) take the slots from kSlots up to this; their
+// ids are the model's (set_extra_ids). None without a custom model
+inline constexpr int kMaxSlots = 32;
+void set_extra_ids(const std::vector<std::string>& ids);
+
 // A look: a colour (0xRRGGBB) per slot, or none (the game's own colour).
 struct Look {
-    std::array<uint32_t, kSlots> rgb{};
-    uint16_t set = 0;  // bit per slot
+    std::array<uint32_t, kMaxSlots> rgb{};
+    uint32_t set = 0;  // bit per slot
     bool has(Slot s) const { return set >> int(s) & 1; }
     uint32_t colour(Slot s) const { return rgb[size_t(s)]; }
-    void put(Slot s, uint32_t c) { rgb[size_t(s)] = c & 0xFFFFFF, set |= uint16_t(1u << int(s)); }
-    void clear(Slot s) { rgb[size_t(s)] = 0, set &= uint16_t(~(1u << int(s))); }
+    void put(Slot s, uint32_t c) { rgb[size_t(s)] = c & 0xFFFFFF, set |= 1u << int(s); }
+    void clear(Slot s) { rgb[size_t(s)] = 0, set &= ~(1u << int(s)); }
     bool empty() const { return set == 0; }
     bool operator==(const Look& o) const;
     bool operator!=(const Look& o) const { return !(*this == o); }
@@ -48,7 +53,7 @@ struct Look {
 
 // ---- the record (the save's story block, the Mod SDK, online play): a few bytes ----
 // Version 1: [1][set: u16 big-endian][3 bytes RGB for each set slot, in slot order]; 3..27 bytes. An empty look
-// is the 3 bytes {1, 0, 0}. Unknown slot bits or a short record are refused (false).
+// is the 3 bytes {1, 0, 0}. Only the 8 default areas (a custom model's looks are files, link_model.h). Unknown slot bits or a short record are refused (false).
 inline constexpr uint8_t kRecordVersion = 1;
 inline constexpr size_t kMaxRecord = 3 + 3 * kSlots;
 std::vector<uint8_t> encode(const Look& l);
@@ -122,6 +127,15 @@ namespace store {
 Look frame(int file, bool fresh_game);
 // the colour page's look, shown while `on`
 void preview(bool on, const Look& l);
+// (Dec 21 2026) a custom Link model in use: the looks worn and changed are its own, one per save file, kept in files by
+// these (link_model_port.cpp), and default Link's in the save stay as they are. `clear`: every model's look of a file,
+// called when a new game is saved over it, with or without a model in use
+struct ModelFiles {
+    void (*save)(int file, const Look& l) = nullptr;
+    void (*clear)(int file) = nullptr;
+};
+void model_files(const ModelFiles& f);
+void use_model(const std::array<Look, 3>& looks);
 }  // namespace store
 
 }  // namespace link_appearance

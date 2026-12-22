@@ -20,7 +20,16 @@ constexpr SlotInfo kSlotInfo[kSlots] = {
 };
 }  // namespace
 
-const char* slot_id(Slot s) { return unsigned(s) < unsigned(kSlots) ? kSlotInfo[size_t(s)].id : "?"; }
+namespace {
+std::array<std::string, kMaxSlots - kSlots> g_extra;  // (a custom model's: set once, before any use)
+}
+void set_extra_ids(const std::vector<std::string>& ids) {
+    for (size_t i = 0; i < g_extra.size(); i++) g_extra[i] = i < ids.size() ? ids[i] : std::string();
+}
+const char* slot_id(Slot s) {
+    if (unsigned(s) < unsigned(kSlots)) return kSlotInfo[size_t(s)].id;
+    return unsigned(s) < unsigned(kMaxSlots) && !g_extra[size_t(s) - kSlots].empty() ? g_extra[size_t(s) - kSlots].c_str() : "?";
+}
 const char* slot_label(Slot s) { return unsigned(s) < unsigned(kSlots) ? kSlotInfo[size_t(s)].label : "?"; }
 bool slot_of(const std::string& id, Slot& out) {
     for (int i = 0; i < kSlots; i++)
@@ -30,13 +39,13 @@ bool slot_of(const std::string& id, Slot& out) {
 
 bool Look::operator==(const Look& o) const {
     if (set != o.set) return false;
-    for (int i = 0; i < kSlots; i++)
+    for (int i = 0; i < kMaxSlots; i++)
         if (has(Slot(i)) && rgb[size_t(i)] != o.rgb[size_t(i)]) return false;
     return true;
 }
 
 std::vector<uint8_t> encode(const Look& l) {
-    std::vector<uint8_t> out = {kRecordVersion, uint8_t(l.set >> 8), uint8_t(l.set)};
+    std::vector<uint8_t> out = {kRecordVersion, uint8_t((l.set & ((1u << kSlots) - 1)) >> 8), uint8_t(l.set & ((1u << kSlots) - 1))};
     for (int i = 0; i < kSlots; i++)
         if (l.has(Slot(i))) {
             const uint32_t c = l.colour(Slot(i));
@@ -65,9 +74,9 @@ bool decode(const uint8_t* data, size_t size, Look& out) {
 
 std::string to_text(const Look& l) {
     std::string s;
-    for (int i = 0; i < kSlots; i++) {
+    for (int i = 0; i < kMaxSlots; i++) {
         if (!l.has(Slot(i))) continue;
-        char c[24];
+        char c[64];
         snprintf(c, sizeof c, "%s=%06X", slot_id(Slot(i)), unsigned(l.colour(Slot(i))));
         if (!s.empty()) s += ',';
         s += c;

@@ -47,6 +47,7 @@
 #include "link_appearance.h"
 #include "link_appearance_page.h"
 #include "link_masks.h"
+#include "link_model.h"
 #include "guest_png.h"
 #include "ui_skin.h"
 #include "../platform/host.h"
@@ -118,6 +119,7 @@ int read_file() {
 // ---------------------------------------------------------------- textures
 struct Tex {
     const link_masks::Mask* m = nullptr;
+    const link_model::Labels* parts = nullptr;  // (Dec 21 2026) a custom Link model's own parts in this texture
     uint32_t game_img = 0, game_mip = 0;    // the game's own bytes
     static constexpr int kRing = 3;
     uint32_t img[kRing] = {}, mip[kRing] = {};
@@ -182,8 +184,14 @@ bool relevant(const link_masks::Mask& m, const Look& l, Slot s) {
     return false;
 }
 // a look restricted to what this texture shows (so a change of eyes doesn't remake the clothes)
-Look for_texture(const link_masks::Mask& m, const Look& l) {
+Look for_texture(const Tex& t, const Look& l) {
+    const link_masks::Mask& m = *t.m;
     Look o;
+    if (t.parts) {
+        for (int i = 0; i < kMaxSlots; i++)
+            if (l.has(Slot(i)) && (t.parts->slots >> i & 1)) o.put(Slot(i), l.colour(Slot(i)));
+        return o;
+    }
     for (int i = 0; i < kSlots; i++)
         if (relevant(m, l, Slot(i))) o.put(Slot(i), l.colour(Slot(i)));
     return o;
@@ -205,6 +213,11 @@ void wear(Tex& t, uint32_t ftex, const Look& look) {
     if (!t.img[k]) t.img[k] = mem::host_alloc(m.image_size, align), t.mip[k] = m.mip_size ? mem::host_alloc(m.mip_size, align) : 0;
     memcpy(mem::ptr(t.img[k]), mem::ptr(t.game_img), m.image_size);
     if (m.mip_size) memcpy(mem::ptr(t.mip[k]), mem::ptr(t.game_mip), m.mip_size);
+    const link_model::Model* const model = link_model::active();
+    if (model && !link_model::labels_failed()) {  // (Dec 21 2026) a custom Link model: by its author's masks
+        link_masks::tint_labels(m.format, m.image_size, m.mip_size, t.parts ? t.parts->endpoints : m.endpoints,
+                                t.parts ? t.parts->mixed : std::vector<link_masks::Mixed>{}, link_model::moves_of(look, *model, t.parts, m), mem::ptr(t.img[k]), m.mip_size ? mem::ptr(t.mip[k]) : nullptr);
+    } else
     for (int i = 0; i < kSlots; i++)
         if (look.has(Slot(i)))
             for (uint8_t p : parts_of(Slot(i)))
@@ -240,11 +253,20 @@ void apply(const Look& look) {
         bool all = true;
         for (const char* n : kNames) all &= link_masks::get(n) != nullptr;  // (starts the masks' worker)
         if (!all) return;  // (not ready yet)
+        const std::vector<link_model::Labels>* parts = nullptr;
+        if (link_model::active() && !(parts = link_model::labels()) && !link_model::labels_failed()) return;  // (likewise)
         for (const char* n : kNames) g_tex.push_back(Tex{link_masks::get(n)});
         // (this fork) the skin's other textures, where the masks have them (the same worker made them): the hands and
         // the mouths of the face's expressions (mouthS3TC.1-9; the tenth is in a format the masks don't read)
         for (const char* n : link_masks::kSkinTextures)
             if (const link_masks::Mask* m = link_masks::get(n)) g_tex.push_back(Tex{m});
+        if (parts)
+            for (const link_model::Labels& l : *parts) {
+                bool used = false;
+                for (Tex& t : g_tex)
+                    if (l.texture == t.m->texture && l.endpoints.size() == t.m->endpoints.size()) t.parts = &l, used = true;
+                if (!used) LOG("[appearance] %s: its masks don't fit the texture the game has; the automatic areas are used for it", l.texture.c_str());
+            }
     }
     // Link.bfres in memory
     int s = g_scan.load(std::memory_order_acquire);
@@ -293,7 +315,7 @@ void apply(const Look& look) {
             if (!game_bytes(ftex, *t.m, img, mip)) { t.wait = 60; continue; }
             t.game_img = img, t.game_mip = mip;
         }
-        const Look want = for_texture(*t.m, look);
+        const Look want = for_texture(t, look);
         if (want.empty()) put_back(t, ftex);
         else if (!t.worn_img || t.made != want) wear(t, ftex, want);
         any |= t.worn_img != 0;
@@ -405,81 +427,22 @@ std::string tr(const std::string& english) { return game_settings_text::tr(engli
 // (a temporary file, then renamed over the old one).
 std::string my_outfits_path() { return host::config_dir() + "/mods/link-appearance/my-outfits.json"; }
 
-std::vector<page::Outfit> parse_outfits(const std::string& text, const char* source) {
-    std::vector<page::Outfit> out;
-    mods::json::Value v;
-    try {
-        v = mods::json::parse(text);
-    } catch (const std::exception& e) {
-        LOG("[appearance] %s is not read: %s", source, e.what());
-        return out;
-    }
-    for (const auto& o : v.get("outfits").array) {
-        page::Outfit outfit;
-        outfit.name = o.get("name").string();
-        // (Dec 20 2026) a name saved before the 14-character limit is cut to 14, never left out (leaving it out would
-        // drop the outfit from my-outfits.json at the next save)
-        if (page::utf8_length(outfit.name) > page::kNameMax) {
-            const std::string cut = page::utf8_prefix(outfit.name, page::kNameMax);
-            LOG("[appearance] %s: outfit name \"%s\" cut to \"%s\" (at most %zu characters)", source,
-                outfit.name.c_str(), cut.c_str(), page::kNameMax);
-            outfit.name = cut;
-        }
-        bool ok = !outfit.name.empty();
-        for (const auto& [id, colour] : o.get("colours").object) {
-            Slot s;
-            const std::string hex = colour.string();
-            if (!slot_of(id, s) || hex.size() != 6 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
-                ok = false;
-                break;
-            }
-            outfit.look.put(s, uint32_t(strtoul(hex.c_str(), nullptr, 16)));
-        }
-        if (!ok || outfit.look.empty()) {
-            LOG("[appearance] %s: outfit \"%s\" is left out (a name and RRGGBB colours of the areas)",
-                source, outfit.name.c_str());
-            continue;
-        }
-        if (int(out.size()) == page::kMaxOutfits) break;
-        out.push_back(std::move(outfit));
-    }
-    LOG("[appearance] %zu outfit(s) from %s", out.size(), source);
-    return out;
-}
-
+// (Dec 21 2026) read and written by link_model.cpp: the 8 areas, and each custom Link model's other parts beside them
 std::vector<page::Outfit> read_outfits() {
     {
         std::ifstream f(my_outfits_path(), std::ios::binary);
         if (f) {
             const std::string text{std::istreambuf_iterator<char>(f), {}};
-            return parse_outfits(text, "my-outfits.json");
+            return link_model::parse_outfits(text, "my-outfits.json", link_model::active());
         }
     }
     std::span<const uint8_t> bytes;
     if (!guestbuiltin::package_file("builtin:link-appearance", "assets/outfits.json", bytes)) return {};
-    return parse_outfits(std::string(bytes.begin(), bytes.end()), "outfits.json");
+    return link_model::parse_outfits(std::string(bytes.begin(), bytes.end()), "outfits.json", link_model::active());
 }
 
 void save_outfits(const std::vector<page::Outfit>& all) {
-    std::string text = "{\n  \"outfits\": [";
-    // (Dec 13 2026) Hero's Clothes (fixed) is never written: the page puts it first each time it opens
-    std::vector<page::Outfit> outfits;
-    for (const auto& o : all)
-        if (!o.fixed) outfits.push_back(o);
-    for (size_t i = 0; i < outfits.size(); i++) {
-        text += i ? ",\n    {" : "\n    {";
-        text += "\"name\": " + mods::json::quote(outfits[i].name) + ", \"colours\": {";
-        bool first = true;
-        for (int k = 0; k < kSlots; k++) {
-            if (!outfits[i].look.has(Slot(k))) continue;
-            char hex[8];
-            snprintf(hex, sizeof hex, "%06X", unsigned(outfits[i].look.colour(Slot(k)) & 0xFFFFFF));
-            text += std::string(first ? "" : ", ") + "\"" + slot_id(Slot(k)) + "\": \"" + hex + "\"";
-            first = false;
-        }
-        text += "}}";
-    }
-    text += outfits.empty() ? "]\n}\n" : "\n  ]\n}\n";
+    const std::string text = link_model::outfits_text(all, link_model::active());
     const std::string path = my_outfits_path(), temporary = path + ".new";
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
@@ -498,7 +461,7 @@ void save_outfits(const std::vector<page::Outfit>& all) {
         std::filesystem::rename(temporary, path, ec);
     }
     if (ec) LOG("[appearance] my-outfits.json could not be saved: %s", ec.message().c_str());
-    else LOG("[appearance] my-outfits.json saved: %zu outfit(s)", outfits.size());
+    else LOG("[appearance] my-outfits.json saved: %td outfit(s)", std::count_if(all.begin(), all.end(), [](const page::Outfit& o) { return !o.fixed; }));
 }
 
 // (Dec 6 2026) the name for a new or renamed outfit: the console's own keyboard (input::prompt_text: the Switch's
@@ -749,6 +712,7 @@ void read_layout() {
                 for (int i = 0; i < kSlots && !used; i++)
                     if (key == "area-" + std::string(slot_id(Slot(i))) && value.type == mods::json::Value::String && size_t(i) < g_page.area_names.size())
                         g_page.area_names[size_t(i)] = value.string(), used = true, words++;
+                if (key == "popup-flip-row") continue;  // (Dec 21 2026) replaced: the popup's side follows the row's place in the list
                 if (!used) LOG("[appearance] layout.json: \"%s\" is not used (not a known name, or a number / text where the other is wanted)", key.c_str());
             }
         }
@@ -762,7 +726,7 @@ void read_layout() {
     }
     write_layout_defaults();
 }
-void texts() {
+void texts(bool casual) {
     read_colors();
     read_originals();
     auto& t = g_page.texts;
@@ -791,6 +755,24 @@ void texts() {
     for (int i = 0; i < kSlots; i++)
         if (std::string(slot_id(Slot(i))) == "buckle" || std::string(slot_id(Slot(i))) == "belt") g_page.area_names[size_t(i)] = tr("Belt Buckle");
     read_layout();  // (Dec 9 2026) the player's layout.json: places, sizes and words
+    // (Dec 21 2026) a custom Link model: its own parts in the clothes he wears, by the author's names and colors
+    g_page.areas = page::Page::default_areas(), g_page.model_areas = false;
+    if (const link_model::Model* m = link_model::active()) {
+        g_page.areas.clear(), g_page.model_areas = true;
+        g_page.area_names.assign(kMaxSlots, std::string());
+        for (int i = 0; i < kMaxSlots; i++) {
+            uint32_t rgb = page::Page::kUnknown;
+            g_page.originals[size_t(i)] = m->original(Slot(i), casual, rgb) ? rgb : page::Page::kUnknown;
+        }
+        for (const link_model::Row& r : m->rows[casual ? 1 : 0]) g_page.areas.push_back(r.slot), g_page.area_names[size_t(r.slot)] = r.label;
+        LOG("[appearance] %s: %zu parts of the %s clothes", m->name.c_str(), g_page.areas.size(), casual ? "casual" : "hero's");
+    }
+}
+// (Dec 21 2026) whether Link wears the casual clothes: daPyFlg1_CASUAL_CLOTHES, bit 0x8 of Link + 0x3BC (the QoL mod's
+// "Link's clothes" option flips the same bit)
+bool casual_clothes(Cpu* c) {
+    const uint32_t play = call(c, kPlayFn), link = play ? ld32(play + kPlayer) : 0;
+    return link >= mem::kMem2Start && link < mem::kMem2End - 0x400 && !(link & 3) && (ld32(link + 0x3BC) & 8);
 }
 
 void sound(Cpu* c, Sound s) {
@@ -2955,7 +2937,7 @@ uint32_t test_buttons() {
 }
 
 void open_page_now(Cpu* c) {
-    texts();
+    texts(casual_clothes(c));
     {
         const Look now = current();
         store::preview(true, now);
@@ -2981,6 +2963,12 @@ bool request_page(std::string& why) {
 bool page_open() { return g_has_pad.load(std::memory_order_relaxed); }
 
 void service() {
+    static bool model_seen = false;
+    if (!model_seen && !link_masks::pack_path().empty()) {  // (Dec 21 2026) once: the content mods' files are in place
+        model_seen = true;
+        store::model_files({link_model::save_look, link_model::clear_looks});
+        if (const link_model::Model* m = link_model::active()) store::use_model(link_model::read_looks(*m));
+    }
     const int f = read_file();
     bool fresh = false;
     if (f >= 0)
