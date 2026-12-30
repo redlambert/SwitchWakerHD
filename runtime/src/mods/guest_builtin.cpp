@@ -107,6 +107,11 @@ static bool build_enabled(const WWHDGuestBuiltin& b) {
 // (mods/<id>/options.json, enabled) is taken over once; its mod was running unless its enabled file said 0.
 static Settings read_settings(const WWHDGuestBuiltin& b) {
     const mods::json::Value defaults = parse_or_null(b.defaults ? b.defaults : "");
+    // the options the build decides ("fixed", guest_mods.py): never an earlier build's value from the card
+    const auto keep_fixed = [&defaults](Settings& to) {
+        for (const auto& id : defaults.get("fixed").array)
+            if (id.type == mods::json::Value::String) to.options[id.text] = defaults.get("options").get(id.text);
+    };
     Settings s;
     s.build_enabled = s.enabled = build_enabled(b);
     s.options = defaults.get("options");
@@ -115,6 +120,7 @@ static Settings read_settings(const WWHDGuestBuiltin& b) {
     std::string why;
     if (saved.type == mods::json::Value::Object) {
         for (const auto& [k, v] : saved.get("options").object) s.options[k] = v;
+        keep_fixed(s);
         const mods::json::Value& on = saved.get("enabled");
         const mods::json::Value& last = saved.get("build_enabled");
         if (on.type == mods::json::Value::Bool) s.enabled = on.boolean;
@@ -130,6 +136,7 @@ static Settings read_settings(const WWHDGuestBuiltin& b) {
         const std::string old = mod_dir(b.id);
         const mods::json::Value old_options = parse_or_null(read_file(old + "/options.json"));
         for (const auto& [k, v] : old_options.object) s.options[k] = v;
+        keep_fixed(s);
         const std::string old_switch = read_file(old + "/enabled");
         if (!old_switch.empty()) s.enabled = old_switch[0] != '0';
         else if (old_options.type == mods::json::Value::Object) s.enabled = true;  // it was running (main had no switch)

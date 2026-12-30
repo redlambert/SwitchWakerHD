@@ -51,6 +51,13 @@
       "text": "tools/pc/mods/text/sky-island.json"
     },
     {
+      "id": "chest-test",
+      "name": "Chest test room",
+      "on": true,
+      "version": "0.1.0",
+      "repo": "tools/pc/mods/chest-test.zip"
+    },
+    {
       "id": "enemy-hp-bars",
       "name": "Enemy HP Bars",
       "on": true,

@@ -270,6 +270,43 @@ void test_placed_chest() {
     assert(story_notebook::kChestModItem == kChestMarker);
 }
 
+// A mode of a game item ("mode_of"): the chest shows that game item with the mode's name, and Link gets both
+void test_mode_chest() {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "wwhd_treasure_chest_test";
+    story_notebook::ManifestItem frost;
+    frost.id = "frost", frost.name = "Frost", frost.description = "Cold.", frost.icon = "coin.png", frost.mode_of = 0x2D;
+    std::string why;
+    assert(story_items::define("mod", dir.string(), frost, why));
+    g_placed_actor = kArena + 0x100 - 0x314;
+    set_placed_chest([](uint32_t actor, std::string& mod, std::string& item) {
+        mod = "mod", item = "frost";
+        return actor == g_placed_actor;
+    });
+    set_item_get_next(next, original);
+    set_icon_presenter(icon);
+    calls.clear(), icons.clear(), shown.clear();
+    create(kChestMarker);
+    assert(calls == std::vector<std::string>{"create 45"} && pending());  // the Boomerang's own get-item demo
+    assert(icons.empty());                                                // its model shows, not the mode's icon
+    exec(kStandIn);                                                       // not this chest's item
+    assert(pending() && calls.back() == "next " + std::to_string(kStandIn) && story_items::count("mod", "frost") == 0);
+    exec(0x2D);
+    assert(!pending() && story_items::count("mod", "frost") == 1);
+    assert(calls.back() == "next 45");                          // and the game's get: Link has the Boomerang too
+    assert(!story_items::present(nullptr) && shown.empty());    // the get message named it: no caption
+    exec(0x2D);                                                 // a later Boomerang is only a Boomerang
+    assert(calls.back() == "next 45" && story_items::count("mod", "frost") == 1);
+    // cut off by another chest: a Boomerang got elsewhere doesn't bring the mode
+    assert(story_items::take("mod", "frost", 1) == 0);
+    create(kChestMarker);
+    create(0x07);
+    exec(0x2D);
+    assert(story_items::count("mod", "frost") == 0);
+    set_icon_presenter(nullptr);
+    set_placed_chest(nullptr);
+    assert(stand_in_message(0x2D) == 0x65 + 0x2D);
+}
+
 }  // namespace
 
 int main() {
@@ -281,6 +318,7 @@ int main() {
     test_chest();
     test_get_message();
     test_placed_chest();
+    test_mode_chest();
     std::puts("story_treasure_chest_test: ok");
     return 0;
 }

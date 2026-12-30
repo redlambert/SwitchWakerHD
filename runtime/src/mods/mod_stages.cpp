@@ -109,6 +109,7 @@ std::mutex g_mutex;
 // without it. A deque: an element keeps its address when stages are added, and a rebuilt stage replaces its
 // element in place.
 std::deque<Built> g_stages;
+std::atomic<bool> g_mod_item_chests{false};  // a declared stage has a chest with one of its package's own items
 std::vector<Built> g_pending;  // rebuilt stages waiting for the game thread (under g_mutex)
 std::string g_game_dir;
 std::map<std::string, Value> g_manifests;  // each package's manifest (its stages' "then" actions name its quests)
@@ -702,6 +703,11 @@ void declare(const std::string& mod, const Value& manifest, const std::string& p
     std::string why;
     if (!parse(manifest, list, why)) exception_report::raise("Stages " + mod + ": " + why);
     if (list.empty()) return;
+    // (from the manifest: the stage itself may still be building in the background when the hooks are installed)
+    for (const auto& s : list)
+        for (const auto& r : s.rooms)
+            for (const auto& a : r.actors)
+                if (a.actor == "chest" && !chest_mod_item_id(a.item).empty()) g_mod_item_chests = true;
     g_game_dir = game_dir;
     g_manifests[mod] = manifest;
     declare_stages(mod, manifest, list, package_dir, data_dir, python, tool, false);
@@ -1579,6 +1585,14 @@ bool actor_tag(uint32_t actor, ActorTag& out) {
     out.appears_on_switch = a->puzzle.appears_on.given() ? a->puzzle.appears_on.value : 0xFF;
     out.wakes_on_switch = a->puzzle.wakes_on.given() ? a->puzzle.wakes_on.value : 0xFF;
     out.leash_m = a->puzzle.leash;
+    return true;
+}
+bool chests_hold_mod_items() { return g_mod_item_chests; }
+bool chest_mod_item(uint32_t actor, std::string& mod, std::string& item) {
+    const Built* b = nullptr;
+    const RoomActor* a = placed_of(actor, b);
+    if (!a || a->actor != "chest" || chest_mod_item_id(a->item).empty()) return false;
+    mod = b->info.mod, item = chest_mod_item_id(a->item);
     return true;
 }
 // d_a_bk: daBk_Execute, l_bkHIO's mNoticeDist (the patrol's notice distance, 1000) and the actor's sight byte

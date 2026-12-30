@@ -106,5 +106,48 @@
    "old": "Darknuts shed armour and helmet at once (for testing)",
    "new": "Darknuts shed armor and helmet at once (for testing)"
   }
+ ],
+ "set": [
+  {
+   "path": [
+    "stages",
+    {
+     "id": "rime"
+    },
+    "rooms",
+    {
+     "room": 14
+    },
+    "actors",
+    {
+     "id": "rimechest"
+    },
+    "item"
+   ],
+   "old": "boomerang",
+   "new": "item:rime-boomerang"
+  },
+  {
+   "path": [
+    "options",
+    {
+     "id": "give_switch"
+    },
+    "default"
+   ],
+   "old": 43,
+   "new": 127
+  },
+  {
+   "path": [
+    "options",
+    {
+     "id": "give_switch"
+    },
+    "fixed"
+   ],
+   "old": null,
+   "new": true
+  }
  ]
 }

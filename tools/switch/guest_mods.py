@@ -464,6 +464,11 @@ def build(args):
                         f.write(content)
                 card["package/" + name] = path
         defaults = {"enabled": mid not in args.off, "options": option_values(man, given.pop(mid, {}))}
+        # (this fork) options the build decides ("fixed": true, set by tools/pc/mod_text.py): the game doesn't take them
+        # from the card's settings file, where an earlier build wrote its own value (guest_builtin.cpp)
+        fixed = [o["id"] for o in man.get("options", []) if isinstance(o, dict) and o.get("fixed") is True and "default" in o]
+        if fixed:
+            defaults["fixed"] = fixed
         cn = c_name(mid)
         os.makedirs(os.path.join(out, "translated"), exist_ok=True)
         with open(os.path.join(out, "translated", cn + ".c"), "w") as f:

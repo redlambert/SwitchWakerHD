@@ -24,6 +24,7 @@
 #include "../mods/mods.h"
 #include "../mods/climb.h"
 #include "../mods/warps.h"
+#include "../mods/mod_stages.h"
 #include "../motion/motion.h"
 #include "../hle/olv_park.h"
 #include "../input_map.h"
@@ -161,6 +162,9 @@ void tab_warp() {
         mods::request_warp(w.stage, w.room, w.point);
         set_open(false);  // the game takes over: fade, load, spawn
     };
+    // (this fork) the chest test room (the mod "chest-test"), only while that mod is on
+    const std::string test_room = mod_stages::resolve("stage:chest-test/room");
+    if (!test_room.empty() && ImGui::Selectable("Chest test room##chesttest")) go({test_room.c_str(), 0, 0, nullptr});
     heading(tx.warpMain);
     for (const mods::Warp& w : mods::kMainWarps) {
         char label[96];

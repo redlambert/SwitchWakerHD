@@ -195,6 +195,11 @@ struct ActorTag {
     double leash_m = 0;                 // a Star Gyre's "leash_m" (0 none)
 };
 bool actor_tag(uint32_t actor, ActorTag& out);
+// Chests that hold one of their package's own items ("item": "item:<id>"; story_treasure_chest.h). Whether a declared
+// stage has one (start-up: the chest item hook is needed), and the item of the chest whose actor is at `actor` (game
+// thread; false when it is no such chest of the mod stage Link is in).
+bool chests_hold_mod_items();
+bool chest_mod_item(uint32_t actor, std::string& mod, std::string& item);
 // For an execute of the process `proc` (its execute function `execute_fn`): when it is a patrolling Bokoblin of the mod
 // stage Link is in with "sight_m" (mod_stages_actors.h patrol_sight), the game's shared patrol notice distance is
 // its own sight for that execute and back to the game's when this goes. Game thread.

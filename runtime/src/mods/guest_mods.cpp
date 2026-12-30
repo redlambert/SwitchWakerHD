@@ -2002,8 +2002,11 @@ void init() {
         });
     }
     // Placed chests (SDK v3 "chest") that hold a mod's item: the chest item hook of the treasure charts, on its
-    // own when no chart needs it (story_treasure_chest.h). Without such a chest nothing is installed.
-    story_treasure_chest::set_placed_chest(story_actors::placed_chest_item);
+    // own when no chart needs it (story_treasure_chest.h). Without such a chest nothing is installed. A mod stage's
+    // own chests can hold them too (mod_stages::chest_mod_item).
+    story_treasure_chest::set_placed_chest([](uint32_t actor,std::string& mod,std::string& item){
+        return story_actors::placed_chest_item(actor,mod,item)||mod_stages::chest_mod_item(actor,mod,item);});
+    if(mod_stages::chests_hold_mod_items())story_treasure_chest::note_placed_chests();
     if(story_treasure_chest::placed_chests()){
         bool ready=story_treasure::installed();
         if(!ready){

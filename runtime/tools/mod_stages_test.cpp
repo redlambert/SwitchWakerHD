@@ -371,6 +371,12 @@ int main() {
         assert(st.warps[0].after == "heart" && st.warps[0].after_flag == 1);  // the second chest of the save group
         NativeActor na;
         assert(native_actor("chest", "", "heart_container", 1, na, w) && na.tag == "TRES" && na.name == "takara4" && (na.angle_z >> 8) == 0x08);
+        // one of the package's own items: the big chest with the marker of the placed chests, its flag as any chest's
+        assert(kChestModItem == story_notebook::kChestModItem);
+        assert(native_actor("chest", "", "item:lamp", 5, na, w) && na.tag == "TRES" && na.name == "takara3" && na.angle_z == (kChestModItem << 8 | 0xFF) &&
+               na.params == (0xFF000000u | 2u << 20 | 5u << 7));
+        assert(chest_mod_item_id("item:lamp") == "lamp" && chest_mod_item_id("hookshot").empty());
+        assert(!native_actor("chest", "", "item:", 0, na, w) && w.find("item:<id>") != std::string::npos);
         auto refuse = [&](const std::string& from, const std::string& to, const std::string& part) {
             std::string text = sky;
             const size_t at = text.find(from);
@@ -391,6 +397,25 @@ int main() {
         bad += !refuse("\"shaders\": \"assets/sky.wwht\"", "\"shaders\": \"assets/sky.bin\"", "is a .wwht file in the package");
         bad += !refuse("\"item\": \"heart_container\"", "\"item\": \"heart_piece\"", "heart_container");
         assert(!bad);
+        // a chest with one of the package's items: it has to be declared
+        {
+            std::vector<Stage> o;
+            std::string own = sky;
+            own.replace(own.find("\"item\": \"heart_container\""), std::strlen("\"item\": \"heart_container\""), "\"item\": \"item:lamp\"");
+            assert(!parse(parse_json(own), o, w) && w.find("\"lamp\" is not in the package's \"items\"") != std::string::npos);
+            const auto declared = [&](const char* id) {
+                std::string with = own;
+                return with.insert(with.find('{') + 1, std::string("\"items\": [{\"id\": \"") + id + "\", \"name\": \"Lamp\", \"icon\": \"lamp.png\"}],");
+            };
+            assert(!parse(parse_json(declared("lantern")), o, w));
+            assert(parse(parse_json(declared("lamp")), o, w));
+            const RoomActor* found = nullptr;
+            for (const auto& s : o)
+                for (const auto& r : s.rooms)
+                    for (const auto& a : r.actors)
+                        if (a.id == "heart") found = &a;
+            assert(found && found->item == "item:lamp" && found->flag == 1);
+        }
         // the warp's chest must be one of the stage: "after" naming a pot is refused too
         std::string pot = sky;
         pot.replace(pot.find("\"actor\": \"chest\", \"item\": \"heart_container\""), std::strlen("\"actor\": \"chest\", \"item\": \"heart_container\""), "\"actor\": \"pot\"");

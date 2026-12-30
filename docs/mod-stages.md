@@ -184,7 +184,7 @@ A room's `actors` are the game's own actors, created by the game when the room l
 
 | `actor` | |
 |---|---|
-| `chest` | `item`: `small_key` (in a small chest), `map` or `compass` (in a larger one), `boss_key` or `heart_container` (in the big chest). Link opens it from its front (the side `angle` faces). Each chest opens once per save. |
+| `chest` | `item`: `small_key` (in a small chest), `map` or `compass` (in a larger one), `boss_key`, `heart_container` or one of the package's own items, `item:<id>` (in the big chest). Link opens it from its front (the side `angle` faces). Each chest opens once per save. |
 | `chuchu` | `variant` `green` (default), `red`, `blue`, `yellow` or `black`. |
 | `bokoblin` | `variant` `stick` (default), `shield` or `machete`. |
 | `keese` | `variant` `normal` (default) or `fire`. |
@@ -193,6 +193,11 @@ A room's `actors` are the game's own actors, created by the game when the room l
 | `tree` | The game's own trees, with their own collision, sway and cutting: `variant` `small` (default; one small tree), `small_3` or `small_5` (a group), `bushy`, `large` (the big leafy tree; `"scale"` 0.5 to 1.5 sizes it) or `palm`. |
 | `lava` | The game's lava: its glowing, moving surface, drawn at the actor's height over an area `size` (`{"x": ..., "z": ...}`, game units, 100 to 25500 each, centred on its position, turned by `angle`). It is only the picture: give the room's model a `col_lava` surface at the same height (see [Lava](#lava)). |
 | `heat_shimmer` | The heat haze over the game's lava (Dragon Roost's): the picture shimmers while Link is in the room. One per room is enough. |
+
+**Your own item in a chest.** `"item": "item:<id>"` puts an item of the package's [`items`](mod-sdk-v2.md) in the big chest.
+Link opens it as any chest: the game's item-get pose and its get message, with the item's name and description. He holds
+up the item's `held_model` when it has `hold_up`, otherwise its icon. A mode of a game item (`mode_of`) shows that game
+item, and Link gets it too if he has none. `tools/pc/mods/chest-test.zip` is a small example.
 
 A heart container from a mod's chest raises Link's maximum hearts in the player's real save file, as the
 game's own do, and turning the mod off does not take it back. Give one deliberately: one per boss room at

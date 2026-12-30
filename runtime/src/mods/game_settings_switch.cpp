@@ -238,6 +238,7 @@ constexpr About kAbout[] = {
     {"heart-ticker", "Hearts fill back slowly."},
     {"haunted-sea", "Something more on the sea at night."},
     {"phantom-stalker", "Something that follows you."},
+    {"chest-test", "A test room for mod items in chests. Reached from the Warp tab."},
     {"sky-island", "A story of its own."}, {"dragon", "A story of its own."}, {"story-chart", "A story of its own."}, {"rito-letter", "A story of its own."},
 };
 // Options that aren't rows: they do nothing on the Switch (touches on the TV picture never reach a mod there), are for
