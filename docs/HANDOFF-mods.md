@@ -87,6 +87,19 @@ All off (the original) by default, in the Picture tab. The PC version's effects,
 - build.py copies shadercache_dksh.bin to the card (it never did), runs the step again when it did not finish, and warns
   when it fails. The console's own shadercache_dksh_local.bin is never touched
 
+## From upstream v0.6.3 (Dec 30 2026, sent, not confirmed in game)
+Picked by hand out of ZeldaWWHDRecomp v0.6.3; the rest of the port is still upstream bfd7dd6f (Nov 3), the mod system 0ba6a4bc.
+- Sound: `hle/ax_resample.h` (upstream 9add5573), the voices' 4-tap filter and the 32 to 48 kHz step. The old way for one
+  run: `[dev] WWHD_AX_LINEAR=1`
+- Volumes: `audio_mix.*`, `hooks_audio_mix.cpp`, `hooks_audio_mix.txt` (ade441bb). Rows in the settings page's new Sound tab
+  (`register_switch_sound`) and the Minus menu's Audio tab. Keys audioMusicVolume, audioEffectsVolume, audioVoicesVolume,
+  audioAmbienceVolume
+- "Fix original game bugs" (Game tab, on by default): `link_demo_archive.*` (#707) and the pause menu's lost cursor
+  (`menu_cursor.h`, hook in `hud_gate.cpp`; #336 without upstream's focus safety net)
+- `shop_ship.*`: the way out of Beedle's ship and the submarines after a save state. Moon jump stops in damage, lava and events
+- Not taken: Skip cutscenes. It runs extra whole steps per frame, and the Switch's main thread is already 57 to 75% busy at 30 fps
+  (log Dec 29), so little is gained; it also needs upstream's instant text, `threads::loads_wait` and a frame blend for deko3d
+
 ## The spoiler-free dialogue pass: done, sent 16:50, not confirmed in game
 Alec plays these mods and must not be spoiled, so he has seen only three texts: Medli's letter, the storyteller's letter and
 the sailor's letter (Old Map). All else was written, tested and checked by a separate agent without showing him. "Letter from

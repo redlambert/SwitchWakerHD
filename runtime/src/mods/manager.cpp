@@ -70,6 +70,10 @@ const Entry catalogue[] = {
     {"fast-forward", "Fast forward cutscenes and dialogue", "Gameplay",
      "Hold the selected button during events to play faster. Choices still wait for input.",
      "WWHD_MOD_FAST_FORWARD", fast_forward, set_fast_forward},
+    {"fix-game-bugs", "Fix original game bugs", "Gameplay",
+     "Fixes bugs of the original game: the pause menu that loses its cursor and a late cutscene that closes the game. "
+     "Off, the game plays exactly like the original.",
+     "WWHD_MOD_FIX_GAME_BUGS", fix_game_bugs, set_fix_game_bugs, false, true},
     {"story-system", "Story system", "Story",
      "Letters, quests, the story notebook and mod charts. It comes with the Story Notebook package, which the "
      "mod manager downloads from the mod catalogue and keeps installed while this is on.",

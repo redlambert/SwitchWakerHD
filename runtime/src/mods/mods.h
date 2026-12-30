@@ -59,6 +59,12 @@ void set_lock_on_cycling(bool on);
 void lock_on_filter_pad(input::PadState& s); // reserve R3 only while enemy-locked
 void lock_on_reset(); // focus loss, overlays and save/load require a fresh press
 
+// (Dec 30 2026, from upstream v0.6.3) fixes of bugs in the original game's own code (game_fixes.cpp), on by default
+bool fix_game_bugs();
+void set_fix_game_bugs(bool on);
+// the way out of a ship entered from the sea: its sea room made sure of (shop_ship.cpp), each full logic step
+void shop_ship_service();
+
 bool move_speed();
 void set_move_speed(bool on);
 MoveMode move_speed_mode();                      // hold the button, or press it once

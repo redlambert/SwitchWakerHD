@@ -1,0 +1,5 @@
+# Pause menu: the map tab's chart grid moves the menu's focus only among its own squares (selection follows Link)
+# (upstream issue #336, part of Fix original game bugs; runtime/src/mods/hud_gate.cpp, rule in mods/menu_cursor.h)
+# builds: USA, EU
+026828B4  # hdSeaChartGrid_c::transferPendingFocus
+@02682930 # transferPendingFocus: setModeDefault(sEventMgr, Link's square's element)

@@ -1973,6 +1973,7 @@ extern "C" void hook_0203593C(Cpu* c) {
     ss::service(c);  // save states: exact values are back in guest memory, all other threads idle
     interp::NativeResumeBoundaryIssuer::after_service(c); // before any resumed native/game service
     mods::cheats_service();
+    mods::shop_ship_service();  // the way out of a ship or submarine: its sea room made sure of (mods/shop_ship.h)
     link_appearance::service();  // Link's colours for the save file played, nothing when none are chosen (mods/link_appearance.h)
     dyer_look::service();  // (this fork) the dyer's colours outdoors, the bar worker's own indoors (mods/dyer_look.h)
 #ifdef __SWITCH__

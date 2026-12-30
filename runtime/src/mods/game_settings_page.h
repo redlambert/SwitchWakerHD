@@ -255,15 +255,22 @@ public:
         out.push_back(text(kWinX + 56, kWinY + 30, 42, kInk, bold(texts.title)));
         // tabs (the game's tab plates)
         float tx = kWinX + kWinW - 56;
-        // the tabs right of the title: as wide as their names (at least 110), narrower when many
+        // the tabs right of the title: as wide as their names (at least 110). When they don't all fit, each gets its
+        // name's width and an equal share of what is left, so a long name never touches its plate's edge
         const float room = kWinW - 112 - width(bold(texts.title), 42) - 24;
-        const float most = tab_labels.empty() ? room : room / float(tab_labels.size()) - 10;
+        float names = 0, wanted = 0;
+        for (const std::string& label : tab_labels) {
+            const float name = width(bold(label), 26);
+            names += name, wanted += std::max(110.0f, name + 40) + 10;
+        }
+        const float spare = tab_labels.empty() ? 0 : std::max(8.0f, (room - names) / float(tab_labels.size()) - 10);
         for (int i = int(tab_labels.size()) - 1; i >= 0; i--) {
-            const float w = std::min(most, std::max(110.0f, width(bold(tab_labels[i]), 26) + 40));
+            const float name = width(bold(tab_labels[i]), 26);
+            const float w = wanted > room ? name + spare : std::max(110.0f, name + 40);
             tx -= w;
             const bool on = i == tab_;
             out.push_back(box(on ? "nb:tab-on" : "nb:tab", tx, kWinY + 30, w, 50));
-            out.push_back(text(tx + (w - width(bold(tab_labels[i]), 26)) / 2, kWinY + 42, 26, on ? kInk : kInkSoft, bold(tab_labels[i])));
+            out.push_back(text(tx + (w - name) / 2, kWinY + 42, 26, on ? kInk : kInkSoft, bold(tab_labels[i])));
             tx -= 10;
         }
         if (tab_labels.size() > 1) out.push_back(text(kWinX + 56, kWinY + 82, 19, kInkSoft, texts.tabs));

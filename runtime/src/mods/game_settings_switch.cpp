@@ -14,6 +14,8 @@
 #include <mutex>
 
 #include "../aspect.h"
+#include "../audio_mix.h"
+#include "../audio_out.h"
 #include "../gfx/renderer.h"
 #include "../gfx/switch_renderer.h"
 #include "../interp.h"
@@ -161,6 +163,29 @@ void register_switch_picture() {
                    interp::set_mode(std::clamp(i, 0, 2));
                }));
     register_screen_rows();
+}
+
+// Master volume and the four kinds of sound (audio_mix.h), each saved as it is changed
+void register_switch_sound() {
+    constexpr const char* kTab = "sound";
+    add(number(kTab, "sound.master", "Master volume", "Everything you hear, on top of the volumes below.", 0.0f, 1.0f, 0.1f,
+               [] { return audio::master_volume(); }, [](float v) { audio::set_master_volume(v); }, percent));
+    static constexpr struct {
+        audio::Sound kind;
+        const char* id;
+        const char* label;
+        const char* help;
+    } kSounds[] = {
+        {audio::Sound::kMusic, "sound.music", "Music", "The islands, dungeons, battles and cutscenes."},
+        {audio::Sound::kEffects, "sound.effects", "Sound effects", "Link's actions, enemies, objects, items and menus."},
+        {audio::Sound::kVoices, "sound.voices", "Voices", "Link, the people he meets, enemies and animals."},
+        {audio::Sound::kAmbience, "sound.ambience", "Ambience", "The sea, wind, rain, rivers, waterfalls and lava."},
+    };
+    for (const auto& s : kSounds) {
+        const audio::Sound kind = s.kind;
+        add(number(kTab, s.id, s.label, s.help, 0.0f, 1.0f, 0.1f, [kind] { return audio::sound_volume(kind); },
+                   [kind](float v) { audio::set_sound_volume(kind, v); }, percent));
+    }
 }
 
 void register_switch_controls() {

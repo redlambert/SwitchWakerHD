@@ -69,6 +69,8 @@ bool first_person_wheel() { return state[2]; } void set_first_person_wheel(bool 
 bool climb_enabled() { return state[3]; } void set_climb_enabled(bool b) { state[3]=b; }
 bool quick_doors() { return state[4]; } void set_quick_doors(bool b) { state[4]=b; }
 bool fast_scenes() { return state[5]; } void set_fast_scenes(bool b) { state[5]=b; }
+static bool fix_bugs = true;
+bool fix_game_bugs() { return fix_bugs; } void set_fix_game_bugs(bool b) { fix_bugs=b; }
 bool quick_use() { return state[6]; } void set_quick_use(bool b) { state[6]=b; }
 static float quick_speed = 1.f;
 float quick_use_speed() { return quick_speed; }
@@ -96,8 +98,15 @@ int main() {
     for(const auto& entry:entries()) env(entry.startup_env,nullptr);
     env("WWHD_MOD_CAMERA_SPEED",nullptr);env("WWHD_MOD_MOUSE_SENS",nullptr);
     env("WWHD_MOD_MOVE_FACTOR",nullptr);env("WWHD_MOD_MOVE_SWIM",nullptr);env("WWHD_MOD_MOVE_STAMINA",nullptr);
-    assert(entries().size()==20);  // with camera-directed-items (#203) and quick-use (#196)
+    assert(entries().size()==21);  // with camera-directed-items (#203) and quick-use (#196)
     assert(find("camera-directed-items") && find("quick-use"));
+    // Fix original game bugs: on by default, saved like the others
+    assert(find("fix-game-bugs") && find("fix-game-bugs")->default_enabled && mods::fix_game_bugs());
+    assert(set_enabled("fix-game-bugs",false) && !mods::fix_game_bugs() && preferences["mod.fix-game-bugs.enabled"]=="0");
+    mods::set_fix_game_bugs(true);
+    load_saved(); assert(!mods::fix_game_bugs());
+    assert(set_enabled("fix-game-bugs",true) && mods::fix_game_bugs());
+    preferences.erase("mod.fix-game-bugs.enabled");
     for(const auto& option:traversal_options()) env(option.startup_env,nullptr);
     env("WWHD_MOD_LOCK_ON_RANGE",nullptr);env("WWHD_MOD_LOCK_ON_CYCLING",nullptr);
     assert(find("target-letterbox") && find("target-letterbox")->default_enabled);

@@ -42,7 +42,7 @@ std::vector<Item>& registry() {
 std::map<std::string, float> g_pending;  // id -> value posted, not yet applied (g_mu)
 
 #ifdef __SWITCH__
-const char* const kTabOrder[] = {"graphics", "camera", "controls", "game", "mods"};
+const char* const kTabOrder[] = {"graphics", "sound", "camera", "controls", "game", "mods"};
 #else
 const char* const kTabOrder[] = {"camera", "controls", "screen", "graphics", "game", "mods"};
 #endif
@@ -107,6 +107,7 @@ std::string tab_label(const std::string& tab) {
     if (tab == "screen") return "Screen";
 #ifdef __SWITCH__
     if (tab == "graphics") return "Picture";
+    if (tab == "sound") return "Sound";
 #endif
     if (tab == "graphics") return "Graphics";
     if (tab == "game") return "Game";
@@ -627,6 +628,7 @@ void register_game() {
         {"quick-doors", "Quick doors", "Doors open and close four times as fast."},
         {"fast-scenes", "Fast scene changes", "Shorter waits when the game loads a new place."},
         {"fast-forward", "Fast forward scenes and talks", "Hold the fast forward button to speed up cutscenes and dialogue."},
+        {"fix-game-bugs", "Fix original game bugs", "Fixes bugs of the original game. Off, it plays exactly like the original."},
         {"jump-anywhere", "Jump anywhere", "A button of its own makes Link jump, standing or running."},
         {"wall-climb", "Climb any wall", "Grab and climb walls with a stamina wheel; A or B lets go."},
         {"move-speed", "Run/swim speed", "A boost for running and swimming, with a stamina bar."},
@@ -766,6 +768,7 @@ void register_builtin() {
 #ifdef __SWITCH__
     register_switch_controls();
     register_switch_picture();
+    register_switch_sound();
     register_game();
     register_switch_mods();
     return;

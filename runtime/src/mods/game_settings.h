@@ -53,6 +53,7 @@ void register_builtin();
 // (this fork, Dec 21 2026; game_settings_switch.cpp) the Switch's own picture and controller settings in place of the
 // desktop ones, and the mods built into the NRO. register_builtin() calls them
 void register_switch_picture();
+void register_switch_sound();
 void register_switch_controls();
 void register_switch_mods();
 #endif
