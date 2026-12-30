@@ -133,6 +133,8 @@ bool switch_state(const std::string& mod, const std::string& name, int number, b
 // A stage name a save state names that can't be loaded now: a mod stage's name (by its form) that no
 // installed package makes and the game files don't have.
 bool missing(const std::string& stage);
+// a stage this game can load: a mod stage, or one its content has (a name another game sent: online co-op's join)
+bool exists(const std::string& stage);
 
 // The stages of the player's game files a mod stage can take as its template (the stage builder's --templates:
 // {stage, rooms, sky, doors}), read once; empty with `why` when the builder can't run.
@@ -195,6 +197,11 @@ struct ActorTag {
     double leash_m = 0;                 // a Star Gyre's "leash_m" (0 none)
 };
 bool actor_tag(uint32_t actor, ActorTag& out);
+// Chests that hold one of their package's own items ("item": "item:<id>"; story_treasure_chest.h). Whether a declared
+// stage has one (start-up: the chest item hook is needed), and the item of the chest whose actor is at `actor` (game
+// thread; false when it is no such chest of the mod stage Link is in).
+bool chests_hold_mod_items();
+bool chest_mod_item(uint32_t actor, std::string& mod, std::string& item);
 // For an execute of the process `proc` (its execute function `execute_fn`): when it is a patrolling Bokoblin of the mod
 // stage Link is in with "sight_m" (mod_stages_actors.h patrol_sight), the game's shared patrol notice distance is
 // its own sight for that execute and back to the game's when this goes. Game thread.
