@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Mod stages: the game's actors a stage's rooms may hold (docs/mod-stages.md, "Actors"). They are written into
 // the room's own data (room.dzr), so the game creates them as it creates its own: no story system and no
-// package dependency (but for a chest with one of the package's own items: items are the story system's). A
-// manifest names a kind and a variant, as SDK v3 actors do (the enemies' variants are story_enemy_variants.h's);
-// the stage actor name and parameter word the game reads are the port's.
+// package dependency. A manifest names a kind and a variant, as SDK v3 actors do (the enemies' variants are
+// story_enemy_variants.h's); the stage actor name and parameter word the game reads are the port's.
 // Pure code, unit-tested in runtime/tools/mod_stages_test.cpp.
 #pragma once
 #include <array>
@@ -107,17 +106,9 @@ inline constexpr ChestItem kChestItems[] = {
     {"boss_key", 0x4E, "takara4", 3},
     {"heart_container", 0x08, "takara4", 3},  // raises Link's hearts for good, in the player's own save
 };
-// One of the package's own items ("item:<id>", its manifest's "items"), in the big chest as the game's equipment. The
-// chest carries the marker of the placed chests (story_world_manifest.h kChestModItem); when Link opens it, the port
-// finds the item by the chest (mod_stages::chest_mod_item) and gives it (story_treasure_chest.h).
-inline constexpr uint8_t kChestModItem = 0x1B;
-inline constexpr ChestItem kModItemChest = {"item:<id>", kChestModItem, "takara3", 2};
-// the id in "item:<id>"; "" for one of the game's items
-inline std::string chest_mod_item_id(const std::string& item) { return item.rfind("item:", 0) == 0 ? item.substr(5) : std::string(); }
 inline const ChestItem* chest_item(const std::string& item) {
     for (const auto& c : kChestItems)
         if (item == c.item) return &c;
-    if (!chest_mod_item_id(item).empty()) return &kModItemChest;
     // the other game items (mod_stages_puzzle.h kGameItems), in the chest of their kind
     static const char* const kChestBy[4] = {"takara2", "takara", "takara3", "takara4"};
     static thread_local ChestItem other;
@@ -199,9 +190,7 @@ inline bool native_actor(const std::string& actor, const std::string& variant, c
     }
     if (actor == "chest") {
         const ChestItem* c = chest_item(item);
-        if (!c)
-            return why = "a chest holds small_key, map, compass, boss_key, heart_container, item:<id> (one of the package's \"items\") or one of the game's items: " +
-                         game_item_names(), false;
+        if (!c) return why = "a chest holds small_key, map, compass, boss_key, heart_container or one of the game's items: " + game_item_names(), false;
         if (flag > 31) return why = "a stage has at most 32 chests", false;
         out.tag = "TRES";
         out.name = c->chest;

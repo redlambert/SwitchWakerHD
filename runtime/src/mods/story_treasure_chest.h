@@ -26,14 +26,12 @@ namespace story_treasure_chest {
 // The chest's item number for a mod item: a number of the port's pool (story_items_core.h kPool), which
 // no game data uses
 inline constexpr uint8_t kChestMarker = 0x1B;
-// The game item the get-item demo shows for a mod item. A mode of a game item ("mode_of", item_modes.h) shows that
-// item itself: the game's own model over Link's head, with the mode's name and description, and Link gets the game item
-// with it if he has none. Any other mod item: the Complimentary ID (a card); not the notebook's stand-in (0x9C), the
-// port's own 0xA0 / 0xA1 or a pool number, and its get function never runs while a chest is pending. The get message
-// is 0x65 + the number (daPy_lk_c::dProcGetItem).
+// The game item the get-item demo shows for a mod item: the Complimentary ID (a card); not the notebook's
+// stand-in (0x9C), the port's own 0xA0 / 0xA1 or a pool number. Its get message is 0x65 + the number
+// (daPy_lk_c::dProcGetItem); its get function never runs while a chest is pending.
 inline constexpr uint8_t kStandIn = 0x9D;
 inline constexpr uint32_t kMsgForItem = 0x65;
-inline constexpr uint32_t stand_in_message(uint8_t stand_in = kStandIn) { return kMsgForItem + stand_in; }
+inline constexpr uint32_t stand_in_message() { return kMsgForItem + kStandIn; }
 
 // The get message of a mod item: as the game's ("You got ...!"), then the item's description
 inline std::u16string get_text(const std::string& name, const std::string& description) {
@@ -51,10 +49,9 @@ inline std::u16string get_text(const std::string& name, const std::string& descr
 // stand-in of a pending mod item, and hands every other number to `next` (the mod items' handler), or the
 // game's function (original(c, addr)) when null.
 void set_item_get_next(void (*next)(Cpu*), void (*original)(Cpu*, uint32_t));
-// Placed chests (SDK v3 "chest" actors, story_actors; a mod stage's chests, mod_stages) with one of the mod's items
-// carry kChestMarker too: note_placed_chests() says some do (the hook is needed even without charts);
-// `placed(actor, mod, item)` answers for a chest actor (the address of the daTbox whose position the demo item is
-// created at).
+// Placed chests (SDK v3 "chest" actors, story_actors) with one of the mod's items carry kChestMarker too:
+// note_placed_chests() says some do (the hook is needed even without charts); `placed(actor, mod, item)`
+// answers for a chest actor (the address of the daTbox whose position the demo item is created at).
 void note_placed_chests();
 bool placed_chests();
 void set_placed_chest(bool (*placed)(uint32_t actor, std::string& mod, std::string& item));

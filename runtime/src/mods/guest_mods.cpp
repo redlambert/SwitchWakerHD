@@ -16,7 +16,11 @@
 //
 // The mod manager builds and loads its frozen, trusted guest set before guest code runs.
 #include "game_archive_copies.h"
+#include "prebuilt_tools.h"
+#include "effect_scale.h"
+#include "game_lights.h"
 #include "link_appearance.h"
+#include "../guest_reads.h"
 #include "../editor/editor_game.h"
 #include "story_native_canonical_code_id.h"
 #include "story_record_keys.h"
@@ -111,6 +115,7 @@
 #include "mod_json.h"
 #include "input.h"
 #include "guest_addr.h"
+#include "guest_builtin.h"  // (this fork) guest mods built into the NRO
 #include <atomic>
 #include <limits>
 
@@ -124,7 +129,12 @@
 #include <unordered_map>
 #include <vector>
 
-#ifdef _WIN32
+// (this fork) native guest modules are built against upstream's ppc.h (g_core_preempt, its Cpu layout);
+// this fork's generated code differs (Cpu::preempt, registers kept in host locals), so they are refused. The
+// modules built into the Switch NRO (guest_builtin.h) come from this fork's translator and load without a library.
+#define WWHD_FORK_NO_NATIVE_GUEST_MODS 1
+#if WWHD_FORK_NO_NATIVE_GUEST_MODS
+#elif defined(_WIN32)
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -163,7 +173,9 @@ void ppc_mod_register(unsigned count, uint8_t* flags, const PpcFunc* bodies) {
 #endif
     g_mod_hook_count = count; g_mod_hook_flags = flags; g_mod_bodies = bodies;
 }
+#if !WWHD_FORK_NO_NATIVE_GUEST_MODS
 extern volatile int g_core_preempt[3];
+#endif
 double ppc_fres(double);
 double ppc_frsqrte(double);
 }
@@ -593,11 +605,17 @@ void note_record_owner(const std::string& mod,const mods::json::Value& manifest)
     for(auto& o:g_owners)if(o.mod==mod){o=std::move(owner);return;}
     g_owners.push_back(std::move(owner));
 }
+// (this fork) the tools a package's models, clips and stages are made with; where their answers were prepared on the PC
+// (the Switch, prebuilt_tools.h) only their names matter
+static BuildBridge model_tools(){
+    if(!prebuilt_tools::enabled())return BuildBridge::installed(std::string(),false);
+    BuildBridge b;b.python={prebuilt_tools::kPython};b.builder="tools/guestmod/build_guest_mod.py";return b;
+}
 // A "game_clips" model's copy of the game's archive with its clips (game_clips.py, game_archive_copies.h): made at a
 // package's load and by the editor's import_model; registered, so a demo's model actor plays the clips from it
 static bool prepare_game_clips_copy(const std::string& mod,const std::string& package_dir,const std::string& data_dir,const story_notebook::ManifestModel& model,std::string& why){
     try {
-        const auto bridge=BuildBridge::installed(std::string(),false);
+        const auto bridge=model_tools();
         const auto tool=std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"game_clips.py";
         const std::string name=game_archive_copies::copy_name(model.game_archive);
         if(name.empty())throw std::runtime_error("the archive name "+model.game_archive+" is too long for its copy");
@@ -606,7 +624,7 @@ static bool prepare_game_clips_copy(const std::string& mod,const std::string& pa
         std::filesystem::create_directories(out.parent_path());
         auto command=bridge.tool_python();command.insert(command.end(),{tool.string(),"--game",config::game_dir,"--archive",model.game_archive,"--glb",source.string(),"--out",out.string()});
         if(!model.game_model.empty())command.insert(command.end(),{"--game-model",model.game_model});
-        const auto process=host::run_process(command);
+        const auto process=prebuilt_tools::run(command);
         if(!process.error.empty()||process.code!=0){std::string reason=process.error;if(reason.empty())reason=process.output;while(!reason.empty()&&(reason.back()=='\n'||reason.back()=='\r'))reason.pop_back();const auto nl=reason.rfind('\n');throw std::runtime_error(nl==std::string::npos?reason:reason.substr(nl+1));}
         const auto end=process.output.find_last_not_of("\r\n");const auto line=end==std::string::npos?std::string::npos:process.output.rfind('\n',end);
         const auto result=mods::json::parse(process.output.substr(line==std::string::npos?0:line+1));
@@ -627,7 +645,7 @@ void load_world(const std::string& mod,const mods::json::Value& manifest,const s
     // served to the game; a stage the player's files can't make is left out with a line in the log
     if(manifest.get("stages").type!=mods::json::Value::Null){
         std::vector<std::string> python;std::string tool;
-        try{const auto bridge=BuildBridge::installed(std::string(),false);python=bridge.tool_python();tool=(std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"stage_builder.py").string();}
+        try{const auto bridge=model_tools();python=bridge.tool_python();tool=(std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"stage_builder.py").string();}
         catch(const std::exception& e){LOG("[mod-stages] %s: the stage builder is unavailable: %s",mod.c_str(),e.what());}
         mod_stages::declare(mod,manifest,package_dir,data_dir,python,tool,config::game_dir);
     }
@@ -714,11 +732,17 @@ void load_world(const std::string& mod,const mods::json::Value& manifest,const s
         if(model.kind=="kit") {
             if(item_uses||shoreline_uses)exception_report::raise("A kit model is placed as a world object or a distant model; it can't be held or a shoreline");
             try {
-                const auto bridge=BuildBridge::installed(std::string());
-                const auto tool=std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"kit_model.py";
+                // (this fork) without the build tools (the Switch) only a build prepared on the PC is used: story_kit_models::build
+                // reads the model cache first (tools/switch/kit_models.py fills the SD card's)
+                std::vector<std::string> python;std::string tool;
+                try {
+                    const auto bridge=BuildBridge::installed(std::string(),false);
+                    tool=(std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"kit_model.py").string();
+                    python=bridge.tool_python();
+                } catch(const std::exception&) {python.clear();tool.clear();}
                 // only a distant model: its game textures at the size of the game's own distant views
                 const bool distant_only=distant_uses&&!actor_uses&&!collision_uses;
-                const auto set=story_kit_models::build(mod,model,package_dir,story_kit_models::cache_directory(data_dir),bridge.tool_python(),tool.string(),config::game_dir,distant_only);
+                const auto set=story_kit_models::build(mod,model,package_dir,story_kit_models::cache_directory(data_dir),python,tool,config::game_dir,distant_only);
                 if(distant_uses&&set->pieces[0].triangles>1024)throw std::runtime_error("a distant model may have 1 to 1024 triangles");
                 if(!story_kit_models::register_for_mod(mod,model.id,*set,false,why))throw std::runtime_error(why);
             } catch(const std::exception& e) {
@@ -732,7 +756,7 @@ void load_world(const std::string& mod,const mods::json::Value& manifest,const s
         if(visual_uses&&model.kind!="static")exception_report::raise("Distant and shoreline models require static kind");
         if(item_uses&&model.kind!="static")exception_report::raise("Held item models currently require static kind; skinned needs a separate Morf lifetime");
         try {
-            const auto bridge=BuildBridge::installed(std::string(),false);
+            const auto bridge=model_tools();
             const auto tool=std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/(model.kind=="skinned"?"skinned_actor_model.py":"actor_model.py");
             const auto archive=actor_model_cache::prepare(mod,model,package_dir,data_dir,bridge.tool_python(),tool.string(),config::game_dir,collision_uses,shoreline_uses,shoreline_material);
             if(visual_uses&&(actor_model_cache::triangles_for(archive)==0||actor_model_cache::triangles_for(archive)>1024))exception_report::raise("Distant and shoreline models must contain 1..1024 render triangles");
@@ -809,18 +833,6 @@ bool own_function(const Loaded& mod,uint32_t fn) {
 bool exchange_area(Loaded& mod) {
     if(!mod.scratch)mod.scratch=mod.heap->allocate(32);
     return mod.scratch!=0;
-}
-void svc_ship_normal_sail_wind(Cpu* c) {
-    mods::ship_normal_sail_wind(c, c->r[3]);
-}
-void svc_ship_sail_target(Cpu* c) {
-    c->f[1].ps0 = c->f[1].ps1 = mods::ship_sail_target((float)c->f[1].ps0);
-}
-void svc_item_action_dispatch(Cpu* c) {
-    mods::quick_use_item_action_dispatch(c, c->r[3], c->r[4]);
-}
-void svc_item_ready_trigger(Cpu* c) {
-    c->r[3] = mods::quick_use_ready_item_trigger(c, c->r[3], c->r[4]);
 }
 void svc_input_filter_register(Cpu* c) {
     auto& mod=owner(c);uint32_t fn=c->r[3];c->r[3]=0;
@@ -902,13 +914,17 @@ void svc_config_string(Cpu* c) {
 }
 void svc_malloc(Cpu* c) {c->r[3]=owner(c).heap->allocate(c->r[3]);}
 void svc_free(Cpu* c) {if(!owner(c).heap->release(c->r[3]))LOG("[guestmod:%s] invalid heap free",owner(c).id.c_str());}
-void svc_file_read(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}c->r[3]=uint32_t(owner(c).files->read(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
+void svc_file_read(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}const guest_reads::Reading reading(c->r[4],c->r[5]);c->r[3]=uint32_t(owner(c).files->read(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
 void svc_file_write(Cpu* c) {if(!guest_buffer_ok(c->r[4],c->r[5])){c->r[3]=UINT32_MAX;return;}c->r[3]=uint32_t(owner(c).files->write(cstr(c->r[3]),mem::ptr(c->r[4]),c->r[5]));}
 // wwhd_asset_read(path, offset, buffer, size): the calling mod's own package, assets/<flat name> (guest_assets.h)
-void svc_asset_read(Cpu* c) {if(!guest_buffer_ok(c->r[5],c->r[6])){c->r[3]=UINT32_MAX;return;}auto& mod=owner(c);c->r[3]=mod.assets?uint32_t(mod.assets->read(cstr(c->r[3]),c->r[4],mem::ptr(c->r[5]),c->r[6])):UINT32_MAX;}
+void svc_asset_read(Cpu* c) {if(!guest_buffer_ok(c->r[5],c->r[6])){c->r[3]=UINT32_MAX;return;}auto& mod=owner(c);const guest_reads::Reading reading(c->r[5],c->r[6]);c->r[3]=mod.assets?uint32_t(mod.assets->read(cstr(c->r[3]),c->r[4],mem::ptr(c->r[5]),c->r[6])):UINT32_MAX;}
+// (Dec 21 2026) D-pad presses a mod's input filter took for itself (the one-press spin): the other mods don't see them
+std::atomic<uint32_t> g_dpad_taken{0};
+constexpr uint32_t kDpadBits=0x0F00;
 void svc_input(Cpu* c) {
     if(!c->r[3])return;
-    const auto p=input::read();uint32_t a=c->r[3];
+    auto p=input::read();uint32_t a=c->r[3];
+    p.buttons&=~g_dpad_taken.load(std::memory_order_relaxed);
     st32(a,p.buttons);stf32(a+4,p.lx);stf32(a+8,p.ly);stf32(a+12,p.rx);stf32(a+16,p.ry);
     st32(a+20,p.touch);stf32(a+24,p.tx);stf32(a+28,p.ty);
 }
@@ -1175,7 +1191,11 @@ void svc_hud_texture(Cpu* c) {
     // Package textures are deliberately restricted to the two artwork folders.
     if(source==0&&!path.starts_with("assets/")&&!path.starts_with("textures/")){hud::store().note(mod.id,"HUD PNG load failed: package images must be in assets/ or textures/");return;}
     try {
-        auto pixels=hud::load_png(source?mod.data_path:mod.package_path,path);
+        // (this fork, #121) a mod built into the NRO has its package images there (guest_builtin.h package_file)
+        std::span<const uint8_t> builtin;
+        if(!source&&mod.package_path.rfind("builtin:",0)==0&&!guestbuiltin::package_file(mod.package_path,path,builtin))
+            throw std::runtime_error("missing");
+        auto pixels=builtin.data()?hud::decode_png(builtin):hud::load_png(source?mod.data_path:mod.package_path,path);
         c->r[3]=hud::store().create_image(mod.id,pixels.width,pixels.height,pixels.width*4,pixels.rgba.data(),pixels.rgba.size());
         if(!c->r[3])hud::store().note(mod.id,"HUD PNG load failed: per-mod image quota exceeded");
     }catch(const std::exception&){hud::store().note(mod.id,"HUD PNG load failed: missing, invalid or oversized texture");}
@@ -1317,7 +1337,7 @@ void svc_quest_known(Cpu* c) {
 void svc_quest_portrait(Cpu* c) {
     auto& mod=owner(c);std::string id,path;
     quest_result(c,mod_string(mod,c->r[3],story_mail::kMaxIdBytes,id)&&mod_string(mod,c->r[4],story_notebook::kMaxPortraitBytes,path)
-                       ?story_notebook::portrait(mod.id,id,path,mod.package_path):story_notebook::kResultInvalid);
+                       ?story_notebook::portrait(mod.id,id,path,guestbuiltin::files_path(mod.package_path)):story_notebook::kResultInvalid);
 }
 void svc_quest_done(Cpu* c) {
     auto& mod=owner(c);std::string id;
@@ -1425,7 +1445,7 @@ const std::unordered_map<std::string, PpcFunc> kServices = {
     {"wwhd_log", svc_log},       {"wwhd_log_int", svc_log_int}, {"wwhd_log_hex", svc_log_hex},
     {"wwhd_log_float", svc_log_float}, {"wwhd_config_int", svc_config_int},
     {"wwhd_config_bool",svc_config_bool},{"wwhd_config_changed",svc_config_changed},
-    {"wwhd_ship_normal_sail_wind",svc_ship_normal_sail_wind},{"wwhd_ship_sail_target",svc_ship_sail_target},{"wwhd_item_action_dispatch",svc_item_action_dispatch},{"wwhd_item_ready_trigger",svc_item_ready_trigger},{"wwhd_input_filter_register",svc_input_filter_register},{"wwhd_touch_register",svc_touch_register},{"wwhd_touch_claim",svc_touch_claim},{"wwhd_screen_point",svc_project},{"wwhd_mic_open",svc_mic_open},{"wwhd_mic_close",svc_mic_close},{"wwhd_mic_state",svc_mic_state},{"wwhd_mic_pitch",svc_mic_pitch},{"wwhd_config_float",svc_config_float},{"wwhd_config_string",svc_config_string},
+    {"wwhd_input_filter_register",svc_input_filter_register},{"wwhd_touch_register",svc_touch_register},{"wwhd_touch_claim",svc_touch_claim},{"wwhd_screen_point",svc_project},{"wwhd_mic_open",svc_mic_open},{"wwhd_mic_close",svc_mic_close},{"wwhd_mic_state",svc_mic_state},{"wwhd_mic_pitch",svc_mic_pitch},{"wwhd_config_float",svc_config_float},{"wwhd_config_string",svc_config_string},
     {"wwhd_malloc",svc_malloc},{"wwhd_free",svc_free},{"wwhd_input_read",svc_input},
     {"wwhd_file_read",svc_file_read},{"wwhd_file_write",svc_file_write},{"wwhd_asset_read",svc_asset_read},
     {"wwhd_hud_boat_compasses",svc_boat_compasses},{"wwhd_hud_boat_compasses_rect",svc_boat_compasses_rect},
@@ -1470,10 +1490,17 @@ PpcFunc service(const char* name) {
     return it->second;
 }
 
+bool g_story_package=false;  // (this fork: outside the native-mods block below)
+
 const WWHDGuestHostV1 kHost = {
     sizeof(WWHDGuestHostV1), WWHD_GUEST_ABI_VERSION,
     ppc_dispatch, ppc_unimplemented, ppc_trap, ppc_timebase, ppc_fres, ppc_frsqrte, ppc_preempt,
-    g_core_preempt, call_original, service,
+#if WWHD_FORK_NO_NATIVE_GUEST_MODS
+    nullptr,  // (this fork) the fork's modules read Cpu::preempt
+#else
+    g_core_preempt,
+#endif
+    call_original, service,
 };
 
 // The NPC catalogue's names and spots come from the player's own game files: generated once by
@@ -1481,7 +1508,6 @@ const WWHDGuestHostV1 kHost = {
 // (packages::story_cache_directory: it follows WWHD_MOD_MANAGER_DIR and WWHD_USER_DIR, so a test run that
 // isolates its manager never writes into the player's folder), for the compiled-in recipes
 // (story_npc_catalogue.h); generated again when the recipes change.
-bool g_story_package=false;
 std::string g_notebook_icon,g_icon_cache;  // the notebook's icon and the built archives' cache (item_icons)
 std::string g_story_data;  // the Story Notebook package's data folder
 void prepare_npc_catalogue() {
@@ -1538,9 +1564,19 @@ std::string notebook_model(const std::filesystem::path& glb,const std::string& d
     return std::filesystem::is_regular_file(out,ec)?out.string():std::string();
 }
 
-bool load_one(const std::string& path, std::string& err,const mods::packages::GuestPackage& pkg,uint32_t base,uint32_t reserved) {
+// (this fork) `builtin`: a module built into the NRO (guest_builtin.h), installed without a library
+bool load_one(const std::string& path, std::string& err,const mods::packages::GuestPackage& pkg,uint32_t base,uint32_t reserved,
+              WWHDGuestInitV1 builtin = nullptr) {
     native_actor_profiles::startup::ImportAttempt profile_import(g_actor_profile_import);
-
+#if WWHD_FORK_NO_NATIVE_GUEST_MODS
+    if (!builtin) {
+        err = "native guest mods are not supported by this port (they are built for upstream's game code)";
+        return false;
+    }
+    void* lib = nullptr;
+    auto init = builtin;
+#else
+    (void)builtin;
 #ifdef _WIN32
     // No loader "Bad Image" dialog for a damaged module: report the failure instead.
     DWORD previous_mode = 0;
@@ -1553,11 +1589,13 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
     auto init = lib ? (WWHDGuestInitV1)dlsym(lib, WWHD_GUEST_INIT_SYMBOL) : nullptr;
 #endif
     if (!lib) { err = "cannot load the module"; return false; }
+#endif
     struct LibraryGuard {
         void* handle;
         ~LibraryGuard() {
             if (!handle) return;
-#ifdef _WIN32
+#if WWHD_FORK_NO_NATIVE_GUEST_MODS  // (this fork) no libraries
+#elif defined(_WIN32)
             FreeLibrary((HMODULE)handle);
 #else
             dlclose(handle);
@@ -1582,6 +1620,7 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
                 auto it = g_chains.find(addr);
                 return it == g_chains.end() ? std::string() : it->second.replace_mod;
             }, err)) return false;
+    if (!guestbuiltin::hooks_checked(*m, err)) return false;  // (this fork) WWHD_RECOMP_MOD_HOOKS_ONLY game code
     for (auto& o : g_loaded)
         if (m->mem_base < o.m->mem_base + o.region_size && o.m->mem_base < m->mem_base + reserved) {
             err = "module memory overlaps " + o.path;
@@ -1591,7 +1630,7 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
     loaded.elf_fingerprint=pkg.fingerprint;loaded.path=path;loaded.package_path=pkg.path;loaded.data_path=pkg.data_path;loaded.id=pkg.id;loaded.name=pkg.name;loaded.version=pkg.version;loaded.m=m;loaded.region_size=reserved;loaded.options=pkg.options;loaded.mic_options=pkg.mic_options;
     {std::lock_guard lock(g_options_mutex);for(const auto& [key,value]:pkg.options.object)g_revisions.declare(pkg.id,key);}
     loaded.files=std::make_unique<Files>(pkg.data_path);
-    loaded.assets=std::make_unique<Assets>(pkg.path);
+    loaded.assets=std::make_unique<Assets>(guestbuiltin::files_path(pkg.path));  // (this fork: a built-in mod's files on the SD card)
     uint32_t heap_base=(m->mem_base+m->mem_size+15)&~15u;
     loaded.heap=std::make_unique<Heap>(mem::ptr(heap_base),heap_base,pkg.heap_size);
     memset(mem::ptr(m->mem_base), 0, reserved);
@@ -1615,23 +1654,28 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
     // The story system runs only with its required package, the Story Notebook (it brings the notebook
     // and its look); without it no mod's quests are declared.
     try {
-        std::ifstream manifest_file(std::filesystem::path(pkg.path)/"manifest.json",std::ios::binary);
-        std::string manifest_text{std::istreambuf_iterator<char>(manifest_file),{}};
+        std::string manifest_text;
+        std::span<const uint8_t> builtin;  // (this fork, #121) a mod built into the NRO: its manifest is there
+        if(guestbuiltin::package_file(pkg.path,"manifest.json",builtin))manifest_text.assign(builtin.begin(),builtin.end());
+        else {std::ifstream manifest_file(std::filesystem::path(pkg.path)/"manifest.json",std::ios::binary);
+              manifest_text.assign(std::istreambuf_iterator<char>(manifest_file),{});}
         const auto manifest=mods::json::parse(manifest_text);
+        // (this fork) the package's files on disk: a built-in mod's are unpacked from the NRO (guest_builtin.h)
+        const std::string files=guestbuiltin::files_path(pkg.path);
         if(loaded.id==story_notebook::kNotebookPackage) {
             g_story_package=true;
             const auto& look=manifest.get("notebook");
             const std::string icon=look.get("icon").string(),model=look.get("model").string();
-            story_notebook::set_look(icon.empty()?std::string():(std::filesystem::path(pkg.path)/icon).string(),
-                                     model.empty()?std::string():notebook_model(std::filesystem::path(pkg.path)/model,pkg.data_path));
+            story_notebook::set_look(icon.empty()?std::string():(std::filesystem::path(files)/icon).string(),
+                                     model.empty()?std::string():notebook_model(std::filesystem::path(files)/model,pkg.data_path));
             // the page as a game layout (story_notebook_layout.h): its description in the package
             const std::string icon_open=look.get("icon_open").string();
-            story_notebook::set_icon_open(icon_open.empty()?std::string():(std::filesystem::path(pkg.path)/icon_open).string());
+            story_notebook::set_icon_open(icon_open.empty()?std::string():(std::filesystem::path(files)/icon_open).string());
             const std::string layout=look.get("layout").string();
-            story_notebook::set_layout_description(layout.empty()?std::string():(std::filesystem::path(pkg.path)/layout).string(),pkg.data_path);
+            story_notebook::set_layout_description(layout.empty()?std::string():(std::filesystem::path(files)/layout).string(),pkg.data_path);
             // the item icons (item_icons.h): the notebook's own frame (key 0) first; the mod items follow once
             // every package is loaded (the notebook is their dependency, so it loads before them)
-            g_notebook_icon=icon.empty()?std::string():(std::filesystem::path(pkg.path)/icon).string();
+            g_notebook_icon=icon.empty()?std::string():(std::filesystem::path(files)/icon).string();
             g_icon_cache=pkg.data_path;
             g_story_data=pkg.data_path;  // the Delivery Bag's extra pages build their layout there (story_bag.h)
         }
@@ -1643,13 +1687,13 @@ bool load_one(const std::string& path, std::string& err,const mods::packages::Gu
         std::vector<story_notebook::ManifestItem> items;std::string why;
         if(!story_notebook::parse_items(manifest,items,why))LOG("[items] %s: the manifest's items are not used: %s",loaded.id.c_str(),why.c_str());
         for(const auto& item:items)
-            if(!story_items::define(loaded.id,pkg.path,item,why))LOG("[items] %s: %s",loaded.id.c_str(),why.c_str());
+            if(!story_items::define(loaded.id,files,item,why))LOG("[items] %s: %s",loaded.id.c_str(),why.c_str());
         if(!items.empty()){
             story_items::note_import();story_notebook::note_import();story_mail::note_import();
             LOG("[items] %s: %zu item(s) from the manifest",loaded.id.c_str(),items.size());
         }
-        load_world(loaded.id,manifest,pkg.path,pkg.data_path);
-        declare_actor_textures(loaded.id,manifest,pkg.path);
+        load_world(loaded.id,manifest,files,pkg.data_path);
+        declare_actor_textures(loaded.id,manifest,files);
     } catch(const std::exception& e) {LOG("[guestmods] %s: manifest quests not read: %s",loaded.id.c_str(),e.what());}
     g_loaded.push_back(std::move(loaded));
     guard.handle = nullptr; // module functions remain resident for the process lifetime
@@ -1796,22 +1840,19 @@ void init() {
         }
         return ids;
     });
-    // the enabled packages' mod stages that the stage cache can't give start building now (mod_stages.h prebuild),
-    // in the background while the code mods below compile; each package's load_world then finds them built or nearly
-    try{
-        const auto bridge=BuildBridge::installed(std::string(),false);
-        const auto python=bridge.tool_python();
-        const auto tool=(std::filesystem::path(bridge.builder).parent_path().parent_path()/"story_mods"/"stage_builder.py").string();
-        for(const auto& view:packages::list()){
-            if(!view.enabled||!view.compatible||!view.native_confirmed||(view.kind!="guest"&&view.kind!="content"))continue;
-            const auto dir=std::filesystem::path(packages::directory())/view.id;
-            std::ifstream file(dir/"manifest.json",std::ios::binary);
-            const std::string text{std::istreambuf_iterator<char>(file),{}};
-            if(text.find("\"stages\"")==std::string::npos)continue;
-            try{mod_stages::prebuild(view.id,mods::json::parse(text),dir.string(),packages::package_data_directory(view.id),python,tool,config::game_dir);}
-            catch(const std::exception& e){LOG("[mod-stages] %s: the stages aren't built ahead: %s",view.id.c_str(),e.what());}
-        }
-    }catch(const std::exception&){}  // no builder: each package's load_world says so
+    // (this fork, Dec 21 2026) a live option of a mod built into the NRO reaches it as an installed mod's does (above)
+    guestbuiltin::set_option_observer([](const std::string& id,const std::string& option,const mods::json::Value& value) {
+        std::lock_guard lock(g_options_mutex);
+        for(auto& mod:g_loaded)
+            if(mod.id==id&&g_revisions.bump(id,option)){
+                mod.options[option]=value;
+                LOG("[guestmod:%s] live option %s changed (revision %llu)",id.c_str(),option.c_str(),(unsigned long long)g_revisions.revision(id,option));
+            }
+    });
+    // (this fork) the guest mods built into the NRO, before the mod manager's
+    guestbuiltin::load([](const packages::GuestPackage& pkg,uint32_t base,uint32_t reserved,WWHDGuestInitV1 init,std::string& error) {
+        return load_one(pkg.id+" (built into the NRO)",error,pkg,base,reserved,init);
+    });
     packages::start_guests(inspect,[build](const packages::GuestPackage& pkg,uint32_t base) {
         auto result=build(pkg,base);std::string error;
         if(result.module.empty()||!load_one(result.module,error,pkg,base,result.allocation_size))
@@ -1917,6 +1958,9 @@ void init() {
     // developer override of the notebook's model archive (the Story Notebook package's setup step builds it)
     if(const char* model=getenv("WWHD_NOTEBOOK_MODEL");model&&*model)story_mail::set_notebook_model(model);
     story_mail::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
+    // (this fork) a mod's own nextMsg (QoL extras) runs under the letters' one instead of switching them off
+    if(auto next=g_chains.find(story_mail::next_msg_address());next!=g_chains.end()&&next->second.replace)
+        story_mail::chain_next_msg(next->second.replace);
     story_mail::install([](uint32_t addr) {
         auto it=g_chains.find(addr);return it==g_chains.end()?std::string():it->second.replace_mod;
     },[](uint32_t addr,PpcFunc fn) {
@@ -1958,11 +2002,8 @@ void init() {
         });
     }
     // Placed chests (SDK v3 "chest") that hold a mod's item: the chest item hook of the treasure charts, on its
-    // own when no chart needs it (story_treasure_chest.h). Without such a chest nothing is installed. A mod stage's
-    // own chests can hold them too (mod_stages::chest_mod_item).
-    story_treasure_chest::set_placed_chest([](uint32_t actor,std::string& mod,std::string& item){
-        return story_actors::placed_chest_item(actor,mod,item)||mod_stages::chest_mod_item(actor,mod,item);});
-    if(mod_stages::chests_hold_mod_items())story_treasure_chest::note_placed_chests();
+    // own when no chart needs it (story_treasure_chest.h). Without such a chest nothing is installed.
+    story_treasure_chest::set_placed_chest(story_actors::placed_chest_item);
     if(story_treasure_chest::placed_chests()){
         bool ready=story_treasure::installed();
         if(!ready){
@@ -2018,6 +2059,8 @@ void init() {
         mod_actor::set_behavior_sink(behavior_sink);
         story_actors::set_game_calls(call_original,[](Cpu* c,uint32_t fn,std::initializer_list<uint32_t> args){return guest_call(c,fn,args);});
         story_actors::set_scratch_memory(mem::runtime_alloc(story_actors::kScratchBytes,16));
+        if(!effect_scale::vector())effect_scale::vector()=mem::runtime_alloc(16,16);  // a small game:flame's fire size (aspect.cpp)
+        if(!game_lights::memory())game_lights::memory()=mem::runtime_alloc(game_lights::kSlots*game_lights::kRecordBytes,32);  // the port's lights (game_lights.h)
         // walking residents' route records: only with a declared route (or the editor, which adds them live)
         if(story_actors::resident_routes_declared()||editor::launch_mode())story_resident_routes::set_memory(mem::runtime_alloc(story_resident_route::kMemoryBytes,16));
         // the mod paths' records: only with a declared path (or the editor, which adds them live)
@@ -2223,6 +2266,19 @@ void init() {
         set_mod_hook_flag(ordinal);
     });
     if(getenv("WWHD_GUEST_MODS"))LOG("[guestmods] WWHD_GUEST_MODS is retired; install and trust guest packages in the mod manager");
+    // (this fork) the port's own hooks (story system, world actors) only run in game functions that have the mods'
+    // check: on the Switch only the functions in build/guest-mods/hooks.txt and port-hooks.txt have it
+    // (tools/switch/guest_mods.py). Any hook here without the check would never run: name it in the log.
+    {
+        unsigned missing=0;
+        for(const auto& [addr,ch]:g_chains){
+            if(!ch.replace||guestbuiltin::function_checked(addr))continue;
+            LOG("[guestmods] %s: the game code has no mod check in %08X, so this hook never runs (add it to tools/switch/guest_mods.py's port hooks)",
+                ch.replace_mod.c_str(),addr);
+            ++missing;
+        }
+        if(missing)LOG("[guestmods] %u of the port's hooks have no mod check in this build",missing);
+    }
     // The world editor's scene previews: in the --editor launch mode the scene player (its scratch, the
     // demo memory, the camera trim, choice and demo hooks) is there even when no package declared a scene
     // at start-up, so a new, unsaved scene plays at once (Play scene / Play step) instead of after a
@@ -2501,6 +2557,7 @@ void pad_filter(Cpu* c,input::PadState& p,bool repeat) {
         try{guest_call(c,mod.touch_callback,{mod.scratch});}catch(...){LOG("[guestmod:%s] touch callback failed",mod.id.c_str());}
         *c=saved;
     }
+    uint32_t taken=0;
     for(auto& mod:g_loaded) {  // in load order
         if(!mod.input_filter||!mod.scratch)continue;
         const uint32_t a=mod.scratch;
@@ -2510,8 +2567,10 @@ void pad_filter(Cpu* c,input::PadState& p,bool repeat) {
         try{guest_call(c,mod.input_filter,{a});}catch(...){LOG("[guestmod:%s] input filter failed",mod.id.c_str());*c=saved;continue;}
         *c=saved;
         auto stick=[](float v){return std::isfinite(v)?std::clamp(v,-1.0f,1.0f):0.0f;};
+        taken|=p.buttons&~ld32(a)&kDpadBits;
         p.buttons=ld32(a);p.lx=stick(float(ldf32(a+4)));p.ly=stick(float(ldf32(a+8)));p.rx=stick(float(ldf32(a+12)));p.ry=stick(float(ldf32(a+16)));
     }
+    g_dpad_taken.store(taken,std::memory_order_relaxed);
 }
 
 void frame(uint64_t step) {g_logic_step.store(step,std::memory_order_relaxed);hud::store().set_step(step);story_notebook::logic_step(step);}

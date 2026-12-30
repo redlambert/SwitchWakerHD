@@ -859,10 +859,6 @@ inline bool parse(const Value& m, std::vector<Stage>& out, std::string& why, boo
                 if (av.get("item").type != Value::Null) {
                     if (a.actor != "chest" || av.get("item").type != Value::String) return why = rat + "actor " + a.id + ": only a chest holds an item", false;
                     a.item = av.get("item").text;
-                    const std::string own = chest_mod_item_id(a.item);
-                    const auto& items = m.get("items").array;
-                    if (!own.empty() && std::none_of(items.begin(), items.end(), [&](const Value& i) { return i.get("id").string() == own; }))
-                        return why = rat + "actor " + a.id + ": the chest's item \"" + own + "\" is not in the package's \"items\"", false;
                 }
                 if (av.get("drops").type != Value::Null) {
                     if (!can_hold(a.actor, a.variant)) {

@@ -8,7 +8,6 @@
 //   - A mod item: the point carries kChestMarker. create_item() swaps it for kStandIn, arms the stand-in's
 //     get message with the mod item's text (story_mail::item_get_text) and keeps the item pending;
 //     exec_item_get() then gives Link the mod item instead of running the stand-in's get function.
-//     A mode of a game item ("mode_of") has that game item as its stand-in, and its get function runs as well.
 // Which chart's chest it is: story_treasure::active_save_no(), the point daSalvage_c is working on.
 #include "story_treasure_chest.h"
 
@@ -33,7 +32,6 @@ struct Pending {
     bool armed = false;
     std::string mod, item;
     uint32_t save_no = 0;
-    uint8_t stand_in = kStandIn;  // the game item of the get-item demo (a mode's: the item it is a mode of)
     bool caption = false;  // the get message couldn't be armed: the light caption names the item
 };
 std::mutex g_mu;
@@ -122,21 +120,19 @@ void create_item(Cpu* c) {
         return story_treasure::original(c, kCreateItemForTrBoxDemo);
     }
     bool caption;
-    const uint8_t stand_in = item->mode_of ? item->mode_of : kStandIn;
     {
         std::lock_guard lock(g_mu);
         disarm_locked();
         g_text = get_text(item->name, item->description);
         g_pending.armed = true;
-        g_pending.mod = chest->mod, g_pending.item = item->id, g_pending.save_no = save_no, g_pending.stand_in = stand_in;
-        caption = g_pending.caption = !story_mail::item_get_text(stand_in_message(stand_in), &g_text);
+        g_pending.mod = chest->mod, g_pending.item = item->id, g_pending.save_no = save_no;
+        caption = g_pending.caption = !story_mail::item_get_text(stand_in_message(), &g_text);
     }
     LOG("[treasure] %s: chart \"%s\"'s chest holds item \"%s\"%s", chest->mod.c_str(), chest->chart.c_str(), item->id.c_str(),
         caption ? " (the get message can't be replaced now: the item's caption names it)" : "");
     story_items::chest_hold_up(item->key, true);  // "hold_up": the stand-in shows the item's own model
-    // otherwise (or until the model is ready): its icon; a mode shows the game item it is for
-    if (g_icon && !item->mode_of) g_icon(item->key, item->icon_path, true);
-    c->r[4] = stand_in;
+    if (g_icon) g_icon(item->key, item->icon_path, true);  // otherwise (or until the model is ready): its icon
+    c->r[4] = kStandIn;
     story_treasure::original(c, kCreateItemForTrBoxDemo);
 }
 
@@ -145,7 +141,7 @@ void exec_item_get(Cpu* c) {
     Pending p;
     {
         std::lock_guard lock(g_mu);
-        if (g_pending.armed && (c->r[3] & 0xFF) == g_pending.stand_in) {
+        if (g_pending.armed && (c->r[3] & 0xFF) == kStandIn) {
             p = g_pending;
             disarm_locked();
         }
@@ -154,7 +150,7 @@ void exec_item_get(Cpu* c) {
         if (const std::optional<story_items::Item> it = story_items::find(p.mod, p.item)) story_items::chest_hold_up(it->key, false);
         const int32_t n = story_items::give(p.mod, p.item, 1, "a treasure chart's chest", p.caption);
         if (n < 0) LOG("[treasure] %s: item \"%s\" from the chest could not be given (%d)", p.mod.c_str(), p.item.c_str(), n);
-        if (p.stand_in == kStandIn) return;  // (a mode: the game's own get too, so Link has the item the mode is for)
+        return;
     }
     if (g_next) return g_next(c);
     g_original(c, kExecItemGet);
